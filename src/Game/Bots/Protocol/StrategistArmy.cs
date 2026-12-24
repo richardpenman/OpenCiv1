@@ -140,7 +140,7 @@ namespace OpenCiv1.Bots.Protocol
 			return Soldiers + coming < Math.Max(6, this.turn.Cities.Count * (this.bySea ? InvasionArmy : ArmySize)) ? soldier.Id : null;
 		}
 
-		private readonly Dictionary<int, int> refused = new();
+		private readonly Dictionary<int, int> refused = new(), beaten = new();
 
 		private bool HasOwn(int at) => IsOwnCity(at) || this.turn.Units.Exists(u => Place(u) == at);
 
@@ -216,6 +216,22 @@ namespace OpenCiv1.Bots.Protocol
 							{
 								this.refused[this.target] = this.turn.Number;
 								return;
+							}
+
+							// a city that beats one attacker after another is left alone for a long time
+							if (Find(index) is null)
+							{
+								this.beaten[this.target] = this.beaten.GetValueOrDefault(this.target) + 1;
+
+								if (this.beaten[this.target] >= 4)
+								{
+									(this.refused[this.target], this.beaten[this.target]) = (this.turn.Number + 60, 0);
+									this.plannedOn = -99;
+								}
+							}
+							else
+							{
+								this.beaten[this.target] = this.beaten.GetValueOrDefault(this.target) - 1;
 							}
 
 							Log?.Invoke($"battle: {TypeOf(soldier).Name} against {against} at {Where(this.target)}: {(Find(index) is not UnitState after ? "lost" : Place(after) == this.target ? "CAPTURED" : "won")}");

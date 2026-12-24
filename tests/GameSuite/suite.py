@@ -1257,7 +1257,12 @@ def test_later_war_screens(game):
 	game.start()
 	found_city(game, 'Homeland')
 	game.dismiss_notes()
-	others = sorted({c['player'] for c in game.state().get('cities', [])} - {0, 1})
+	others = []
+	for _ in range(8):                   # (not every civilization founds its first city in the first turn)
+		others = sorted({c['player'] for c in game.state().get('cities', [])} - {0, 1})
+		if len(others) >= 3:
+			break
+		end_turn(game)
 	if len(others) < 3:
 		raise Failure(f'fewer than three other civilizations have a city: {others}')
 	game.command('know Gunpowder')

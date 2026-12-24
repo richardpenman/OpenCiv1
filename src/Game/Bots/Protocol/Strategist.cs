@@ -27,6 +27,11 @@ namespace OpenCiv1.Bots.Protocol
 			"Alphabet", "Bronze Working", "Masonry", "Mathematics", "Ceremonial Burial", "Gunpowder", "Metallurgy", "Conscription"
 		];
 
+		// every advance known makes the next one dearer: late in the game only those the spaceship needs
+		private static readonly string[] ShipPlanAdvances = ["Banking", "University", "Gunpowder", "Railroad", "Industrialization", "Computers", "Space Flight", "Plastics", "Robotics"];
+		private static readonly bool Direct = Environment.GetEnvironmentVariable("DIR") == "1";
+		private static readonly int DirectFrom = int.Parse(Environment.GetEnvironmentVariable("DIF") ?? "20");
+
 		// with ships early: there is land for many more cities overseas
 		private static readonly string[] ColonyPlan =
 		[
@@ -59,7 +64,6 @@ namespace OpenCiv1.Bots.Protocol
 		private readonly Dictionary<int, int> guards = new();
 		private int[] use = [];
 		private int[] danger = [];
-		private bool sitesLeft = true;
 		private bool revolution = false;
 
 		public string Name => "strategist";
@@ -1112,7 +1116,7 @@ namespace OpenCiv1.Bots.Protocol
 			if (soldier != null && city.Index % 2 == 0)
 				return (soldier, null, "army");
 
-			if (settlers != null && (city.Size >= 2 || city.Food > 0) && HasSite(city, settlersComing))
+			if (settlers != null && (city.Size >= 2 || city.Food > 0) && (this.turn.Number < 150 || (city.Food > 0 && city.Shields > 0 && settlersNow < 3 + this.turn.Cities.Count / 3)) && HasSite(city, settlersComing))
 			{
 				int travelling = this.sites.Count;
 
@@ -1713,7 +1717,9 @@ namespace OpenCiv1.Bots.Protocol
 
 		private int ChooseAdvance(Question question)
 		{
-			foreach (string goal in Colonies && Tactic == "D" ? ColonyPlan.Concat(this.neighbours ? WarPlan : []).Concat(ResearchPlan) : Tactic == "C" ? ConquestPlan.Concat(ResearchPlan) : Tactic is "W" or "D" && this.neighbours ? WarPlan.Concat(ResearchPlan) : this.neighbours && WarFrom < 600 ? ResearchPlan.Take(9).Concat(WarPlan).Concat(ResearchPlan) : Tactic == "M" ? ResearchPlan.Take(4).Append("Monarchy").Concat(ResearchPlan) : ResearchPlan)
+			IEnumerable<string> plan = Colonies && Tactic == "D" ? ColonyPlan.Concat(this.neighbours ? WarPlan : []).Concat(ResearchPlan) : Tactic == "C" ? ConquestPlan.Concat(ResearchPlan) : Tactic is "W" or "D" && this.neighbours ? WarPlan.Concat(ResearchPlan) : this.neighbours && WarFrom < 600 ? ResearchPlan.Take(9).Concat(WarPlan).Concat(ResearchPlan) : Tactic == "M" ? ResearchPlan.Take(4).Append("Monarchy").Concat(ResearchPlan) : ResearchPlan;
+
+			foreach (string goal in Direct && this.known.Count >= DirectFrom ? ShipPlanAdvances.Concat(plan) : plan)
 			{
 				if (this.advances.TryGetValue(Key(goal), out int id) && Step(id, question.Options) is Option option)
 					return option.Id;

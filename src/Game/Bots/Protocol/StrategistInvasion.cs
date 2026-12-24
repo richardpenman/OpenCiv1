@@ -10,7 +10,7 @@ namespace OpenCiv1.Bots.Protocol
 		private static readonly bool Invasions = Environment.GetEnvironmentVariable("INV") != "0";
 		private static readonly int InvadeFrom = int.Parse(Environment.GetEnvironmentVariable("INF") ?? "150");
 		private static readonly int GroupSize = int.Parse(Environment.GetEnvironmentVariable("ING") ?? "4");
-		private static readonly double InvasionArmy = double.Parse(Environment.GetEnvironmentVariable("INA") ?? "0.7");
+		private static readonly double InvasionArmy = double.Parse(Environment.GetEnvironmentVariable("INA") ?? "1.5");
 
 		// the target lies on another land than the port; and where ships can stop: a sea square and the land beside it
 		private bool bySea = false;
@@ -22,7 +22,7 @@ namespace OpenCiv1.Bots.Protocol
 		private bool IsEnemy(int? civ) => (NoFriends && CanInvade && civ != null && !AtPeace(civ.Value)) || IsTargetOwner(civ);
 
 		private static readonly bool NoFriends = Environment.GetEnvironmentVariable("NOF") == "1";
-		private static readonly int FleetHold = int.Parse(Environment.GetEnvironmentVariable("INH") ?? "6");
+		private static readonly int FleetHold = int.Parse(Environment.GetEnvironmentVariable("INH") ?? "8");
 
 		private bool IsTargetOwner(int? civ) => NoTreaties && civ != null && this.target >= 0 && Soldiers >= 3 && !AtPeace(civ.Value) &&
 			this.turn.SeenCities.Exists(c => c.Owner == civ && this.world.At(c.X, c.Y) == this.target);
@@ -105,12 +105,14 @@ namespace OpenCiv1.Bots.Protocol
 			if (this.turn.Number % 10 == 0)
 				Log?.Invoke($"invasion: target {Where(this.target)} from {Where(this.port)}, landings {this.landings.Count}, ships at the port {ships.Length} ({hold}), soldiers there {soldiers.Length} of {Soldiers}");
 
-			if (this.landings.Count == 0 || hold - waiting < 2 || soldiers.Length < Math.Min(GroupSize, hold - waiting - 1))
+			UnitState[] guards = this.turn.Units.Where(u => IsGuard(u) && Place(u) == this.port).OrderByDescending(u => TypeOf(u).Defense).ToArray();
+
+			// (attackers alone on the beach die together in the first night)
+			if (this.landings.Count == 0 || hold - waiting < GroupSize + 1 || soldiers.Length < GroupSize || guards.Length < 2)
 				return;
 
 			int room = hold - waiting;
-			UnitState[] defenders = this.turn.Units.Where(u => IsGuard(u) && Place(u) == this.port).OrderByDescending(u => TypeOf(u).Defense).Skip(1)
-				.Take(Math.Max(1, room / 5)).ToArray();
+			UnitState[] defenders = guards.Take(Math.Min(guards.Length - 1, Math.Max(1, room / 4))).ToArray();
 			UnitState[] group = defenders.Concat(soldiers.Where(u => !this.seaBound.Contains(u.Id)).Take(room - defenders.Length)).ToArray();
 
 			Log?.Invoke($"invasion: {group.Length} embark for {Where(this.target)} on {ships.Length} ships");
@@ -188,6 +190,10 @@ namespace OpenCiv1.Bots.Protocol
 
 			if (ship != null && hold < FleetHold)
 				return ship.Id;
+
+			// somebody has to defend the landed
+			if (this.turn.Units.Count(u => IsGuard(u) && Place(u) == this.port) < WantedGuards(city) + 1 + hold / 6)
+				return units.Where(u => u is { Domain: 0, Role: 1 }).OrderByDescending(u => u.Defense * 100 - u.Cost).FirstOrDefault()?.Id;
 
 			return null;
 		}
