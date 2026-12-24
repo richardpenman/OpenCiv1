@@ -268,6 +268,9 @@ namespace OpenCiv1
 		/// <param name="waitTime"></param>
 		public void WaitTimer(double waitTime)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			//this.oCPU.Log.EnterBlock($"F0_1182_0134_WaitTime({waitTime})");
 
 			TestProbe.RecordFrame(this.parent);

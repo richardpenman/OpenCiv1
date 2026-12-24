@@ -620,6 +620,9 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public bool F0_2aea_03ba_DrawCell(int x, int y)
 		{
+			if (this.parent.BotsOnly)
+				return false;
+
 			// drawn whole before the browser copies the screen (see F0_2aea_11d4_DrawCellWithUnit)
 			lock (OpenCiv1Game.GraphicsLock)
 			{
@@ -1179,6 +1182,9 @@ namespace OpenCiv1
 		/// <param name="y"></param>
 		public void F0_2aea_11d4_DrawCellWithUnit(int x, int y)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			// the square is drawn in pieces (the low resolution picture first, then the painted one over it): the browser,
 			// which copies the screen under GraphicsLock, must not show it half drawn (the old pictures flash)
 			lock (OpenCiv1Game.GraphicsLock)

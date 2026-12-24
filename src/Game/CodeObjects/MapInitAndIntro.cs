@@ -136,6 +136,16 @@ namespace OpenCiv1
 			}
 		}
 
+		/// <summary>
+		/// Makes a new map at once, without the story (for games of bots alone)
+		/// </summary>
+		public void MakeMap()
+		{
+			PrepareNewMap();
+			BuildNewMap();
+			FinishNewMap();
+		}
+
 		private void PrepareNewMap()
 		{
 			if (this.parent.Var_d76a_EarthMap)

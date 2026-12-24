@@ -27,7 +27,7 @@ namespace OpenCiv1
 			// function body
 			this.parent.Var_6b90_CurrentPlayer = playerID;
 
-			if (playerID == this.parent.GameData.HumanPlayerID)
+			if (playerID == this.parent.GameData.HumanPlayerID && !this.parent.BotsOnly)
 			{
 				this.parent.GameData.PlayerFlags = (short)(0x1 << this.parent.GameData.HumanPlayerID);
 
@@ -230,7 +230,12 @@ namespace OpenCiv1
 			if ((this.parent.GameData.PlayerFlags & (0x1 << playerID)) == 0)
 			{
 				// Instruction address 0x1403:0x0496, size: 5
-				command = this.parent.AIEngine.F0_25fb_0c9d_MoveUnit(playerID, unitID);
+				command = this.parent.Bots[playerID]?.MoveUnit(new Bots.GameView(this.parent, playerID), unitID) ?? Bots.ClassicBot.Classic;
+
+				if (command == Bots.ClassicBot.Classic)
+				{
+					command = this.parent.AIEngine.F0_25fb_0c9d_MoveUnit(playerID, unitID);
+				}
 
 				if (command != 0)
 				{
@@ -2564,6 +2569,9 @@ namespace OpenCiv1
 		public void F0_1403_4060_DrawStatusPanel(int playerID, int unitID)
 		{
 			//this.oCPU.Log.EnterBlock("'Fn6'(Cdecl, Far, Return) at 0x4060");
+
+			if (this.parent.BotsOnly)
+				return;
 
 			// function body
 			// Instruction address 0x1403:0x407c, size: 5

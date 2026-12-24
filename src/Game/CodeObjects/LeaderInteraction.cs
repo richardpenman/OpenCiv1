@@ -983,6 +983,9 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public int F6_0000_16cd_MeetWithEmissary(int playerID, int x, int y)
 		{
+			if (this.parent.BotsOnly)
+				return -1;
+
 			//this.CPU.Log.EnterBlock($"F6_0000_16cd({playerID}, {x}, {y})");
 
 			// function body			

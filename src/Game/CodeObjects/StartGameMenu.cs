@@ -103,60 +103,8 @@ namespace OpenCiv1
 				}
 			}
 
-			this.parent.GameData.Year = -4000;
-			this.parent.GameData.RuleDebugFlags = RuleDebugFlagEnum.DefaultValue;
+			EmptyGameData();
 
-			for (int i = 0; i < 128; i++)
-			{
-				this.parent.GameData.Cities[i].NameID = 0xff;
-				this.parent.GameData.Cities[i].Status = CityStatusEnum.Invalid;
-			}
-
-			for (int i = 0; i < 256; i++)
-			{
-				this.parent.GameData.CityPositions[i] = OpenCiv1Game.InvalidPosition;
-			}
-
-			for (int i = 0; i < 72; i++)
-			{
-				this.parent.GameData.TechnologyFirstDiscoveredBy[i] = 0;
-			}
-
-			for (int i = 0; i < 22; i++)
-			{
-				this.parent.GameData.WonderCityID[i] = -1;
-			}
-
-			for (int i = 0; i < 8; i++)
-			{
-				this.parent.GameData.Players[i].NationalityID = -1;
-
-				F5_0000_1d1a_InitSpaceshipData(i);
-			}
-
-			for (int i = 0; i < 80; i++)
-			{
-				for (int j = 0; j < 50; j++)
-				{
-					this.parent.GameData.MapVisibility[i, j] = 0;
-				}
-			}
-
-			this.parent.GameData.GameSettingFlags.InstantAdvice = false;
-			this.parent.GameData.GameSettingFlags.AutoSave = true;
-			this.parent.GameData.GameSettingFlags.EndOfTurn = false;
-			this.parent.GameData.GameSettingFlags.Animations = true;
-			this.parent.GameData.GameSettingFlags.Sound = true;
-			this.parent.GameData.GameSettingFlags.EnemyMoves = true;
-			this.parent.GameData.GameSettingFlags.EncyclopediaText = true;
-			this.parent.GameData.GameSettingFlags.BuildPalace = true;
-
-			if (this.parent.Var_1a30_SoundDriverType == 'N')
-			{
-				this.parent.GameData.GameSettingFlags.Sound = false;
-			}
-
-			// Instruction address 0x0000:0x0311, size: 5
 			StringBuilder tribeList = new();
 
 			tribeList.Append("Pick your tribe...\n ");
@@ -353,6 +301,119 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x07bd, size: 5
 			this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
+		}
+
+		/// <summary>
+		/// The game's data as at the start of a new game: no cities, nothing discovered or seen, and the usual settings
+		/// </summary>
+		private void EmptyGameData()
+		{
+			this.parent.GameData.Year = -4000;
+			this.parent.GameData.RuleDebugFlags = RuleDebugFlagEnum.DefaultValue;
+
+			for (int i = 0; i < 128; i++)
+			{
+				this.parent.GameData.Cities[i].NameID = 0xff;
+				this.parent.GameData.Cities[i].Status = CityStatusEnum.Invalid;
+			}
+
+			for (int i = 0; i < 256; i++)
+			{
+				this.parent.GameData.CityPositions[i] = OpenCiv1Game.InvalidPosition;
+			}
+
+			for (int i = 0; i < 72; i++)
+			{
+				this.parent.GameData.TechnologyFirstDiscoveredBy[i] = 0;
+			}
+
+			for (int i = 0; i < 22; i++)
+			{
+				this.parent.GameData.WonderCityID[i] = -1;
+			}
+
+			for (int i = 0; i < 8; i++)
+			{
+				this.parent.GameData.Players[i].NationalityID = -1;
+
+				F5_0000_1d1a_InitSpaceshipData(i);
+			}
+
+			for (int i = 0; i < 80; i++)
+			{
+				for (int j = 0; j < 50; j++)
+				{
+					this.parent.GameData.MapVisibility[i, j] = 0;
+				}
+			}
+
+			this.parent.GameData.GameSettingFlags.InstantAdvice = false;
+			this.parent.GameData.GameSettingFlags.AutoSave = true;
+			this.parent.GameData.GameSettingFlags.EndOfTurn = false;
+			this.parent.GameData.GameSettingFlags.Animations = true;
+			this.parent.GameData.GameSettingFlags.Sound = true;
+			this.parent.GameData.GameSettingFlags.EnemyMoves = true;
+			this.parent.GameData.GameSettingFlags.EncyclopediaText = true;
+			this.parent.GameData.GameSettingFlags.BuildPalace = true;
+
+			if (this.parent.Var_1a30_SoundDriverType == 'N')
+			{
+				this.parent.GameData.GameSettingFlags.Sound = false;
+			}
+		}
+
+		/// <summary>
+		/// Starts a game of computer players alone, without the menus (see <see cref="OpenCiv1Game.BotsOnly"/>)
+		/// </summary>
+		/// <param name="civilizations">The number of civilizations, from 3 to 7</param>
+		/// <param name="difficulty">0 (Chieftain) to 4 (Emperor); at 3 the computer pays the same costs as a human</param>
+		/// <param name="seed">The same seed gives the same world and the same random numbers</param>
+		public void StartBotGame(int civilizations, int difficulty, int seed)
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				this.parent.Graphics.AllocateScreen(i);
+			}
+
+			this.parent.BotsOnly = true;
+			this.parent.Var_1a30_SoundDriverType = 'N';
+			this.parent.GameData.RandomSeed = (ushort)(seed & 0x7fff);
+			this.parent.GameRNG = new IRB.RNG.MT19937(this.parent.GameData.RandomSeed);
+
+			this.parent.Var_7ef6_PlanetLandMass = 1;
+			this.parent.Var_7ef8_PlanetTemperature = 1;
+			this.parent.Var_7efa_PlanetClimate = 1;
+			this.parent.Var_7efc_PlanetAge = 1;
+			this.parent.MapInitAndIntro.MakeMap();
+
+			this.parent.GameData.DifficultyLevel = (short)difficulty;
+			this.parent.GameData.AIOpponentCount = (short)(civilizations - 1);
+			this.parent.GameData.ActiveCivilizations = (short)(0xff >> (7 - civilizations));
+			EmptyGameData();
+			this.parent.GameData.GameSettingFlags.AutoSave = false;
+			this.parent.GameData.GameSettingFlags.Animations = false;
+			this.parent.GameData.GameSettingFlags.EnemyMoves = false;
+			this.parent.GameData.GameSettingFlags.BuildPalace = false;
+			this.parent.GameData.NextPlayerHistoryRankingTurn = short.MaxValue;
+			this.parent.GameData.HumanPlayerID = 0;
+			this.parent.GameData.PlayerFlags = 0;
+
+			for (int i = 0; i < 8; i++)
+			{
+				F5_0000_07c7_InitPlayerData(i);
+			}
+
+			this.parent.GameData.PlayerIdentityFlags = 0;
+
+			for (int i = 0; i < 8; i++)
+			{
+				if (this.parent.GameData.Players[i].NationalityID >= 8)
+				{
+					this.parent.GameData.PlayerIdentityFlags |= (short)(0x1 << i);
+				}
+			}
+
+			this.parent.Var_dc48_GameEndType = 0;
 		}
 
 		/// <summary>

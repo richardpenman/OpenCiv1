@@ -38,6 +38,10 @@ namespace OpenCiv1
 		{
 			//this.CPU.Log.EnterBlock($"F0_1d12_0045({cityID}, {flag})");
 
+			// nobody to show the city's window to
+			if (this.parent.BotsOnly && flag == 1)
+				flag = -1;
+
 			// function body
 			bool flag_b8 = false;
 
@@ -1194,6 +1198,7 @@ namespace OpenCiv1
 						if (city.CurrentProductionID == -1 && city.ShieldsCount != 0)
 						{
 							// Instruction address 0x1d12:0x2591, size: 5
+							// the palace (the original looked its price up among the units)
 							cityShieldIncome = this.parent.CommonTools.CheckValueRange(
 								(this.parent.GameData.GetImprovementType(-city.CurrentProductionID).Cost * difficultyProductionRatio) - city.ShieldsCount,
 								0, this.parent.GameData.Players[this.Var_6548_PlayerID].Coins / 3);

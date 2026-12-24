@@ -376,6 +376,9 @@ namespace OpenCiv1
 		/// </summary>
 		public void F12_0000_09e2_PlayerHistoryRankingReport()
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			//this.oCPU.Log.EnterBlock("F12_0000_09e2()");
 
 			// function body

@@ -48,6 +48,9 @@ namespace OpenCiv1
 
 		public void F21_0000_0000_ShowNews(int cityID, string newsText)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			//this.oCPU.Log.EnterBlock($"F21_0000_0000({cityID})");
 
 			// function body

@@ -67,6 +67,20 @@ namespace OpenCiv1
 
 		private MT19937 gameRNG = new MT19937();
 
+		/// <summary>
+		/// The bots that play the computer's civilizations, by player; null (the default) for the original's AI.
+		/// </summary>
+		public Bots.IBot?[] Bots { get; } = new Bots.IBot?[8];
+
+		/// <summary>
+		/// A game of computer players alone, for the arena (tests/Arena): nothing is drawn, nothing waits for a player,
+		/// and the barbarians (player 0) take the place of the human, so that the rules treat all civilizations alike.
+		/// </summary>
+		public bool BotsOnly { get; set; }
+
+		/// <summary>The player whose spaceship arrived in a game of bots alone, or -1.</summary>
+		public int BotsSpaceWinner { get; set; } = -1;
+
 		// Graphics
 		public static readonly object GraphicsLock = new();
 
@@ -184,6 +198,15 @@ namespace OpenCiv1
 			this.showDebugDetails = new ShowDebugDetails(this);
 			this.secession = new Secession(this);
 			#endregion
+
+			// play against a bot (see tests/Arena/README.md)
+			if (Environment.GetEnvironmentVariable("OPENCIV1_BOT") is string bot && bot.Length > 0)
+			{
+				for (int i = 1; i < 8; i++)
+				{
+					this.Bots[i] = global::OpenCiv1.Bots.BotList.Create(bot);
+				}
+			}
 
 			/*string[] aFiles = Directory.GetFiles(this.oParent.ResourcePath, "*.pic");
 

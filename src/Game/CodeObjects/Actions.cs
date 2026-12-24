@@ -242,7 +242,7 @@ namespace OpenCiv1
 					this.parent.GameData.Players[cityPlayerID].UnitsInProduction[this.parent.GameData.Cities[cityID].CurrentProductionID]--;
 				}
 
-				if (playerID == this.parent.GameData.HumanPlayerID)
+				if (playerID == this.parent.GameData.HumanPlayerID && !this.parent.BotsOnly)
 				{
 					// Instruction address 0x2459:0x0597, size: 5
 					this.parent.CityWorker.F0_1d12_0045_ProcessCityState(cityID, 1);
@@ -429,6 +429,9 @@ namespace OpenCiv1
 		/// </summary>
 		public int F0_2459_0918_WaitForKeyPressOrMouseClick()
 		{
+			if (this.parent.BotsOnly)
+				return 0;
+
 			//this.oCPU.Log.EnterBlock("F0_2459_0918_WaitForKeyPressOrMouseClick()");
 
 			// function body

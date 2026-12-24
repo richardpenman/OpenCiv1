@@ -26,6 +26,9 @@ namespace OpenCiv1
 		/// </summary>
 		public void F18_0000_0000_LoadAndInitSpaceshipResources()
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			// this.oCPU.Log.EnterBlock("F18_0000_0000()");
 
 			// function body
@@ -86,6 +89,9 @@ namespace OpenCiv1
 		/// </summary>
 		public void F18_0000_016d_ReleaseSpaceshipResourcesAndRestoreDefaults()
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			//this.oCPU.Log.EnterBlock("F18_0000_016d()");
 
 			for (int i = 0; i < this.spaceshipBitmaps.Length; i++)

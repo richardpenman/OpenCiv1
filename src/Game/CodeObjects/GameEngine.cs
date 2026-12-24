@@ -110,7 +110,7 @@ namespace OpenCiv1
 						// Instruction address 0x1238:0x01ef, size: 3
 						F0_1238_107e_ReportHumanTaxAndPopulation();
 
-						if ((currentPlayer.CityCount == 0 && currentPlayer.SettlerCount == 0) || TestProbe.ForcedDefeat)
+						if (((currentPlayer.CityCount == 0 && currentPlayer.SettlerCount == 0) || TestProbe.ForcedDefeat) && !this.parent.BotsOnly)
 						{
 							TestProbe.ForcedDefeat = false;
 
@@ -130,6 +130,8 @@ namespace OpenCiv1
 					// Check if game continues
 					if (this.parent.Var_dc48_GameEndType == 0)
 					{
+						this.parent.Bots[i]?.StartTurn(new Bots.GameView(this.parent, i));
+
 						// Instruction address 0x1238:0x022f, size: 5
 						this.parent.PlayerTurn.F0_1403_000e_PlayerTurn(i);
 					}
@@ -460,6 +462,21 @@ namespace OpenCiv1
 					// no need to check any further
 					break;
 				}
+			}
+
+			if (this.parent.BotsOnly)
+			{
+				if (playerIDSpaceVictory != -1)
+				{
+					this.parent.BotsSpaceWinner = playerIDSpaceVictory;
+				}
+
+				if (playerIDSpaceVictory != -1 || this.parent.GameData.Year >= 2100)
+				{
+					this.parent.Var_dc48_GameEndType = 1;
+				}
+
+				return;
 			}
 
 			if (this.parent.GameData.Year >= 2080 - (20 * this.parent.GameData.DifficultyLevel))
@@ -1267,6 +1284,9 @@ namespace OpenCiv1
 		/// </summary>
 		public void F0_1238_1b44_RedrawMapWithBlankingEffect()
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			//this.oCPU.Log.EnterBlock("F0_1238_1b44()");
 
 			// function body
@@ -1528,6 +1548,17 @@ namespace OpenCiv1
 				}
 
 				this.parent.GameData.Players[playerID].TaxRate = (short)(10 - (this.parent.GameData.Players[playerID].ScienceTaxRate + remainingTax));
+
+				if (this.parent.Bots[playerID] is Bots.IBot bot)
+				{
+					(int tax, int science) = bot.ChooseRates(new Bots.GameView(this.parent, playerID));
+
+					if (tax >= 0 && science >= 0 && tax + science <= 10)
+					{
+						this.parent.GameData.Players[playerID].TaxRate = (short)tax;
+						this.parent.GameData.Players[playerID].ScienceTaxRate = (short)science;
+					}
+				}
 			}
 		}
 
@@ -1910,6 +1941,17 @@ namespace OpenCiv1
 						{
 							playerUnitBuildCount[(int)this.parent.GameData.Players[playerID].Units[i].UnitType]++;
 						}
+					}
+				}
+
+				if (playerID != this.parent.GameData.HumanPlayerID && this.parent.Bots[playerID] is Bots.IBot bot)
+				{
+					int[] options = buildIDList[1..buildListCount];
+					int choice = bot.ChooseProduction(new Bots.GameView(this.parent, playerID), cityID, options);
+
+					if (System.Array.IndexOf(options, choice) >= 0)
+					{
+						return choice;
 					}
 				}
 
@@ -2502,6 +2544,20 @@ namespace OpenCiv1
 								suggestedResearchField = i;
 							}
 						}
+					}
+				}
+
+				if (playerID != this.parent.GameData.HumanPlayerID && researchMaximumScore != -1 && this.parent.Bots[playerID] is Bots.IBot bot)
+				{
+					int[] options = System.Linq.Enumerable.Range((int)TechnologyAdvanceEnum.Alphabet, 72 - (int)TechnologyAdvanceEnum.Alphabet).Where(i =>
+						!F0_1ade_22b5_PlayerHasTechnology(playerID, (TechnologyAdvanceEnum)i) &&
+						F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.TechnologyAdvances[i].RequiresTechnologyAdvance1) &&
+						F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.TechnologyAdvances[i].RequiresTechnologyAdvance2)).ToArray();
+					int choice = bot.ChooseTechnology(new Bots.GameView(this.parent, playerID), options);
+
+					if (System.Array.IndexOf(options, choice) >= 0)
+					{
+						suggestedResearchField = choice;
 					}
 				}
 

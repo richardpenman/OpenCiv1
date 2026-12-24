@@ -207,6 +207,9 @@ namespace OpenCiv1.Graphics
 		#region Drawing functions
 		public void F0_VGA_06b7_DrawScreenToScreen0WithEffect(int screenID)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			// function body
 			if (this.parent.GlobalPreferences.Debug.FastMode)
 			{
@@ -298,6 +301,9 @@ namespace OpenCiv1.Graphics
 
 		public void F0_VGA_07d8_DrawImage(CRectangle srcRect, int xFrom, int yFrom, int width, int height, CRectangle dstRect, int xTo, int yTo)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			// a whole screen copied (to keep or put back what is on it): the whole width of a wide screen, with whether it shows the map
 			bool wholeScreen = IsWholeScreen(srcRect, xFrom, yFrom, width, height) && IsWholeScreen(dstRect, xTo, yTo, width, height);
 
@@ -398,6 +404,9 @@ namespace OpenCiv1.Graphics
 
 		public void F0_VGA_0c3e_DrawBitmapToScreen(CRectangle rect, int x, int y, int bitmapID)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			// function body
 			if (this.screens.ContainsKey(rect.ScreenID))
 			{
@@ -424,6 +433,9 @@ namespace OpenCiv1.Graphics
 
 		public void F0_VGA_0c3e_DrawBitmapToScreen(CRectangle rect, int x, int y, GBitmap bitmap)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			// function body
 			if (this.screens.ContainsKey(rect.ScreenID))
 			{
@@ -666,6 +678,9 @@ namespace OpenCiv1.Graphics
 
 		public void F0_VGA_11d7_DrawString(CRectangle rect, int x, int y, string text)
 		{
+			if (this.parent.BotsOnly)
+				return;
+
 			if (!this.fonts.ContainsKey(rect.FontID))
 			{
 				rect.FontID = 1; // default font

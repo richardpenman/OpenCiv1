@@ -27,6 +27,9 @@ namespace OpenCiv1
 		/// <returns>Index of selected option or -1 if no options provided</returns>
 		public int ShowDialog(string text, int x, int y)
 		{
+			if (this.parent.BotsOnly)
+				return 0;
+
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
 
 			int dialogResult = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(text, x, y, true, false, true);
@@ -48,6 +51,9 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public int F0_2d05_0031_ShowMenuBox(string menuString, int x, int y, bool windowFrame, bool helpOption, bool emptyKeyboardAndMouse)
 		{
+			if (this.parent.BotsOnly)
+				return 0;
+
 			string outerMenu = TestProbe.Menu;
 			TestProbe.Menu = menuString;
 
@@ -606,6 +612,9 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public int ShowInlineDialog(string menuText, int x, int y)
 		{
+			if (this.parent.BotsOnly)
+				return 0;
+
 			//this.oCPU.Log.EnterBlock($"F6_0000_251d(0x{stringPtr:x4}, {x}, {y})");
 
 			// function body
