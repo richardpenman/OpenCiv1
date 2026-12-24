@@ -1735,11 +1735,12 @@ namespace OpenCiv1
 			{
 				GPoint direction = this.parent.MoveDirections[i];
 
-				int newX = this.parent.GameData.Players[playerID].Units[unitID].Position.X + direction.X;
+				int newX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[playerID].Units[unitID].Position.X + direction.X);
 				int newY = this.parent.GameData.Players[playerID].Units[unitID].Position.Y + direction.Y;
 
 				// Instruction address 0x1866:0x1ccd, size: 5
-				if (this.parent.MapManagement.F0_2aea_14e0_GetCellActiveUnitPlayerID(newX, newY) == -1 &&
+				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
+					this.parent.MapManagement.F0_2aea_14e0_GetCellActiveUnitPlayerID(newX, newY) == -1 &&
 					!this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.City))
 				{
 					// Instruction address 0x1866:0x1cf0, size: 5
