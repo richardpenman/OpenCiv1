@@ -40,10 +40,14 @@ namespace OpenCiv1.Arena
 			OpenCiv1Game game = new(null!);
 			GameData data = game.GameData;
 			ISeatBot player = SeatBotList.Create(bot);
+
+			if (player is Strategist strategist && log != null)
+				strategist.Log = line => log.WriteLine($"{seed} t{data.TurnCount} . {line}");
+
 			game.Seat = new PlayerSeat(game, log == null ? player : new Logged(player, line => log.WriteLine($"{seed} t{data.TurnCount} . {line}")));
 			game.StartGameMenu.StartBotGame(civilizations, difficulty, seed, SeatID);
 			Program.Seat last = Program.Describe(game, SeatID);
-			HashSet<int> own = new();
+			Dictionary<int, string> own = new();
 
 			while (game.Var_dc48_GameEndType == 0 && data.TurnCount < turns)
 			{
@@ -53,9 +57,12 @@ namespace OpenCiv1.Arena
 				foreach (City city in data.Cities)
 				{
 					if (city.Status != CityStatusEnum.Invalid && city.PlayerID == SeatID)
-						own.Add(city.ID);
-					else if (own.Remove(city.ID))
-						log?.WriteLine($"{seed} t{data.TurnCount} . CITY LOST {city.ID} at {city.Position}, now {(city.Status == CityStatusEnum.Invalid ? "gone" : $"player {city.PlayerID}")}");
+					{
+						own[city.ID] = $"size {city.ActualSize}, {(city.HasImprovement(ImprovementEnum.CityWalls) ? "walls, " : "")}" +
+							string.Join(" ", data.Players[SeatID].Units.Where(u => u.UnitType != UnitTypeEnum.None && u.Position == city.Position).Select(u => u.UnitType));
+					}
+					else if (own.Remove(city.ID, out string? was))
+						log?.WriteLine($"{seed} t{data.TurnCount} . CITY LOST {city.ID} at {city.Position}, now {(city.Status == CityStatusEnum.Invalid ? "gone" : $"player {city.PlayerID}")}; it had {was}");
 				}
 
 				if (log != null && (now.Cities < last.Cities || data.TurnCount % 10 == 0))
@@ -67,6 +74,16 @@ namespace OpenCiv1.Arena
 					log.WriteLine($"{seed} t{data.TurnCount} y{data.Year}{(now.Cities < last.Cities ? " LOST A CITY" : "")}: score {now.Score}, {now.Cities} cities, " +
 						$"{now.Citizens} citizens, {now.Technologies} techs, {me.Coins} gold, gov {me.GovernmentType}, tax {me.TaxRate} sci {me.ScienceTaxRate}, " +
 						$"{string.Join(", ", units)} | {others}");
+				}
+
+				if (log != null && data.TurnCount % 50 == 0)
+				{
+					bool Knows(int player, int advance) => game.GameEngine.F0_1ade_22b5_PlayerHasTechnology(player, (TechnologyAdvanceEnum)advance);
+
+					// what the rivals know and the seat doesn't, which the seat itself can't see
+					log.WriteLine($"{seed} t{data.TurnCount} . HIDDEN knows {Enumerable.Range(0, 72).Count(i => Knows(SeatID, i))}, others together {Enumerable.Range(0, 72).Count(i => !Knows(SeatID, i) && Enumerable.Range(1, civilizations).Any(j => j != SeatID && Knows(j, i)))} more: " +
+						string.Join("; ", Enumerable.Range(1, civilizations).Where(j => j != SeatID && data.Players[j].CityCount > 0).Select(j =>
+							$"{j}: {Enumerable.Range(0, 72).Count(i => Knows(j, i))} ({Enumerable.Range(0, 72).Count(i => Knows(j, i) && !Knows(SeatID, i))} new) {data.Players[SeatID].Diplomacy[j]}")));
 				}
 
 				if (Environment.GetEnvironmentVariable("ARENA_STATE") is string file && data.TurnCount % 10 == 0)

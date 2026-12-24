@@ -149,7 +149,8 @@ namespace OpenCiv1.Bots.Protocol
 		}
 
 		/// <summary>The cost of the known land from a square, in thirds of a move, up to a limit; and the step before each.</summary>
-		public Dictionary<int, (int Cost, int From)> Walk(int start, int limit, Func<int, bool> blocked, bool water = false)
+		public Dictionary<int, (int Cost, int From)> Walk(int start, int limit, Func<int, bool> blocked, bool water = false,
+			Func<int, bool>? dock = null, Func<int, int, bool>? closed = null)
 		{
 			Dictionary<int, (int Cost, int From)> found = new() { [start] = (0, start) };
 			PriorityQueue<int, int> open = new();
@@ -162,7 +163,7 @@ namespace OpenCiv1.Bots.Protocol
 
 				foreach (int next in Near[at])
 				{
-					if (Terrain[next] < 0 || IsLand(next) == water || blocked(next))
+					if (Terrain[next] < 0 || (IsLand(next) == water && dock?.Invoke(next) != true) || blocked(next) || closed?.Invoke(at, next) == true)
 						continue;
 
 					int step = water ? 3 : Has(at, SquareFlags.Railroad) && Has(next, SquareFlags.Railroad) ? 0 :

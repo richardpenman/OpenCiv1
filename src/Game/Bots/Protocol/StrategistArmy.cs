@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace OpenCiv1.Bots.Protocol
+{
+	/// <summary>The strategist's campaigns: groups of attackers that take the cities of the rivals it can walk to.</summary>
+	public partial class Strategist
+	{
+		// the city to take and the own city where the attackers gather, by square; and those on the way
+		private int target = -1, rally = -1;
+		private readonly HashSet<int> marching = new();
+		private bool neighbours = false;
+		private static readonly int WarFrom = int.Parse(Environment.GetEnvironmentVariable("WAR") ?? "50");
+		private static readonly double ArmySize = double.Parse(Environment.GetEnvironmentVariable("ARM") ?? "2");
+		private int plannedOn = -99;
+
+		private bool IsSoldier(UnitState unit) => TypeOf(unit) is { Domain: 0, Role: 0, Attack: >= 4 };
+
+		private UnitType? BestSoldier(IEnumerable<UnitType> units) =>
+			units.Where(u => u is { Domain: 0, Role: 0, Attack: >= 4 }).OrderByDescending(u => u.Attack * 10 - u.Cost / 10).FirstOrDefault();
+
+		/// <summary>Chooses the city to take next, when the best attackers are strong enough for the defenders seen.</summary>
+		private void PlanWar()
+		{
+			HashSet<int> alive = this.turn.Units.Select(u => u.Id).ToHashSet();
+			this.marching.RemoveWhere(id => !alive.Contains(id));
+
+			bool gone = this.target >= 0 && !this.turn.SeenCities.Exists(c => this.world.At(c.X, c.Y) == this.target && c.Owner != 0);
+
+			if (gone)
+				this.marching.Clear();
+
+			if (gone || this.turn.Number - this.plannedOn >= 8)
+			{
+				this.plannedOn = this.turn.Number;
+				ChooseTarget();
+			}
+
+			if (this.turn.Number % 10 == 0 && this.neighbours)
+				Log?.Invoke($"campaign: target {(this.target < 0 ? "none" : Where(this.target))} from {Where(this.rally)}, soldiers {Soldiers}, marching {this.marching.Count}, at the rally {this.turn.Units.Count(u => IsSoldier(u) && Place(u) == this.rally)}");
+
+			PlanInvasion();
+
+			if (this.target < 0)
+			{
+				this.marching.Clear();
+				return;
+			}
+
+			if (this.bySea && this.rally == this.port)
+				return;
+
+			// a group large enough leaves together, with somebody who can defend it
+			UnitState[] ready = this.turn.Units.Where(u => IsSoldier(u) && Place(u) == this.rally && !this.marching.Contains(u.Id)).ToArray();
+
+			if (ready.Length >= (this.marching.Count > 0 ? 2 : 4))
+			{
+				foreach (UnitState soldier in ready)
+					this.marching.Add(soldier.Id);
+
+				Log?.Invoke($"campaign: {ready.Length} leave {Where(this.rally)} for {Where(this.target)}, {this.marching.Count} under way");
+				UnitState? escort = this.turn.Units.Where(u => IsGuard(u) && Place(u) == this.rally).Skip(1).FirstOrDefault();
+
+				if (escort != null && !this.turn.Units.Exists(u => IsGuard(u) && this.marching.Contains(u.Id)))
+					this.marching.Add(escort.Id);
+			}
+		}
+
+		private void ChooseTarget()
+		{
+			int before = this.target;
+			(this.target, this.neighbours) = (-1, false);
+
+			if (this.turn.Cities.Count < 4 || ShipTime)
+				return;
+
+			Dictionary<int, int> own = this.turn.Cities.ToDictionary(Place, c => c.Size);
+			SeenCity[] rivals = this.turn.SeenCities.Where(c => c.Owner != 0).ToArray();
+			HashSet<int> cities = rivals.Select(c => this.world.At(c.X, c.Y)).ToHashSet();
+			double bestValue = double.MaxValue;
+			bool senate = this.turn.Civ.Government >= Republic;
+
+			foreach (SeenCity rival in rivals)
+			{
+				int at = this.world.At(rival.X, rival.Y);
+				var ways = this.world.Walk(at, 75, cities.Contains);
+				int from = own.Keys.Where(ways.ContainsKey).OrderBy(c => ways[c].Cost).FirstOrDefault(-1);
+
+				if (from < 0)
+					continue;
+
+				double value = ways[from].Cost + (AtPeace(rival.Owner) ? senate ? 200 : 9 : 0) - (at == before ? 15 : 0) + (this.refused.TryGetValue(at, out int no) && this.turn.Number - no < 20 ? 100 : 0);
+
+				if (value < bestValue)
+					(bestValue, this.target, this.rally) = (value, at, from);
+			}
+
+			this.neighbours = this.target >= 0;
+
+			// (the senate allows no attack on friends)
+			bool forbidden = bestValue > 150;
+
+			if (!this.neighbours || (forbidden && senate))
+			{
+				(this.target, bestValue) = (-1, 0);
+				forbidden = false;
+				ChooseInvasion(before);
+			}
+
+			if (this.target < 0)
+				return;
+
+			int strength = this.turn.Cities.Select(c => BestSoldier(c.CanBuild.Units.Select(u => this.hello.UnitTypes[u]))?.Attack ?? 0).Max();
+			int defense = this.turn.SeenUnits.Where(u => u.Owner != 0 && this.world.IsLand(this.world.At(u.X, u.Y))).Select(u => this.hello.UnitTypes[u.Type].Defense).DefaultIfEmpty(1).Max();
+
+			// (overseas only what stands in the city matters)
+			if (this.world.Region[this.target] != this.world.Region[this.rally])
+				defense = DefenseOf(this.target);
+
+			if (strength < defense * 2 || this.turn.Number < WarFrom || (forbidden && this.turn.Number < 190))
+				this.target = -1;
+		}
+
+		private string Where(int at) => string.Join(',', this.world.Place(at));
+
+		private bool Beside(int at) => this.target >= 0 && this.world.Near[at].Contains(this.target);
+
+		private int Soldiers => this.turn.Units.Count(IsSoldier);
+
+		/// <summary>An attacker for the campaign, if it needs one.</summary>
+		private int? ForTheArmy(CityState city, UnitType[] units)
+		{
+			if (this.target < 0 || city.Shields < 2 || BestSoldier(units) is not UnitType soldier || (this.world.Region[Place(city)] != this.world.Region[this.rally] &&
+				!(this.bySea && this.world.Region[Place(city)] == this.world.Region[this.port])))
+				return null;
+
+			int coming = this.turn.Cities.Count(c => c.Index != city.Index && c.Building.UnitType is int t && this.hello.UnitTypes[t] is { Domain: 0, Role: 0, Attack: >= 4 });
+
+			return Soldiers + coming < Math.Max(6, this.turn.Cities.Count * (this.bySea ? InvasionArmy : ArmySize)) ? soldier.Id : null;
+		}
+
+		private readonly Dictionary<int, int> refused = new();
+
+		private bool HasOwn(int at) => IsOwnCity(at) || this.turn.Units.Exists(u => Place(u) == at);
+
+		/// <summary>The squares beside foreign units: nobody walks from one of them to another.</summary>
+		private bool[] Zones()
+		{
+			bool[] zones = new bool[this.world.Count];
+
+			foreach (SeenUnit unit in this.turn.SeenUnits)
+			{
+				int at = this.world.At(unit.X, unit.Y);
+
+				if (this.world.IsLand(at))
+				{
+					foreach (int near in this.world.Near[at])
+						zones[near] = true;
+				}
+			}
+
+			return zones;
+		}
+
+		/// <summary>Attacks an enemy on the open land beside it that it will probably beat.</summary>
+		private bool ClearTheWay(UnitState soldier, double bestOdds = 1.0)
+		{
+			int at = Place(soldier), best = -1;
+
+			foreach (int next in this.world.Near[at])
+			{
+				SeenUnit[] enemies = this.turn.SeenUnits.Where(u => this.world.At(u.X, u.Y) == next).ToArray();
+
+				if (enemies.Length == 0 || !this.world.IsLand(next) || enemies.Any(e => AtPeace(e.Owner)) || this.turn.SeenCities.Exists(c => this.world.At(c.X, c.Y) == next))
+					continue;
+
+				double odds = TypeOf(soldier).Attack * (soldier.Veteran ? 12.0 : 8.0) /
+					Math.Max(1, enemies.Max(e => this.hello.UnitTypes[e.Type].Defense) * this.hello.Terrain[Math.Min(this.world.Terrain[next], 11)].Defense * 6.0);
+
+				if (odds > bestOdds)
+					(best, bestOdds) = (next, odds);
+			}
+
+			return best >= 0 && Order(soldier, "move", best).Ok;
+		}
+
+		private void MoveSoldier(UnitState unit)
+		{
+			int index = unit.Index;
+			bool guard = IsGuard(unit);
+
+			for (int i = 0; i < 6 && Find(index) is UnitState soldier && soldier.MovesLeft > 0; i++)
+			{
+				int at = Place(soldier);
+
+				if (MoveInvader(soldier))
+					return;
+
+				if (this.target >= 0 && this.marching.Contains(soldier.Id))
+				{
+					if (Beside(at))
+					{
+						if (IsOwnCity(this.target) && Order(soldier, "move", this.target).Ok)
+							return;
+
+						// with all its strength, or into a city nobody defends any more
+						// friends, as long as the senate rules
+						if (!guard && this.refused.TryGetValue(this.target, out int since) && this.turn.Number - since < 10)
+							return;
+
+						if (!guard && (soldier.MovesLeft >= 3 || !this.turn.SeenUnits.Exists(u => this.world.At(u.X, u.Y) == this.target)))
+						{
+							string against = string.Join(' ', this.turn.SeenUnits.Where(u => this.world.At(u.X, u.Y) == this.target).Select(u => this.hello.UnitTypes[u.Type].Name));
+							if (!Order(soldier, "move", this.target).Ok)
+							{
+								this.refused[this.target] = this.turn.Number;
+								return;
+							}
+
+							Log?.Invoke($"battle: {TypeOf(soldier).Name} against {against} at {Where(this.target)}: {(Find(index) is not UnitState after ? "lost" : Place(after) == this.target ? "CAPTURED" : "won")}");
+
+							if (Find(index) is UnitState left && Place(left) == this.target)
+								this.turn.SeenCities.RemoveAll(c => this.world.At(c.X, c.Y) == this.target);
+
+							return;
+						}
+
+						if (guard && soldier.Orders is not (1 or 2))
+							Order(soldier, "fortify");
+
+						return;
+					}
+
+					if (!guard && soldier.MovesLeft >= 3 && ClearTheWay(soldier))
+						return;
+
+					bool[] zones = Zones();
+					var ways = this.world.Walk(at, 150, IsForeign, closed: (from, to) => zones[from] && zones[to] && !HasOwn(to));
+					int beside = this.world.Near[this.target].Where(ways.ContainsKey)
+						.OrderBy(n => ways[n].Cost - this.hello.Terrain[Math.Min(this.world.Terrain[n], 11)].Defense * 2).FirstOrDefault(-1);
+
+					if (beside < 0)
+					{
+						// through those who bar the way
+						ways = this.world.Walk(at, 150, IsForeign);
+						beside = this.world.Near[this.target].Where(ways.ContainsKey).OrderBy(n => ways[n].Cost).FirstOrDefault(-1);
+
+						if (beside >= 0 && Order(soldier, "move", World.FirstStep(ways, at, beside)).Ok)
+							continue;
+
+						if (!guard && soldier.MovesLeft >= 3 && ClearTheWay(soldier, 0.6))
+							return;
+					}
+
+					if (beside < 0)
+					{
+						Log?.Invoke($"march: no way from {Where(at)} to {Where(this.target)}");
+						return;
+					}
+
+					int step = World.FirstStep(ways, at, beside);
+					Result moved = Order(soldier, "move", step);
+
+					if (!moved.Ok)
+					{
+						Log?.Invoke($"march: {TypeOf(soldier).Name} cannot go from {Where(at)} to {Where(step)}: {moved.Error}; seen near {string.Join(' ', this.turn.SeenUnits.Where(u => this.world.Near[at].Contains(this.world.At(u.X, u.Y))).Select(u => $"{this.hello.UnitTypes[u.Type].Name}@{u.X},{u.Y}"))}");
+						return;
+					}
+
+					continue;
+				}
+
+				int home = this.target >= 0 ? this.rally : -1;
+
+				if (home < 0)
+				{
+					// peace: they only cost shields
+					if (IsOwnCity(at) && this.turn.Civ.Government >= Republic && this.danger[at] == 0)
+					{
+						Order(soldier, "disband");
+						return;
+					}
+
+					var ways = this.world.Walk(at, 120, IsForeign);
+					home = this.turn.Cities.Select(Place).Where(ways.ContainsKey).OrderBy(c => ways[c].Cost).FirstOrDefault(-1);
+				}
+
+				if (home >= 0 && at != home)
+				{
+					Travel(soldier, home, false);
+					return;
+				}
+
+				if (soldier.Orders is not (1 or 2))
+					Order(soldier, "fortify");
+
+				return;
+			}
+		}
+	}
+}

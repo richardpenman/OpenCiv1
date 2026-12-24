@@ -239,6 +239,8 @@ namespace OpenCiv1
 
 			this.parent.GameData.TurnCount++;
 
+			int previousYear = this.parent.GameData.Year;
+
 			if (this.parent.GameData.Year < 1000)
 			{
 				this.parent.GameData.Year += 20;
@@ -456,10 +458,15 @@ namespace OpenCiv1
 
 			for (int i = 1; i < 8; i++)
 			{
+				// A turn takes several years before 1750 (and two before 1850), so the year of arrival can fall between two turns.
+				// The original only compared for the same year, and such a ship never arrived
 				if ((this.parent.GameData.SpaceshipFlags & (0x1 << i)) != 0 &&
-					this.parent.GameData.Players[i].SpaceshipETAYear == this.parent.GameData.Year)
+					this.parent.GameData.Players[i].SpaceshipETAYear > previousYear &&
+					this.parent.GameData.Players[i].SpaceshipETAYear <= this.parent.GameData.Year)
 				{
 					playerIDSpaceVictory = i;
+					// (the score counts the ship only in its year of arrival)
+					this.parent.GameData.Players[i].SpaceshipETAYear = this.parent.GameData.Year;
 					// no need to check any further
 					break;
 				}

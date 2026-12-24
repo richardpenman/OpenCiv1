@@ -517,7 +517,9 @@ namespace OpenCiv1.Bots
 			["Steal Technology"] = ("diplomat_action", "steal"),
 			["Industrial Sabotage"] = ("diplomat_action", "sabotage"),
 			["Incite a Revolt"] = ("diplomat_action", "incite"),
-			["Meet with King"] = ("diplomat_action", "meet")
+			["Meet with King"] = ("diplomat_action", "meet"),
+			["Forget it"] = ("incite", "cancel"),
+			["Incite revolt"] = ("incite", "incite")
 		};
 
 		private int Ask(Question question, params string[] roles)
@@ -588,11 +590,20 @@ namespace OpenCiv1.Bots
 
 					if (menuOptions.TryGetValue(options[i], out var known))
 						(question.Ask, option.Role) = known;
+					else if (options[i].StartsWith("Subvert city"))
+						(question.Ask, option.Role) = ("incite", "subvert");
 					else if (FindAdvance(options[i]) is int advance)
 						(question.Ask, option.Advance) = ("take_advance", advance);
 
 					question.Options.Add(option);
 				}
+			}
+
+			// a price in the text: "will revolt for 300 coins"
+			if (question.Gold == null && question.Ask is "incite" or "bribe" && string.Join(' ', question.Text).Split(' ') is string[] words &&
+				Array.IndexOf(words, "for") is int at && at >= 0 && at + 1 < words.Length && int.TryParse(words[at + 1], out int price))
+			{
+				question.Gold = price;
 			}
 
 			foreach (Option option in question.Options)
