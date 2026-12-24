@@ -706,7 +706,8 @@ namespace OpenCiv1.Bots
 				Id = i, Name = Data.Terrains[i].Name, MoveCost = Data.Terrains[i].MovementCost, Defense = Data.Terrains[i].DefenseBonus,
 				Food = Data.Terrains[i].Food, Shields = Data.Terrains[i].Production, Trade = Data.Terrains[i].Trade
 			}).ToArray(),
-			Governments = this.game.Array_1966_GovernmentNames.Take(6).ToArray()
+			// (as OpenCiv2 names them)
+			Governments = ["Anarchy", "Despotism", "Monarchy", "Communism", "Republic", "Democracy"]
 		};
 
 		private static int Number(TechnologyAdvanceEnum advance) => (int)advance is >= 0 and < 72 ? (int)advance : -1;
@@ -805,6 +806,7 @@ namespace OpenCiv1.Bots
 		{
 			Index = unit.ID, Id = unit.ID, Type = (int)unit.UnitType, X = unit.Position.X, Y = unit.Position.Y, MovesLeft = unit.RemainingMoves, Hp = 10,
 			Veteran = unit.Status.HasFlag(UnitStatusEnum.Veteran), HomeCity = unit.HomeCityID,
+			Goto = unit.GoToDestination.X == -1 ? null : [unit.GoToDestination.X, unit.GoToDestination.Y],
 			Orders = unit.GoToDestination.X != -1 ? 11 : unit.Status.HasFlag(UnitStatusEnum.Fortified) ? 2 :
 				unit.Status.HasFlag(UnitStatusEnum.Fortifying) ? 1 : unit.Status.HasFlag(UnitStatusEnum.Sentry) ? 3 :
 				(unit.Status & (UnitStatusEnum.SettlerBuildFortress | UnitStatusEnum.SettlerBuildRoadOrRail)) != UnitStatusEnum.None ? 4 : -1

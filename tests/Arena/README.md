@@ -24,7 +24,30 @@ A spaceship that arrives wins the game; otherwise the highest score does, counte
 The barbarians take the human's place, so all civilizations play by the same rules. The original's AI has some rules
 that are about the human alone (it gangs up on a strong human, for example); those do nothing here.
 
-## Writing a bot
+## A bot in the human's seat
+
+```bash
+tests/Arena/bin/Release/net8.0/Arena --human strategist --difficulty 2 --worlds 10
+```
+
+The bot plays the human's civilization against the original's AI, by all the rules that are about the human: prices, unhappy
+citizens, the other leaders' talks. `--difficulty` is the level a player would choose (0 Chieftain to 4 Emperor), and `--log FILE`
+writes down what happened. A game is won by conquest or by the spaceship.
+
+A command with a space in it is started as a program and plays through its standard input and output:
+
+```bash
+Arena --human "python3 mybot.py" --difficulty 0
+```
+
+The messages are those of OpenCiv2's bot protocol, version 2 (`docs/BOTS.md` there), so its Python client and its sample bots work
+unchanged. Differences: `talk`, airlifts, paradrops, `automate`, `save`, `screenshot`, `options` and
+`specialist` do not exist here and give an error as their result; the map's x is not doubled (`directions` in `hello` tells the
+steps); and `yields`, `buy_cost` and `coastal` of a city, and `squares` of `arrange`, are additions.
+
+`Arena --client strategist` is the other end: it plays the strategist over standard input and output for a game that starts it.
+
+## Writing a bot for the computer's civilizations
 
 Derive from `ClassicBot` (`src/Game/Bots/`), override the decisions to make differently, and leave the rest to the
 original's AI by returning `Classic`. Add the bot to `BotList`.

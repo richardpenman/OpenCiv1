@@ -164,6 +164,9 @@ namespace OpenCiv1.Bots.Protocol
 		/// <summary>-1 none, 1 fortifying, 2 fortified, 3 sentry, 4 to 10 terrain work, 11 Go To</summary>
 		public int Orders { get; set; }
 		public int HomeCity { get; set; }
+
+		/// <summary>Where Go To leads, as [x, y], or null</summary>
+		public int[]? Goto { get; set; }
 	}
 
 	/// <summary>What a city can build or builds: a unit type or an improvement (wonders among them), the other null.</summary>

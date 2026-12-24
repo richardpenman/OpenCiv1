@@ -34,13 +34,14 @@ namespace OpenCiv1.Arena
 						case "--turns": turns = int.Parse(args[++i]); break;
 						case "--seed": seed = int.Parse(args[++i]); break;
 						case "--human": human = args[++i]; break;
+						case "--client": new StdioClient(SeatBotList.Create(args[++i]), Console.In, Console.Out).Run(); return 0;
 						case "--log": log = args[++i]; break;
 						case "--verify": verify = true; break;
 						default: throw new ArgumentException($"Unknown option {args[i]}");
 					}
 				}
 
-				if (human != null)
+				if (human != null && !human.Contains(' '))
 					SeatBotList.Create(human);
 
 				BotList.Create(first);
