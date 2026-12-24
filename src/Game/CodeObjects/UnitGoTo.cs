@@ -263,6 +263,7 @@ namespace OpenCiv1
 
 		#region AStar (A*) Path finding algorithm
 		// the cells of the path search, used again for every search
+		private int pathSearch = 0;
 		private readonly AStarCell[,] pathCells = CreatePathCells();
 
 		private static AStarCell[,] CreatePathCells()
@@ -431,10 +432,7 @@ namespace OpenCiv1
 
 				AStarCell[,] cells = this.pathCells;
 
-				foreach (AStarCell oldCell in cells)
-				{
-					oldCell.Reset();
-				}
+				this.pathSearch++;
 
 				// Create a sorted open list in descending order (sorted from higher to lower value)
 				// We compare this list by cell's f value
@@ -442,6 +440,7 @@ namespace OpenCiv1
 
 				// Initialize start cell
 				AStarCell cell = cells[unit.Position.X, unit.Position.Y];
+				cell.Prepare(this.pathSearch);
 				cell.GCost = 0.0;
 				cell.HCost = 0.0;
 				cell.FCost = 0.0;
@@ -480,6 +479,7 @@ namespace OpenCiv1
 							if (map.ValidateMapCoordinates(newPos))
 							{
 								AStarCell newCell = cells[newPos.X, newPos.Y];
+								newCell.Prepare(this.pathSearch);
 								TerrainMapGroupTypeEnum cellGroupType = map.GetGroupType(newPos.X, newPos.Y);
 
 								if (cellGroupType == group1 || cellGroupType == group2 || (newPos == unit.GoToDestination && cellGroupType == group3))
@@ -624,14 +624,20 @@ namespace OpenCiv1
 			public double FCost = double.MaxValue; // FCost = GCost + HCost
 			public double MovementCost = -1.0; // cost of entering the cell, when known
 			public bool IsCellClosed = false;
+			private int search = 0;
 
 			public AStarCell(int x, int y)
 			{
 				this.Position = new GPoint(x, y);
 			}
 
-			public void Reset()
+			/// <summary>Forgets what the searches before this one found</summary>
+			public void Prepare(int search)
 			{
+				if (this.search == search)
+					return;
+
+				this.search = search;
 				this.ParentPos = new GPoint(-1);
 				this.GCost = double.MaxValue;
 				this.HCost = double.MaxValue;

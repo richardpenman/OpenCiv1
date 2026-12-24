@@ -1401,7 +1401,7 @@ namespace OpenCiv1
 			// without the story's pictures there is nothing to show: build the world without waiting.
 			// The world builder (StartNewMap) does not show the story: the game thread does.
 			// With the replacement art the story is not shown either: its pictures do not match the rest of the art.
-			if (!OpenCiv1Game.ResourceExists("BIRTH1.PIC") || CustomAssets.HasReplacement("BIRTH1.PIC") || Thread.CurrentThread == this.mapThread)
+			if (this.parent.BotsOnly || !OpenCiv1Game.ResourceExists("BIRTH1.PIC") || CustomAssets.HasReplacement("BIRTH1.PIC") || Thread.CurrentThread == this.mapThread)
 			{
 				return false;
 			}

@@ -751,24 +751,27 @@ namespace OpenCiv1
 							}
 							else
 							{
-								city.ShieldsCount -= (short)(this.parent.GameData.Units[city.CurrentProductionID].Cost * difficultyProductionRatio);
+								// (the new unit can meet another civilization, and a war changes what the city builds)
+								int builtUnitID = city.CurrentProductionID;
+
+								city.ShieldsCount -= (short)(this.parent.GameData.Units[builtUnitID].Cost * difficultyProductionRatio);
 
 								int newUnitID = -1;
 
-								if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID || city.CurrentProductionID != (int)UnitTypeEnum.Diplomat)
+								if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID || builtUnitID != (int)UnitTypeEnum.Diplomat)
 								{
 									// Instruction address 0x1d12:0x15fa, size: 5
-									newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(this.Var_6548_PlayerID, (UnitTypeEnum)city.CurrentProductionID, 
+									newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(this.Var_6548_PlayerID, (UnitTypeEnum)builtUnitID, 
 										city.Position.X, city.Position.Y);
 								}
 
 								// !!! City doesn't build the technologies, they are discovered! This is a clear error, the units are produced first!
-								if ((this.parent.GameData.TechnologyFirstDiscoveredBy[city.CurrentProductionID] & 0x8) == 0)
+								if ((this.parent.GameData.TechnologyFirstDiscoveredBy[builtUnitID] & 0x8) == 0)
 								{
 									// Instruction address 0x1d12:0x1640, size: 5
-									this.parent.Replay.AddReplayData(6, (byte)((sbyte)this.Var_6548_PlayerID), (byte)((sbyte)city.CurrentProductionID));
+									this.parent.Replay.AddReplayData(6, (byte)((sbyte)this.Var_6548_PlayerID), (byte)((sbyte)builtUnitID));
 
-									this.parent.GameData.TechnologyFirstDiscoveredBy[city.CurrentProductionID] |= 8;
+									this.parent.GameData.TechnologyFirstDiscoveredBy[builtUnitID] |= 8;
 								}
 
 								if (city.HasImprovement(ImprovementEnum.Barracks) && newUnitID != -1)
@@ -776,7 +779,7 @@ namespace OpenCiv1
 									this.parent.GameData.Players[this.Var_6548_PlayerID].Units[newUnitID].Status |= UnitStatusEnum.Veteran;
 								}
 
-								if (newUnitID != -1 && city.CurrentProductionID == 0 && (city.ActualSize > 1 || this.parent.GameData.Players[this.Var_6548_PlayerID].CityCount > 1))
+								if (newUnitID != -1 && builtUnitID == 0 && (city.ActualSize > 1 || this.parent.GameData.Players[this.Var_6548_PlayerID].CityCount > 1))
 								{
 									city.ActualSize--;
 
@@ -786,7 +789,7 @@ namespace OpenCiv1
 										this.parent.GameEngine.F0_1ade_018e_DeleteCity(cityID, city.Position.X, city.Position.Y);
 
 										// Instruction address 0x1d12:0x1727, size: 5
-										this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(this.Var_6548_PlayerID, (UnitTypeEnum)city.CurrentProductionID, city.Position.X, city.Position.Y);
+										this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(this.Var_6548_PlayerID, (UnitTypeEnum)builtUnitID, city.Position.X, city.Position.Y);
 
 										this.parent.StartGameMenu.F5_0000_0e6c_TestIfAIPlayerIsDestroyed(this.Var_6548_PlayerID, -1);
 
@@ -796,7 +799,7 @@ namespace OpenCiv1
 
 								if (this.Var_6548_PlayerID != this.parent.GameData.HumanPlayerID && newUnitID != -1)
 								{
-									if (city.CurrentProductionID == 27)
+									if (builtUnitID == 27)
 									{
 										int selectedTradeCityID = -1;
 										int maximumBaseTrade = -1;
@@ -815,7 +818,7 @@ namespace OpenCiv1
 										this.parent.Actions.F0_2459_0948_CaravanArrivesAtDestinationCity(this.Var_6548_PlayerID, newUnitID, selectedTradeCityID);
 									}
 
-									if (city.CurrentProductionID == 26)
+									if (builtUnitID == 26)
 									{
 										int selectedUnitID = -1;
 										int minimumUnitDistance = int.MaxValue;
@@ -872,7 +875,7 @@ namespace OpenCiv1
 										if (minimumUnitDistance > 3 || 
 											this.parent.GameData.Players[this.Var_6548_PlayerID].Diplomacy[this.parent.GameData.HumanPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
 										{
-											city.ShieldsCount += (short)(this.parent.GameData.Units[city.CurrentProductionID].Cost * difficultyProductionRatio);
+											city.ShieldsCount += (short)(this.parent.GameData.Units[builtUnitID].Cost * difficultyProductionRatio);
 										}
 										else
 										{
@@ -890,7 +893,7 @@ namespace OpenCiv1
 										}
 									}
 
-									if (city.CurrentProductionID == 25 && this.parent.GameData.Players[this.Var_6548_PlayerID].ActiveUnits[(int)UnitTypeEnum.Nuclear] == 1)
+									if (builtUnitID == 25 && this.parent.GameData.Players[this.Var_6548_PlayerID].ActiveUnits[(int)UnitTypeEnum.Nuclear] == 1)
 									{
 										this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ContactPlayerCount = -1;
 									}
@@ -902,14 +905,14 @@ namespace OpenCiv1
 								{
 									city.ShieldsCount = 0;
 
-									if (newUnitID != -1 && (city.CurrentProductionID == 0 || city.CurrentProductionID >= 26))
+									if (newUnitID != -1 && (builtUnitID == 0 || builtUnitID >= 26))
 									{
 										this.parent.Var_b1e8 = 1;
 										this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.DefenseMinisterReport;
 
 										// Instruction address 0x1d12:0x1b58, size: 5
 										this.parent.MenuBoxDialog.ShowDialog($"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} builds " +
-											$"{this.parent.GameData.Units[city.CurrentProductionID].Name}.\n", 80, 80);
+											$"{this.parent.GameData.Units[builtUnitID].Name}.\n", 80, 80);
 									}
 								}
 							}
@@ -1315,6 +1318,9 @@ namespace OpenCiv1
 					this.parent.Var_d2e0 /= 2;
 				}
 
+				// Far from the capital in Anarchy corruption would take more than all trade
+				this.parent.Var_d2e0 = Math.Min(this.parent.Var_d2e0, this.parent.Var_70da_Arr[2]);
+
 				// Instruction address 0x1d12:0x2960, size: 5
 				this.parent.Var_70da_Arr[3] = this.parent.CommonTools.CheckValueRange(
 					((-(this.parent.GameData.Players[this.Var_6548_PlayerID].ScienceTaxRate +
@@ -1322,7 +1328,6 @@ namespace OpenCiv1
 						(this.parent.Var_70da_Arr[2] - this.parent.Var_d2e0)) + 5) / 10,
 					0, this.parent.Var_70da_Arr[2]);
 
-				// !!! Minimum value is greater than maximum value, why?
 				// Instruction address 0x1d12:0x2999, size: 5
 				this.parent.Var_e17a = this.parent.CommonTools.CheckValueRange(
 					((this.parent.GameData.Players[this.Var_6548_PlayerID].TaxRate * (this.parent.Var_70da_Arr[2] - this.parent.Var_d2e0)) + 5) / 10,
