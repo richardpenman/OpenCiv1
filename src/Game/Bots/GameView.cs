@@ -30,6 +30,11 @@ namespace OpenCiv1.Bots
 		public bool HasTechnology(TechnologyAdvanceEnum technology) =>
 			this.game.GameEngine.F0_1ade_22b5_PlayerHasTechnology(this.PlayerID, technology);
 
+		/// <summary>The two technologies (or None) needed to learn this one.</summary>
+		public (TechnologyAdvanceEnum First, TechnologyAdvanceEnum Second) Requirements(TechnologyAdvanceEnum technology) =>
+			(this.game.GameData.TechnologyAdvances[(int)technology].RequiresTechnologyAdvance1,
+			this.game.GameData.TechnologyAdvances[(int)technology].RequiresTechnologyAdvance2);
+
 		/// <summary>At peace with that civilization? (Barbarians, player 0, never are.)</summary>
 		public bool AtPeaceWith(int playerID) => playerID != 0 && Me.Diplomacy[playerID].HasFlag(DiplomacyFlagsEnum.Peace);
 
@@ -47,6 +52,9 @@ namespace OpenCiv1.Bots
 		/// <summary>The square's terrain, or Invalid where it has not been seen.</summary>
 		public TerrainTypeEnum Terrain(int x, int y) =>
 			IsKnown(x, y) ? this.game.MapManagement.GetTerrainType(WrapX(x), y) : TerrainTypeEnum.Invalid;
+
+		/// <summary>The moves a land unit needs to enter this terrain without a road.</summary>
+		public int MoveCost(TerrainTypeEnum terrain) => this.game.GameData.Terrains[(int)terrain].MovementCost;
 
 		/// <summary>How good a city would be there (0 to 15, as the original's AI rates it), or -1 where it has not been seen.</summary>
 		public int CitySiteScore(int x, int y) =>

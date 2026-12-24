@@ -45,6 +45,15 @@ namespace OpenCiv1.Tests
 			Assert.True(cities >= 10, $"six civilizations have only {cities} cities after 150 turns");
 		}
 
+		/// <summary>The builder bot founds more cities than the original's AI in the same world.</summary>
+		[Fact]
+		public void BuilderExpandsFasterThanTheOriginalAI()
+		{
+			static int Cities(OpenCiv1Game game) => game.GameData.Cities.Count(c => c.Status != CityStatusEnum.Invalid && c.PlayerID != 0);
+
+			Assert.True(Cities(Play(20, 120, () => new BuilderBot())) > Cities(Play(20, 120, () => new ClassicBot())));
+		}
+
 		/// <summary>Checks at every decision that the bot is shown only what its civilization knows.</summary>
 		private sealed class WatchingBot : ClassicBot
 		{

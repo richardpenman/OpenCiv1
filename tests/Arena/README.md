@@ -10,7 +10,7 @@ tests/Arena/bin/Release/net8.0/Arena --bots classic random --worlds 10
 
 | Option | Meaning |
 |---|---|
-| `--bots A B` | the two bots (`classic` and `random` so far; default: classic against itself) |
+| `--bots A B` | the two bots (`classic`, `random` and `builder`; default: classic against itself) |
 | `--worlds N` | the number of worlds; each is played twice, the second time with the seats swapped |
 | `--civs 3-7` | civilizations in a game, half for each bot (default 6) |
 | `--turns N` | the last turn (default 600) |
@@ -42,4 +42,4 @@ public class ScienceBot : ClassicBot
 can see. An answer the game does not allow is ignored, and the original's AI decides instead.
 
 To play against a bot in the game itself, start the game with the environment variable `OPENCIV1_BOT`, for example
-`OPENCIV1_BOT=random dotnet run --project src`: all the computer's civilizations then use it.
+`OPENCIV1_BOT=builder dotnet run --project src`: all the computer's civilizations then use it.
