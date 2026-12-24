@@ -2309,6 +2309,12 @@ namespace OpenCiv1
 
 						// Instruction address 0x1403:0x303e, size: 5
 						this.parent.Actions.F0_2459_0000_CityTakeover(playerID, this.parent.MapManagement.GetCityByLocation(newX, newY), false);
+
+						// A civilization that lost its last city may start again nearby, and barbarians near its start are removed:
+						// this unit, too, if it is one of them
+						if (unit.UnitType == UnitTypeEnum.None)
+							return;
+
 						// Instruction address 0x1403:0x304c, size: 5
 						this.parent.MapManagement.F0_2aea_1511_ActiveUnitSetFlag8(newX, newY);
 					}

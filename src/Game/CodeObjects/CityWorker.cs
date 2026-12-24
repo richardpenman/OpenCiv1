@@ -1035,7 +1035,8 @@ namespace OpenCiv1
 													this.parent.Spaceship.F18_0000_15c3_LaunchSpaceshipDialog(this.Var_6548_PlayerID);
 												}
 												else if ((this.parent.GameData.SpaceshipFlags & (1 << (this.parent.GameData.HumanPlayerID + 8))) != 0 &&
-													this.parent.GameData.Players[this.parent.GameData.ActiveCivilizations].Coins > 1000)
+													// (the original used the set of active players as a player number here)
+													this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Coins > 1000)
 												{
 													this.parent.Spaceship.F18_0000_15c3_LaunchSpaceshipDialog(this.Var_6548_PlayerID);
 												}
@@ -1194,7 +1195,7 @@ namespace OpenCiv1
 						{
 							// Instruction address 0x1d12:0x2591, size: 5
 							cityShieldIncome = this.parent.CommonTools.CheckValueRange(
-								(this.parent.GameData.Units[city.CurrentProductionID].Cost * difficultyProductionRatio) - city.ShieldsCount,
+								(this.parent.GameData.GetImprovementType(-city.CurrentProductionID).Cost * difficultyProductionRatio) - city.ShieldsCount,
 								0, this.parent.GameData.Players[this.Var_6548_PlayerID].Coins / 3);
 						}
 
@@ -3827,7 +3828,8 @@ namespace OpenCiv1
 				}
 			}
 
-			if (i < 8 || this.parent.GameData.WonderCityID[(int)wonderType] == -1 ||
+			// (-1: not built yet, 128: the city that had it was destroyed)
+			if (i < 8 || this.parent.GameData.WonderCityID[(int)wonderType] == -1 || this.parent.GameData.WonderCityID[(int)wonderType] >= 128 ||
 				this.parent.GameData.Cities[this.parent.GameData.WonderCityID[(int)wonderType]].PlayerID != playerID)
 			{
 				return false;

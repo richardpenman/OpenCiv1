@@ -2148,7 +2148,8 @@ namespace OpenCiv1
 							int ownerPlayerID = this.parent.MapManagement.GetPlayerLandOwnership(newX1, newY1);
 
 							// Check if the owner of this cell is the player with which we have a peace treaty
-							if (ownerPlayerID != -1 && ownerPlayerID != playerID && 
+							// (land without an owner has 8 or more there: how good a city would be)
+							if (ownerPlayerID >= 0 && ownerPlayerID < 8 && ownerPlayerID != playerID && 
 								this.parent.GameData.Players[playerID].Diplomacy[ownerPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
 							{
 								newDirectionCount--;

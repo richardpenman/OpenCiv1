@@ -2034,8 +2034,9 @@ namespace OpenCiv1
 														}
 														else
 														{
-															buildScore = 16 / ((this.parent.GameData.Units[buidID].AttackStrength + this.parent.GameData.Units[buidID].DefenseStrength) *
-																(this.parent.GameData.Units[buidID].MoveCount + 1));
+															buildScore = 16 * (this.parent.GameData.Units[buidID].Cost + 2) * buildScore;
+															buildScore /= (this.parent.GameData.Units[buidID].AttackStrength + this.parent.GameData.Units[buidID].DefenseStrength) *
+																(this.parent.GameData.Units[buidID].MoveCount + 1);
 														}
 
 														if (this.parent.GameData.Units[buidID].UnitRoleType == UnitStrategyTypeEnum.SeaAttack)
@@ -2203,7 +2204,7 @@ namespace OpenCiv1
 								case 36:
 									if (10 - governmentMultiplier / 2 <= this.parent.GameData.Cities[cityID].ActualSize)
 									{
-										buildScore = 14 - this.parent.GameData.Cities[cityID].ActualSize + governmentMultiplier / 2;
+										buildScore = 14 - this.parent.GameData.Cities[cityID].ActualSize - governmentMultiplier / 2;
 									}
 									break;
 
@@ -2922,7 +2923,7 @@ namespace OpenCiv1
 
 						for (int i = 1; i < 22; i++)
 						{
-							if (this.parent.GameData.WonderCityID[i] != -1 &&
+							if (this.parent.GameData.WonderCityID[i] != -1 && this.parent.GameData.WonderCityID[i] < 128 &&
 								this.parent.GameData.Wonders[i].ObsoletesAfterDiscovery == (TechnologyAdvanceEnum)technology)
 							{
 								if (this.parent.GameData.Cities[this.parent.GameData.WonderCityID[i]].PlayerID == this.parent.GameData.HumanPlayerID)
@@ -2937,7 +2938,7 @@ namespace OpenCiv1
 
 					int greatLibraryCityID = this.parent.GameData.WonderCityID[(int)WonderEnum.GreatLibrary];
 
-					if (greatLibraryCityID != -1)
+					if (greatLibraryCityID != -1 && greatLibraryCityID < 128)
 					{
 						int greatLibraryPlayerID = this.parent.GameData.Cities[greatLibraryCityID].PlayerID;
 
