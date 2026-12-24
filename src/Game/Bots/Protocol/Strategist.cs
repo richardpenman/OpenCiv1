@@ -30,7 +30,7 @@ namespace OpenCiv1.Bots.Protocol
 		// every advance known makes the next one dearer: late in the game only those the spaceship needs
 		private static readonly string[] ShipPlanAdvances = ["Banking", "University", "Gunpowder", "Railroad", "Industrialization", "Computers", "Space Flight", "Plastics", "Robotics"];
 		private static readonly bool Direct = Environment.GetEnvironmentVariable("DIR") != "0";
-		private static readonly int DirectFrom = int.Parse(Environment.GetEnvironmentVariable("DIF") ?? "35");
+		private static readonly int DirectFrom = int.Parse(Environment.GetEnvironmentVariable("DIF") ?? "28");
 
 		// with ships early: there is land for many more cities overseas
 		private static readonly string[] ColonyPlan =
@@ -149,6 +149,7 @@ namespace OpenCiv1.Bots.Protocol
 
 			if (this.turn.Number % 50 == 0 && this.turn.Cities.Count > 0)
 			{
+				Log?.Invoke($"to the ship: {AdvancesToShip()} advances: {string.Join(", ", MissingForShip().Select(id => this.hello.Advances.First(a => a.Id == id).Name))}; researching {this.hello.Advances.FirstOrDefault(a => a.Id == this.turn.Civ.Researching)?.Name} {this.turn.Civ.ResearchProgress}/{this.turn.Civ.ResearchCost}");
 				World map = this.world!;
 				int[] worked = this.turn.Cities.SelectMany(c => Enumerable.Range(0, 20).Where(i => (c.Worked & (1u << i)) != 0).Select(i => map.CitySquares[Place(c)][i])).ToArray();
 				int[] land = worked.Where(a => map.IsLand(a)).ToArray();
@@ -357,7 +358,14 @@ namespace OpenCiv1.Bots.Protocol
 
 		private static int WorkersFrom => int.Parse(Environment.GetEnvironmentVariable("WFR") ?? "180");
 
-		private int WorkersWanted => this.turn.Cities.Count < 3 || this.turn.Number < WorkersFrom ? 0 : (int)Math.Ceiling(this.turn.Cities.Count * WorkerShare);
+		private static readonly int PoorFrom = int.Parse(Environment.GetEnvironmentVariable("POF") ?? "50");
+		private static readonly double PoorTrade = double.Parse(Environment.GetEnvironmentVariable("POT") ?? "1.1");
+		private static readonly double PoorShare = double.Parse(Environment.GetEnvironmentVariable("POS") ?? "0.4");
+
+		/// <summary>Away from the sea and the rivers there is no trade without roads, and without trade no science</summary>
+		private bool Poor => this.turn.Number >= PoorFrom && this.turn.Cities.Sum(c => c.Trade) < PoorTrade * this.turn.Cities.Sum(c => c.Size);
+
+		private int WorkersWanted => this.turn.Cities.Count < 3 ? 0 : (int)Math.Ceiling(this.turn.Cities.Count * (Poor ? PoorShare : this.turn.Number < WorkersFrom ? 0 : WorkerShare));
 
 		private bool IsWorker(UnitState settler)
 		{
@@ -520,7 +528,14 @@ namespace OpenCiv1.Bots.Protocol
 		private static readonly bool FastGuards = Environment.GetEnvironmentVariable("FGU") != "0";
 
 		/// <summary>Of a kind far behind the best the civilization can build</summary>
-		private bool IsOld(UnitState unit) => TypeOf(unit).Defense * 2 < this.bestDefense && (!Veterans || this.danger[Place(unit)] > 0 || IsFrontier(Place(unit)));
+		private static readonly int StrongFrom = int.Parse(Environment.GetEnvironmentVariable("STF") ?? "150");
+		private static readonly double WallsWorth = double.Parse(Environment.GetEnvironmentVariable("WAL") ?? "25");
+
+		// (after 200 turns the others turn against a human who is ahead)
+		private bool StrongBorders => this.turn.Number >= StrongFrom;
+
+		private bool IsOld(UnitState unit) => (StrongBorders && TypeOf(unit).Defense < Math.Min(this.bestDefense, 3) &&
+			this.turn.Cities.Find(c => Place(c) == Place(unit)) is CityState at && IsBorder(at)) || TypeOf(unit).Defense * 2 < this.bestDefense && (!Veterans || this.danger[Place(unit)] > 0 || IsFrontier(Place(unit)));
 
 		private static readonly bool Veterans = Environment.GetEnvironmentVariable("VET") != "0";
 
@@ -1348,7 +1363,7 @@ namespace OpenCiv1.Bots.Protocol
 				"granary" => city.Size < 8 && city.Food >= 2 ? 1.8 : 0,
 				"aqueduct" => city.Size >= 10 && city.Food > 0 ? 12 : 0,
 				"courthouse" => 0,
-				"citywalls" => threatened ? 16 : IsBorder(city) && this.turn.Number > 60 ? 6 : 0,
+				"citywalls" => threatened ? 16 : IsBorder(city) && this.turn.Number > 60 ? StrongBorders ? WallsWorth : 6 : 0,
 				"colosseum" => unhappy && city.Size >= 5 ? citizen * 3 : 0,
 				"cathedral" => unhappy && city.Size >= 5 ? citizen * 3.5 : 0,
 				"factory" => ShipTime ? 0 : city.Shields * 0.5 * 1.6,
@@ -1474,7 +1489,7 @@ namespace OpenCiv1.Bots.Protocol
 		private static readonly int CapitalGuards = int.Parse(Environment.GetEnvironmentVariable("CAG") ?? "2");
 
 		/// <summary>The advances still missing for a spaceship</summary>
-		private int AdvancesToShip()
+		private HashSet<int> MissingForShip()
 		{
 			HashSet<int> missing = new();
 
@@ -1490,8 +1505,10 @@ namespace OpenCiv1.Bots.Protocol
 			foreach (string name in new[] { "Space Flight", "Plastics", "Robotics" })
 				Add(this.advances.GetValueOrDefault(Key(name), -1));
 
-			return missing.Count;
+			return missing;
 		}
+
+		private int AdvancesToShip() => MissingForShip().Count;
 
 		// the shields wait for the ship
 		private bool Hoarding => !ShipTime && this.turn.Number > 150 && AdvancesToShip() <= HoardFrom;
