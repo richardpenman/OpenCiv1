@@ -1363,7 +1363,7 @@ namespace OpenCiv1
 						if ((this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitX, unitY) & TerrainImprovementFlagsEnum.Road) != TerrainImprovementFlagsEnum.Road &&
 							terrainType != TerrainTypeEnum.River || this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.BridgeBuilding))
 						{
-							if (((nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
+							if (((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
 							{
 								if (nearestCityDistance > 2 || (terrainType != TerrainTypeEnum.Plains && terrainType != TerrainTypeEnum.Grassland))
 								{

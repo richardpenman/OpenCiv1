@@ -224,11 +224,13 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x05ee, size: 5
 				this.parent.Graphics.F0_VGA_0599_DrawLine(this.parent.Var_aa_Screen0_Rectangle, i / 2 + 4, 9, i / 2 + 4, 192, 0);
 
-				if ((i / 100) == 0)
+				// a year every 100 turns (as the original; every 100 turns, not only below 100, which put 4000BC and
+				// 3000BC over each other)
+				if ((i % 100) == 0)
 				{
-					// Instruction address 0x0000:0x0667, size: 5
+					// Instruction address 0x0000:0x0667, size: 5 (the year with no space, as in the original: 4000BC)
 					this.parent.DrawTools.DrawStringToScreen0(
-						this.parent.GameEngine.YearToString(this.parent.GameEngine.TurnCountToYear(i)), i / 2, 194, 15);
+						this.parent.GameEngine.YearToString(this.parent.GameEngine.TurnCountToYear(i)).Replace(" ", "", StringComparison.Ordinal), i / 2, 194, 15);
 				}
 			}
 
@@ -1458,7 +1460,7 @@ namespace OpenCiv1
 			}
 
 			// Instruction address 0x0000:0x0ae0, size: 5
-			this.parent.DrawTools.DrawStringToScreen0($"Total Income: {totalIncome} $", 8, yPosition + 4, 10);
+			this.parent.DrawTools.DrawStringToScreen0($"Total Income: {totalIncome}$", 8, yPosition + 4, 10);
 
 			if (this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(this.parent.GameData.HumanPlayerID, WonderEnum.SETIProgram))
 			{
@@ -1810,7 +1812,7 @@ namespace OpenCiv1
 			if (this.parent.GameData.DifficultyLevel <= 1 || (this.parent.GameData.RuleDebugFlags & RuleDebugFlagEnum.Bit1) != RuleDebugFlagEnum.None)
 			{
 				// Instruction address 0x0000:0x14a9, size: 5
-				this.parent.DrawTools.DrawStringToScreen0($"Military:\x008f {this.parent.GameData.Players[playerID].UnitCount} units.", 16, yPosition, 9);
+				this.parent.DrawTools.DrawStringToScreen0($"Military:\x008f {this.parent.GameData.Players[playerID].UnitCount} Units.", 16, yPosition, 9);
 
 				yPosition += 12;
 			}
@@ -1949,10 +1951,10 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x180c, size: 5
 			this.parent.DrawTools.DrawStringToScreen0(
-				$"Population: {this.parent.GameEngine.PopulationValueToString(this.parent.GameEngine.GetPlayerPopulationCount(playerID))}, " +
-				$"Happy: {(100 * happyCitizenCount) / populationCount}%, " +
-				$"Content: {(100 * (populationCount - happyCitizenCount - unhappyCitizenCount)) / populationCount}%, " +
-				$"Unhappy: {(100 * unhappyCitizenCount) / populationCount}%",
+				$"Population: {this.parent.GameEngine.PopulationValueToString(this.parent.GameEngine.GetPlayerPopulationCount(playerID))}" +
+				$" Happy:{Percent(happyCitizenCount, populationCount)}" +
+				$"% Content:{Percent(populationCount - happyCitizenCount - unhappyCitizenCount, populationCount)}" +
+				$"% Unhappy:{Percent(unhappyCitizenCount, populationCount)}%",
 				16, yPosition + 8, 15);
 
 			this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
@@ -1964,6 +1966,11 @@ namespace OpenCiv1
 		/// Shows City status report
 		/// </summary>
 		/// <param name="playerID"></param>
+		/// <summary>
+		/// A share in percent, as the original works it out (F14_0000_181d): from 300 citizens on in tenths, so as not to overflow
+		/// </summary>
+		private static int Percent(int part, int total) => (part < 300) ? (100 * part) / total : (10 * part) / (total / 10);
+
 		public void F14_0000_186f_CityStatusReport(short playerID)
 		{
 			//this.oCPU.Log.EnterBlock($"F14_0000_186f_CityStatus({playerID})");
@@ -1993,13 +2000,12 @@ namespace OpenCiv1
 					this.parent.CityWorker.F0_1d12_0045_ProcessCityState(i, -1);
 
 					// Instruction address 0x0000:0x19d9, size: 5
-					this.parent.DrawTools.DrawStringToScreen0(
-						$"{this.parent.Actions.F0_2459_08c6_GetCityName(i)} ({this.parent.GameData.Cities[i].ActualSize})", 8, yPosition, 15);
+					this.parent.DrawTools.DrawStringToScreen0(this.parent.Actions.F0_2459_08c6_GetCityName(i), 8, yPosition, 15);
 
 					// Instruction address 0x0000:0x1ac3, size: 5
-					// '{' is a sign for grain, '|' is a sign for shields, '}' is a sign for hunting? resources
+					// as the original: the size, then '{' is a sign for food, '|' for shields and '}' for trade
 					this.parent.DrawTools.DrawStringToScreen0(
-						$"{this.parent.Var_70da_Arr[0]}{{ {this.parent.Var_70da_Arr[1]}| {this.parent.Var_70da_Arr[2]}}}", 90, yPosition, 15);
+						$"{this.parent.GameData.Cities[i].ActualSize}-{this.parent.Var_70da_Arr[0]}{{ {this.parent.Var_70da_Arr[1]}| {this.parent.Var_70da_Arr[2]}}}", 80, yPosition, 15);
 
 					if (this.parent.GameData.Cities[i].CurrentProductionID < 0)
 					{

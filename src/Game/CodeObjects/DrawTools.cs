@@ -520,21 +520,22 @@ namespace OpenCiv1
 			if (mode == 7 && this.parent.Var_2f98_PatternAvailable)
 			{
 				// Instruction address 0x2d05:0x098c, size: 5
-				this.parent.DrawTools.FillRectangleWithPattern(x, y, width, height);
+				this.parent.DrawTools.FillRectangleWithPattern(x + 1, y + 1, width, height);
 			}
 			else
 			{
 				// Instruction address 0x2d05:0x09b1, size: 5
-				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x, y, width, height, mode);
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x + 1, y + 1, width, height, mode);
 			}
 
 			this.parent.Var_aa_Screen0_Rectangle.BackColor = (byte)mode;
 
+			// as the original: the black outline at x, y, the light and dark edges and the box inside it
 			// Instruction address 0x2d05:0x09e1, size: 3
-			DrawShadowRectangle(x - 1, y - 1, width + 1, height + 1, 15, 8);
+			DrawShadowRectangle(x + 1, y + 1, width, height, 15, 8);
 
 			// Instruction address 0x2d05:0x09fd, size: 3
-			DrawRectangle(x - 2, y - 2, width + 3, height + 3, 0);
+			DrawRectangle(x, y, width + 2, height + 2, 0);
 		}
 	}
 }

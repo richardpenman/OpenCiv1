@@ -1,0 +1,27 @@
+# Start a game on the Earth map.
+snap 01-title
+key Down x2
+key Enter
+snap 02-difficulty
+key Enter
+snap 03-competition
+key Enter
+snap 04-tribe
+answer Tester
+key Enter
+snap 05-after-tribe
+key Enter
+snap 06
+key Enter
+snap 07
+key Enter
+snap 08-map
+snap 08-hail
+key Enter
+snap 09
+key Enter
+snap 10
+key Enter
+snap 11-map
+key Space
+snap 12

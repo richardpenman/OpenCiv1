@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using OpenCiv1.Graphics;
 using System.Diagnostics;
 
 namespace OpenCiv1
@@ -51,7 +52,7 @@ namespace OpenCiv1
 
 			if (this.parent.Var_6b32_SelectedGameType == 1)
 			{
-				this.parent.Var_d4cc_MapViewX = this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart - 7;
+				this.parent.Var_d4cc_MapViewX = this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart - OpenCiv1Game.MapViewMiddle;
 				this.parent.Var_d75e_MapViewY = 19;
 
 				// Instruction address 0x11a8:0x016a, size: 5
@@ -88,6 +89,9 @@ namespace OpenCiv1
 			// function body
 			this.parent.Var_d76a_EarthMap = false;
 
+			// with custom artwork: decode the pictures a new game needs while the player is in the menu
+			CustomAssets.Prefetch("SP299.PIC", "DIFFS.PIC", "TER257.PIC", "SP257.PIC");
+
 			while (this.parent.Var_6b32_SelectedGameType == -1)
 			{
 				// Instruction address 0x11a8:0x04b0, size: 5
@@ -119,7 +123,7 @@ namespace OpenCiv1
 						this.parent.Var_7efc_PlanetAge = 1;
 
 						// Intro...
-						this.parent.MapInitAndIntro.GenerateNewMap();
+						this.parent.MapInitAndIntro.StartNewMap();
 
 						this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;
 
@@ -148,7 +152,7 @@ namespace OpenCiv1
 					case 2:
 						this.parent.Var_d76a_EarthMap = true;
 
-						this.parent.MapInitAndIntro.GenerateNewMap();
+						this.parent.MapInitAndIntro.StartNewMap();
 
 						this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;
 
@@ -245,7 +249,7 @@ namespace OpenCiv1
 						}
 
 						// Intro...
-						this.parent.MapInitAndIntro.GenerateNewMap();
+						this.parent.MapInitAndIntro.StartNewMap();
 
 						this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;
 

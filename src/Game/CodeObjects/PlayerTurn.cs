@@ -31,6 +31,9 @@ namespace OpenCiv1
 			{
 				this.parent.GameData.PlayerFlags = (short)(0x1 << this.parent.GameData.HumanPlayerID);
 
+				// for tests only (OPENCIV1_TEST_MEET), otherwise does nothing
+				this.parent.LeaderInteraction.TestMeeting();
+
 				if (this.parent.GameData.TurnCount == 20 || this.parent.GameData.TurnCount == 60)
 				{
 					this.parent.Help.F4_0000_02d3_ShowInstantAdvicePopup("*HELP1");
@@ -169,7 +172,7 @@ namespace OpenCiv1
 					(UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest)) == UnitStatusEnum.None)
 				{
 					if (this.parent.GameData.Players[playerID].Units[unitID].Position.X <= this.parent.Var_d4cc_MapViewX ||
-						this.parent.GameData.Players[playerID].Units[unitID].Position.X >= this.parent.Var_d4cc_MapViewX + 14 ||
+						this.parent.GameData.Players[playerID].Units[unitID].Position.X >= this.parent.Var_d4cc_MapViewX + OpenCiv1Game.MapViewWidth - 1 ||
 						this.parent.GameData.Players[playerID].Units[unitID].Position.Y <= this.parent.Var_d75e_MapViewY ||
 						this.parent.GameData.Players[playerID].Units[unitID].Position.Y >= this.parent.Var_d75e_MapViewY + 10)
 					{
@@ -183,7 +186,7 @@ namespace OpenCiv1
 								this.parent.CommonTools.WaitTimer(30);
 
 							this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID,
-								this.parent.GameData.Players[playerID].Units[unitID].Position.X - 7,
+								this.parent.GameData.Players[playerID].Units[unitID].Position.X - OpenCiv1Game.MapViewMiddle,
 								this.parent.GameData.Players[playerID].Units[unitID].Position.Y - 6);
 
 							maxUnitID = unitID - 1;
@@ -372,7 +375,7 @@ namespace OpenCiv1
 					//this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, mouseEvent.Position.X - 1, mouseEvent.Position.Y - 9);
 
 					this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID,
-						this.parent.MapManagement.AdjustXPosition(mouseEvent.Position.X - 7 + this.parent.Var_6ed6_MiniMapX),
+						this.parent.MapManagement.AdjustXPosition(mouseEvent.Position.X - OpenCiv1Game.MapViewMiddle + this.parent.Var_6ed6_MiniMapX),
 						this.parent.CommonTools.CheckValueRange(mouseEvent.Position.Y - 14 + this.parent.Var_70ea_MiniMapY, 0, 49));
 					//}
 				}
@@ -551,7 +554,7 @@ namespace OpenCiv1
 						else
 						{
 							// Instruction address 0x1403:0x0cdd, size: 5
-							this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, mouseX - 7, mouseY - 6);
+							this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, mouseX - OpenCiv1Game.MapViewMiddle, mouseY - 6);
 						}
 					}
 				}
@@ -1162,7 +1165,7 @@ namespace OpenCiv1
 				case 'c':
 					if (unit == null || unitID >= 128) break;
 
-					this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, unit.Position.X - 7, unit.Position.Y - 6);
+					this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, unit.Position.X - OpenCiv1Game.MapViewMiddle, unit.Position.Y - 6);
 					break;
 
 				// Move unit Up
@@ -2595,14 +2598,16 @@ namespace OpenCiv1
 					}
 
 					int Local_e = this.parent.CommonTools.CheckValueRange(this.parent.GameData.Players[playerID].Units[unitID].RemainingMoves / 3, 0, 99);
-					int Local_e1 = Local_e + ((this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].TurnsOutside != 0) ?
+					bool limitedFuel = this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].TurnsOutside != 0;
+					int Local_e1 = Local_e + (limitedFuel ?
 					(this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].MoveCount *
 							this.parent.GameData.Players[playerID].Units[unitID].SpecialMoves) : 0);
 					int Local_c = this.parent.GameData.Players[playerID].Units[unitID].RemainingMoves % 3;
 
+					// (as the original: the moves left in all its fuel, for every unit with limited fuel, even when the same)
 					// Instruction address 0x1403:0x4285, size: 5
 					this.parent.DrawTools.DrawStringToScreen0($"Moves: {Local_e}{((Local_c != 0) ? $".{Local_c}" : "")}" +
-						$"{((Local_e != Local_e1) ? $"({Local_e1})" : "")}", 4, y, 0);
+						$"{(limitedFuel ? $"({Local_e1})" : "")}", 4, y, 0);
 
 					y += 8;
 
@@ -2735,12 +2740,12 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock("'Fn7'(Cdecl, Far, Return) at 0x4508");
 			// function body
-			if (x < 16 && this.parent.Var_d4cc_MapViewX >= 65)
+			if (x < OpenCiv1Game.MapViewWidth + 1 && this.parent.Var_d4cc_MapViewX >= 80 - OpenCiv1Game.MapViewWidth)
 			{
 				x += 80;
 			}
 
-			return (x >= this.parent.Var_d4cc_MapViewX && x < this.parent.Var_d4cc_MapViewX + 15 &&
+			return (x >= this.parent.Var_d4cc_MapViewX && x < this.parent.Var_d4cc_MapViewX + OpenCiv1Game.MapViewWidth &&
 				y >= this.parent.Var_d75e_MapViewY && y < this.parent.Var_d75e_MapViewY + 12);
 		}
 

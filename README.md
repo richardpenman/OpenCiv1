@@ -1,3 +1,17 @@
+# OpenCiv1 (this fork)
+
+This repository is a fork of OpenCiv1. **The original project is on Codeberg: <https://codeberg.org/rhorvat/OpenCivOne>.**
+The rest of this README is the original project's.
+
+In this fork:
+
+- a browser version (WebAssembly), published at <https://richardpenman.github.io/OpenCiv1/> after every commit to master that passes the tests;
+- downloads for Windows, macOS and Linux, built after every such commit: [latest release](https://github.com/richardpenman/OpenCiv1/releases/tag/latest);
+- unit tests (`tests/OpenCiv1.Tests`) and a game test suite (`tests/GameSuite`) that run before changes are merged;
+- replacement pictures and texts, so the game can run without the original files.
+
+The original game's files are optional: they are not needed to build the game or to play it, and none are in this repository. Without them the game uses the replacement pictures and texts; it needs at least the replacement map, unit and terrain pictures, and any other picture that is missing is shown as a black box. With the original files, the game plays as close to the original as possible.
+
 # Important Project Participation Rules
 
 <p>All participants must agree to the

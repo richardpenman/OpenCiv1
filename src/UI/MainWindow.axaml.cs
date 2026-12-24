@@ -37,6 +37,8 @@ namespace OpenCiv1.UI
 		// We have two interchangeable buffer bitmaps
 		private int bitmapIndex = 0;
 		private WriteableBitmap[] bitmaps = new WriteableBitmap[2];
+		private int renderScale = 1;
+		private int[] frame = Array.Empty<int>();
 
 		public MainWindow()
 		{
@@ -59,6 +61,10 @@ namespace OpenCiv1.UI
 
 			// Initialize game state
 			this.game = new OpenCiv1Game(this);
+
+			// the wide map view has a wider screen (see GlobalPreferences.WideMap)
+			this.screenSize = new GSize(OpenCiv1Game.ScreenWidth, 200);
+			this.Width = (OpenCiv1Game.ScreenWidth * 2) + 4;
 
 			// Main Windows events
 			this.Closing += this.MainWindow_Closing;
@@ -132,6 +138,13 @@ namespace OpenCiv1.UI
 		#region Keyboard and Mouse events
 		private void MainWindow_KeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
 		{
+			if (e.Key == Key.F12)
+			{
+				SaveScreenshot();
+				e.Handled = true;
+				return;
+			}
+
 			lock (OpenCiv1Game.KeyboardAndMouseLock)
 			{
 				e.Handled = true;
@@ -368,6 +381,19 @@ namespace OpenCiv1.UI
 			}
 		}
 
+		/// <summary>
+		/// The game screen position under the pointer: past the bar when a wide screen centres a screen without the map
+		/// </summary>
+		private GPoint GamePosition(GPoint location)
+		{
+			int offset = 0;
+
+			if (this.game != null && this.game.Graphics.Screens.ContainsKey(0))
+				offset = this.game.Graphics.Screens.GetValueByKey(0).PresentOffset;
+
+			return new GPoint(Math.Clamp(location.X - offset, 0, (offset > 0) ? 319 : this.screenSize.Width - 1), location.Y);
+		}
+
 		private void MainWindow_PointerMoved(object? sender, PointerEventArgs e)
 		{
 			PointerPoint pointer = e.GetCurrentPoint(this.mainImage);
@@ -376,7 +402,7 @@ namespace OpenCiv1.UI
 
 			if (this.mouseRect.Contains(location))
 			{
-				GPoint currentPosition = new GPoint(location.X / (this.screenSize.Width / 320), location.Y / (this.screenSize.Height / 200));
+				GPoint currentPosition = GamePosition(location);
 				MouseButtonsEnum currentButtons = (pointer.Properties.IsLeftButtonPressed ? MouseButtonsEnum.Left : MouseButtonsEnum.None) |
 					(pointer.Properties.IsRightButtonPressed ? MouseButtonsEnum.Right : MouseButtonsEnum.None);
 
@@ -436,7 +462,7 @@ namespace OpenCiv1.UI
 
 			if (this.mouseRect.Contains(location))
 			{
-				GPoint currentPosition = new GPoint(location.X / (this.screenSize.Width / 320), location.Y / (this.screenSize.Height / 200));
+				GPoint currentPosition = GamePosition(location);
 				MouseButtonsEnum currentButtons = (pointer.Properties.IsLeftButtonPressed ? MouseButtonsEnum.Left : MouseButtonsEnum.None) |
 					(pointer.Properties.IsRightButtonPressed ? MouseButtonsEnum.Right : MouseButtonsEnum.None);
 
@@ -497,7 +523,7 @@ namespace OpenCiv1.UI
 
 			if (this.mouseRect.Contains(location))
 			{
-				GPoint currentPosition = new GPoint(location.X / (this.screenSize.Width / 320), location.Y / (this.screenSize.Height / 200));
+				GPoint currentPosition = GamePosition(location);
 				MouseButtonsEnum currentButtons = (pointer.Properties.IsLeftButtonPressed ? MouseButtonsEnum.Left : MouseButtonsEnum.None) |
 					(pointer.Properties.IsRightButtonPressed ? MouseButtonsEnum.Right : MouseButtonsEnum.None);
 
@@ -594,8 +620,45 @@ namespace OpenCiv1.UI
 
 			this.mouseRect = new GRectangle(0, 0, this.screenSize);
 
-			this.bitmaps[0] = new WriteableBitmap(new PixelSize(this.imageSize.Width, this.imageSize.Height), new Vector(96, 96), PixelFormat.Bgra8888);
-			this.bitmaps[1] = new WriteableBitmap(new PixelSize(this.imageSize.Width, this.imageSize.Height), new Vector(96, 96), PixelFormat.Bgra8888);
+			// the frame buffer is rendered at GBitmap.HiResScale times the logical size, the image keeps the logical size
+			this.renderScale = CustomAssets.HiResEnabled ? GBitmap.HiResScale : 1;
+			PixelSize frameSize = new PixelSize(this.imageSize.Width * this.renderScale, this.imageSize.Height * this.renderScale);
+			Vector dpi = new Vector(96, 96);
+			this.mainImage.Stretch = Stretch.Fill;
+
+			this.bitmaps[0] = new WriteableBitmap(frameSize, dpi, PixelFormat.Bgra8888);
+			this.bitmaps[1] = new WriteableBitmap(frameSize, dpi, PixelFormat.Bgra8888);
+			this.frame = new int[frameSize.Width * frameSize.Height];
+			RenderOptions.SetBitmapInterpolationMode(this.mainImage,
+				this.renderScale > 1 ? BitmapInterpolationMode.MediumQuality : BitmapInterpolationMode.None);
+		}
+
+		/// <summary>
+		/// Saves the main screen at GBitmap.HiResScale times its size to the Screenshots folder (F12).
+		/// </summary>
+		private void SaveScreenshot()
+		{
+			if (this.game == null || !this.game.Graphics.Screens.ContainsKey(0))
+				return;
+
+			GBitmap screen = this.game.Graphics.Screens.GetValueByKey(0);
+			int width = screen.HiWidth;
+			int height = screen.HiHeight;
+			uint[] pixels = new uint[width * height];
+
+			lock (OpenCiv1Game.KeyboardAndMouseLock)
+			{
+				screen.RenderHiRes(pixels, width, 0, 0);
+			}
+
+			string folder = Path.Combine(OpenCiv1Game.MainPath, "Screenshots");
+			Directory.CreateDirectory(folder);
+			string path = Path.Combine(folder, $"OpenCiv1_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png");
+
+			using SkiaSharp.SKBitmap bitmap = new SkiaSharp.SKBitmap(width, height, SkiaSharp.SKColorType.Bgra8888, SkiaSharp.SKAlphaType.Opaque);
+			Marshal.Copy((int[])(object)pixels, 0, bitmap.GetPixels(), pixels.Length);
+			using FileStream output = File.Create(path);
+			bitmap.Encode(output, SkiaSharp.SKEncodedImageFormat.Png, 100);
 		}
 
 		private void ToggleScreen(int screen)
@@ -655,33 +718,53 @@ namespace OpenCiv1.UI
 
 								if (item.Value.Visible)
 								{
-									int iBitmapAddress0 = ((iRow * this.screenSize.Height) * iStride) +
-										((iColumn * this.screenSize.Width) * iPixelByteSize);
-
 									GBitmap bitmap = item.Value;
-									int iBitmapAddress = iBitmapAddress0;
-									int iGBitmapAddress0 = 0;
 
-									for (int y = 0; y < bitmap.Height; y++)
-									{
-										int iGBitmapAddress = iGBitmapAddress0;
-										iBitmapAddress = iBitmapAddress0;
-
-										for (int x = 0; x < bitmap.Width; x++)
-										{
-											Color color = bitmap.Palette[bitmap.Pixels[iGBitmapAddress]];
-
-											Marshal.WriteInt32(l.Address, iBitmapAddress, (int)color.ToUInt32());
-											iBitmapAddress += iPixelByteSize;
-
-											iGBitmapAddress++;
-										}
-
-										iBitmapAddress0 += iStride;
-										iGBitmapAddress0 += bitmap.Width;
-									}
-
+									// cleared before copying: drawing that happens during the copy marks the screen again
 									item.Value.Modified = false;
+
+									if (this.renderScale > 1)
+									{
+										bitmap.RenderHiRes(MemoryMarshal.Cast<int, uint>(this.frame.AsSpan()), this.imageSize.Width * this.renderScale,
+											iColumn * this.screenSize.Width * this.renderScale, iRow * this.screenSize.Height * this.renderScale);
+									}
+									else
+									{
+										int iBitmapAddress0 = ((iRow * this.screenSize.Height) * iStride) +
+											((iColumn * this.screenSize.Width) * iPixelByteSize);
+										int iBitmapAddress = iBitmapAddress0;
+										int iGBitmapAddress0 = 0;
+
+										// a wide screen without the map: its first 320 columns, between black bars
+										int offset = bitmap.PresentOffset;
+										int shown = (offset > 0) ? 320 : bitmap.Width;
+
+										for (int y = 0; y < bitmap.Height; y++)
+										{
+											int iGBitmapAddress = iGBitmapAddress0;
+											iBitmapAddress = iBitmapAddress0;
+
+											for (int x = 0; x < bitmap.Width; x++)
+											{
+												if (x < offset || x >= offset + shown)
+												{
+													Marshal.WriteInt32(l.Address, iBitmapAddress, unchecked((int)0xff000000));
+													iBitmapAddress += iPixelByteSize;
+													continue;
+												}
+
+												Color color = bitmap.Palette[bitmap.Pixels[iGBitmapAddress]];
+
+												Marshal.WriteInt32(l.Address, iBitmapAddress, (int)color.ToUInt32());
+												iBitmapAddress += iPixelByteSize;
+
+												iGBitmapAddress++;
+											}
+
+											iBitmapAddress0 += iStride;
+											iGBitmapAddress0 += bitmap.Width;
+										}
+									}
 
 									iColumn++;
 									if (iColumn >= this.screenColumns)
@@ -690,6 +773,11 @@ namespace OpenCiv1.UI
 										iRow++;
 									}
 								}
+							}
+
+							if (this.renderScale > 1)
+							{
+								Marshal.Copy(this.frame, 0, l.Address, this.frame.Length);
 							}
 						}
 

@@ -25,6 +25,7 @@ namespace OpenCiv1
 		private int[,] Array_804e = new int[4, 3];
 		private int Var_b1e6 = -1;
 		public int Var_d76c = 0;
+		private bool testMeetingDone = false;
 
 		public LeaderInteraction(OpenCiv1Game parent)
 		{
@@ -128,7 +129,9 @@ namespace OpenCiv1
 				visitingPlayerLowRanking = true;
 			}
 
-			if (!visitingPlayerLowRanking || (player.Diplomacy[visitingPlayerID].HasFlag(DiplomacyFlagsEnum.Vendetta) && player.MilitaryPower * 3 > visitingPlayer.MilitaryPower))
+			// the leader late in the game, or a player the leader has a vendetta against and can beat, gets threatened
+			// (the original tests visitingPlayerLowRanking itself here: with it negated, nearly every first meeting was a threat and war)
+			if (visitingPlayerLowRanking || (player.Diplomacy[visitingPlayerID].HasFlag(DiplomacyFlagsEnum.Vendetta) && player.MilitaryPower * 3 > visitingPlayer.MilitaryPower))
 			{
 				if (visitingPlayer.ActiveUnits[(int)UnitTypeEnum.Nuclear] == 0)
 				{
@@ -1024,7 +1027,7 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x1802, size: 5
 				this.parent.CommonTools.PlayTune(this.parent.GameData.Nations[this.parent.GameData.Players[playerID].NationalityID].LongTune, 3);
 
-				this.Var_67ec_GovernmentFontID = this.parent.Array_36fa_0_LeaderFontID[this.parent.GameData.Players[playerID].NationalityID] + 8;
+				this.Var_67ec_GovernmentFontID = this.parent.Array_36fa_0_LeaderFontID[this.parent.GameData.Players[playerID].NationalityID & 0xf] + 8;
 
 				if (this.Var_67ec_GovernmentFontID == 10)
 				{
@@ -1232,7 +1235,7 @@ namespace OpenCiv1
 					}
 				}
 
-				if (this.Var_67f6 == 0 && this.parent.GameRNG.Next(12) == 0 && this.Array_3ab8[this.Var_67f4] == 0)
+				if (this.Var_67f6 == 0 && this.parent.AnimationRNG.Next(12) == 0 && this.Array_3ab8[this.Var_67f4] == 0)
 				{
 					if (this.Var_67f4 == 0)
 					{
@@ -1262,7 +1265,7 @@ namespace OpenCiv1
 					local_4 = -1;
 				}
 
-				if (this.parent.GameRNG.Next(2) != 0)
+				if (this.parent.AnimationRNG.Next(2) != 0)
 				{
 					local_2 = 9;
 				}
@@ -1307,7 +1310,7 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x1e98, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "GOVT" +
-				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? ('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : "3")}" +
+				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? (char)('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : '3')}" +
 				$"{(this.Var_67ee_PlayerHasInvention && this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? "M" : "A")}.PIC", false);
 
 			for (int i = 0; i < 4; i++)
@@ -1358,18 +1361,15 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x20b9, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "GOVT" +
-				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? ('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : "3")}" +
+				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? (char)('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : '3')}" +
 				$"{(this.Var_67ee_PlayerHasInvention && this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? "M" : "A")}.PIC", false);
 
 			for (int i = 0; i < 4; i++)
 			{
 				for (int j = 0; j < 3; j++)
 				{
-					if (this.Array_804e[i, j] != -1)
-					{
-						this.Array_804e[i, j] = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, (j * 29) + 161, (i * 25) + 1, 28, 24);
-						this.Array_804e[i, j] = -1;
-					}
+					// Instruction address 0x0000:0x20ef, size: 5
+					this.Array_804e[i, j] = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, (j * 29) + 161, (i * 25) + 1, 28, 24);
 				}
 			}
 
@@ -1395,7 +1395,7 @@ namespace OpenCiv1
 			// function body
 			// Instruction address 0x0000:0x2205, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "BACK" +
-				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? ('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : "3")}" +
+				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? (char)('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : '3')}" +
 				$"{(this.Var_67ee_PlayerHasInvention && this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? "M" : "A")}.PIC", false);
 
 			for (int i = 0; i < (this.parent.GameData.Players[playerID].Ranking + 1) / 2; i++)
@@ -1418,7 +1418,7 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x22c2, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(-1, 0, 0, "BACK" +
-				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? ('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : "3")}" +
+				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? (char)('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : '3')}" +
 				$"{(this.Var_67ee_PlayerHasInvention && this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? "M" : "A")}.PAL", out palette1);
 
 			for (int i = 192; i < 432; i++) // 192 / 3 = 64; 432 / 3 = 144; 144 - 64 = 80; 432 - 192 = 240 / 3 = 80
@@ -1561,6 +1561,87 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x250a, size: 5
 				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y + 18, this.Array_7efe[param2, 1]);
 			}
+		}
+
+		/// <summary>
+		/// For tests: OPENCIV1_TEST_MEET="nationality[,mood 0 pleased | 1 neutral | 2 angry[,variant 0 | 1[,*TOPIC[,government[,invention
+		/// 0 | 1[,ranking]]]]]]" opens a meeting with that nation's leader at the human player's first turn, saying the KING.TXT topic if one is
+		/// given (an empty topic: a test question), with the leader's civilization under that government (a GovernmentTypeEnum
+		/// number) and knowing Invention or not, which choose the picture behind the leader, and with that ranking (1 to 7: 1 to 4 attendants) (several meetings separated by '|').
+		/// Without the variable nothing happens.
+		/// </summary>
+		public void TestMeeting()
+		{
+			string? value = Environment.GetEnvironmentVariable("OPENCIV1_TEST_MEET");
+
+			if (this.testMeetingDone || string.IsNullOrEmpty(value))
+				return;
+
+			this.testMeetingDone = true;
+
+			// several meetings, one after another: "4,0,1,*PEACE|5,2,1,*TRIBUTE"
+			string[] meetings = value.Split('|', StringSplitOptions.RemoveEmptyEntries);
+
+			for (int meetingIndex = 0; meetingIndex < meetings.Length; meetingIndex++)
+			{
+				string meeting = meetings[meetingIndex];
+				string[] parts = meeting.Split(',');
+				System.Globalization.CultureInfo invariant = System.Globalization.CultureInfo.InvariantCulture;
+				int nationalityID = int.Parse(parts[0], invariant);
+				int mood = parts.Length > 1 ? int.Parse(parts[1], invariant) : 0;
+				int variant = parts.Length > 2 ? int.Parse(parts[2], invariant) : 1;
+				int playerID = nationalityID & 7;
+
+				if (playerID == 0 || playerID == this.parent.GameData.HumanPlayerID)
+					continue;
+
+				this.parent.GameData.Players[playerID].NationalityID = (short)nationalityID;
+				this.parent.GameData.Players[playerID].Name = this.parent.GameData.Nations[nationalityID].Leader;
+				this.parent.GameData.Players[playerID].Nation = this.parent.GameData.Nations[nationalityID].Nation;
+				this.parent.GameData.Players[playerID].Nationality = this.parent.GameData.Nations[nationalityID].Nationality;
+
+				if (parts.Length > 4)
+				{
+					this.parent.GameData.Players[playerID].GovernmentType = (GovernmentTypeEnum)int.Parse(parts[4], invariant);
+				}
+
+				if (parts.Length > 5)
+				{
+					int invention = (int)TechnologyAdvanceEnum.Invention;
+					ushort bit = (ushort)(1 << (invention & 0xf));
+					ushort[] flags = this.parent.GameData.Players[playerID].DiscoveredTechnologyFlags;
+
+					flags[invention >> 4] = (ushort)((parts[5] == "1") ? (flags[invention >> 4] | bit) : (flags[invention >> 4] & ~bit));
+				}
+
+				if (parts.Length > 6)
+				{
+					this.parent.GameData.Players[playerID].Ranking = short.Parse(parts[6], invariant);
+				}
+
+				this.parent.Var_d804 = 0;
+				this.parent.Var_3934 = 1;
+
+				// the words the game fills in before a leader speaks ($BUCKS, $RPLC1, $RPLC2), as a real meeting would
+				this.parent.Array_30b8[2] = "100";
+				// (another civilization: slot 8 has no nation, and an empty name would start a line of the text with a space)
+				int otherNationID = (nationalityID % 14) + 1;
+				this.parent.Array_30b8[3] = this.parent.GameData.Nations[(otherNationID == 8) ? 9 : otherNationID].Nation;
+				this.parent.Array_30b8[4] = "Pottery";
+
+				TestProbe.Page = $"{meetingIndex + 1} {meeting}";
+				F6_0000_16cd_MeetWithEmissary(playerID, -1, 0);
+
+				this.Var_6b8e = variant;
+				this.parent.Var_3936 = mood;
+				this.Var_d76c = 12;
+				this.parent.MenuBoxDialog.ShowInlineDialog(parts.Length > 3 && parts[3].Length > 0 ? this.parent.LanguageTools.F0_2f4d_044f_GetTextFromKingSection(parts[3]) :
+					"Test: leader mood.\n Yes\n No\n", 36, 139);
+
+				F6_0000_16ac_RestoreGameScreen();
+			}
+
+			TestProbe.Page = "";
 		}
 	}
 }

@@ -1,0 +1,1785 @@
+using OpenCiv1.Graphics;
+
+namespace OpenCiv1
+{
+	/// <summary>
+	/// Draws the high resolution picture of a map square from large terrain textures of the custom artwork
+	/// (TEX_GRASSLAND.png, TEX_OCEAN.png...), instead of copying it from the terrain sheet:
+	/// the borders between terrains wander, the textures run on across squares so the map does not repeat,
+	/// land meets the sea with a beach, and the sea is shallow, rippled and foamy near the land.
+	/// Only the high resolution layer is drawn: the game's own (palette) screen does not change.
+	/// It is used only with custom terrain artwork, never with the original game's pictures.
+	/// </summary>
+	public sealed class TerrainRenderer
+	{
+		private const int Size = 16 * GBitmap.HiResScale;     // high resolution pixels of a map square
+		private const int MapWidth = 80;
+		private const int MapHeight = 50;
+
+		private sealed class Texture
+		{
+			public int Width;
+			public int Height;
+			public uint[] Pixels = [];
+
+			public uint At(int x, int y)
+			{
+				x %= this.Width;
+				y %= this.Height;
+
+				if (x < 0)
+					x += this.Width;
+
+				if (y < 0)
+					y += this.Height;
+
+				return this.Pixels[(y * this.Width) + x];
+			}
+		}
+
+		// by TerrainTypeEnum (0 - 9 land, 10 the sea); a river square shows the grassland texture
+		private readonly Texture[] terrain = new Texture[11];
+		private readonly Texture shallow;
+		private readonly Texture beach;
+		// the painted squares, one a map square (16 KB each, 64 MB for the whole map): a square is painted again only when
+		// what it shows changes. Quick: painted roughly, at first sight, until the painter gets to it.
+		private sealed record Painted((long, long, long) Key, uint[] Pixels, bool Quick);
+
+		private readonly Painted?[] painted = new Painted?[MapWidth * MapHeight];
+		private readonly object flowLock = new();
+
+		// the painter: a thread that paints the explored squares ahead, nearest the view first
+		private Thread? painter;
+		private volatile bool stopping;
+		private readonly AutoResetEvent wake = new(false);
+
+		// roughly painted squares on the screen (where, and with which pixels), to be replaced by their finished pictures
+		private sealed record ShownSquare(int X, int Y, GBitmap Screen, int ScreenX, int ScreenY, uint[] Pixels, int Unexplored);
+
+		private readonly List<ShownSquare> shown = new();
+
+		/// <summary>
+		/// Paint a square roughly when it is not ready yet (and finish it soon after), rather than make the player wait for it:
+		/// in the browser, where painting is several times slower
+		/// </summary>
+#if BROWSER
+		public static bool QuickFirst { get; set; } = true;
+#else
+		public static bool QuickFirst { get; set; } = Environment.GetEnvironmentVariable("OPENCIV1_QUICK_MAP") == "1";
+#endif
+
+		// how the rivers flow, worked out once for the whole map: for each square, the direction (0 - 3) of the square
+		// the river runs on to, or -1; and how many river squares drain through it (the river widens downstream)
+		private int[]? flow;
+		private int[]? drained;
+		private static readonly int[] StepX = [1, -1, 0, 0];
+		private static readonly int[] StepY = [0, 0, 1, -1];
+
+		private static readonly string[] TextureNames = [
+			"TEX_DESERT", "TEX_PLAINS", "TEX_GRASSLAND", "TEX_FOREST", "TEX_HILLS", "TEX_MOUNTAINS",
+			"TEX_TUNDRA", "TEX_ARCTIC", "TEX_SWAMP", "TEX_JUNGLE", "TEX_OCEAN"];
+
+		// the objects standing on the land (trees, peaks, hills, rocks...), by name (OBJ_PINE0.png, OBJ_PINE1.png...)
+		private readonly Dictionary<string, Texture[]> objects = new();
+
+		/// <summary>
+		/// What stands on each terrain: how many objects a square has, and which kinds (picked at random, the same every time)
+		/// </summary>
+		private sealed record Recipe(int Count, string[] Kinds, bool Grid = false, double Chance = 1.0);
+
+		private static readonly Recipe?[] Recipes = [
+			new Recipe(1, ["DUNE", "DESROCK", "CACTUS", "DSTONE", "DRYSHRUB"], Chance: 0.5),       // Desert
+			new Recipe(1, ["TUFT", "SHRUB", "FLOWERS", "BROADLEAF", "PEBBLES"], Chance: 0.35),     // Plains
+			new Recipe(1, ["FLOWERS", "TUFT", "BUSH", "ROCK"], Chance: 0.3),                       // Grassland
+			new Recipe(7, ["BROADLEAF", "BROADLEAF", "PINE", "PINE", "PINE"], true),               // Forest
+			new Recipe(2, ["ROCK", "TUFT", "BOULDER", "PEBBLES"], Chance: 0.6),                    // Hills (their roll is shaded)
+			new Recipe(1, ["PEAK"]),                                                               // Mountains
+			new Recipe(1, ["MOSS", "SNOWPINE", "ROCK"], Chance: 0.4),                              // Tundra
+			new Recipe(1, ["SNOWDRIFT", "ICECHUNK", "ICE"], Chance: 0.4),                          // Arctic
+			new Recipe(4, ["CYPRESS", "REEDS", "REEDS", "LILY"], true),                            // Swamp
+			new Recipe(6, ["JUNGLE", "JUNGLE", "JUNGLE", "BROADLEAF"], true),                      // Jungle
+		];
+
+		private static readonly string[] ObjectNames = [
+			"BROADLEAF", "PINE", "JUNGLE", "CYPRESS", "REEDS", "BUSH", "SNOWPINE", "PEAK", "HILL", "DUNE", "DESROCK", "ICE",
+			"BOULDER", "TUFT", "FLOWERS", "ROCK", "PEBBLES", "SHRUB", "DRYSHRUB", "CACTUS", "DSTONE", "MOSS", "SNOWDRIFT",
+			"ICECHUNK", "FROZEN", "LILY", "POND", "LOG", "MUSHROOM"];
+
+		private TerrainRenderer(Texture[] terrain, Texture shallow, Texture beach)
+		{
+			this.terrain = terrain;
+			this.shallow = shallow;
+			this.beach = beach;
+
+			foreach (string name in ObjectNames)
+			{
+				List<Texture> variants = new();
+
+				for (int i = 0; i < 8; i++)
+				{
+					Texture? texture = LoadTexture($"OBJ_{name}{i}");
+
+					if (texture == null)
+						break;
+
+					variants.Add(texture);
+				}
+
+				if (variants.Count > 0)
+					this.objects[name] = variants.ToArray();
+			}
+
+			// the cities: four sizes in two eras, a few of each (OBJ_CITY_A0_0.png...), and their walls (OBJ_WALLS_0.png...)
+			for (int era = 0; era < 2; era++)
+			{
+				for (int size = 0; size < 4; size++)
+				{
+					List<Texture> variants = new();
+
+					for (int i = 0; i < 8; i++)
+					{
+						Texture? texture = LoadTexture($"OBJ_CITY_{(era == 0 ? 'A' : 'M')}{size}_{i}");
+
+						if (texture == null)
+							break;
+
+						variants.Add(texture);
+					}
+
+					this.cities[(era * 4) + size] = variants.ToArray();
+				}
+			}
+
+			List<Texture> walls = new();
+
+			for (int i = 0; i < 8 && LoadTexture($"OBJ_WALLS_{i}") is Texture texture; i++)
+				walls.Add(texture);
+
+			this.walls = walls.ToArray();
+		}
+
+		// the cities' pictures, by era (ancient, modern) and size (hamlet, village, town, city); empty without the artwork
+		private readonly Texture[][] cities = new Texture[8][];
+		private readonly Texture[] walls;
+
+		/// <summary>
+		/// Whether the artwork draws the cities (then the map shows them as buildings with a banner instead of the original's box)
+		/// </summary>
+		public bool DrawsCities => this.cities[0].Length > 0;
+
+		/// <summary>
+		/// Stands the city's buildings on the square (look, from MapManagement.CityLook: 0 no city, else 1 + walls + 2 x size + 8 x
+		/// modern): the picture is picked by where the city is, so it keeps its look while it stays the same size
+		/// </summary>
+		private void DrawCity(uint[] pixels, int x, int y, int look)
+		{
+			if (look == 0)
+				return;
+
+			look--;
+			bool walled = (look & 1) != 0 && this.walls.Length > 0;
+			bool modern = ((look >> 3) & 1) != 0;
+			int size = (look >> 1) & 3;
+			// the ancient world's smallest picture (round huts) looks like a tribal hut: a city starts as a village
+			int row = modern ? size : Math.Min(3, size + 1);
+			Texture[] choices = this.cities[((modern ? 1 : 0) * 4) + row];
+
+			if (choices.Length == 0)
+				choices = this.cities[row];
+
+			if (choices.Length == 0)
+				return;
+
+			Texture picture = choices[(int)(Hash(x, y, 7) * choices.Length) % choices.Length];
+
+			// within walls the buildings stand a little smaller, so the walls show around them: stone walls in the ancient
+			// world, the later forts in the modern one
+			double scale = walled ? 0.8 : 1.0;
+
+			if (walled)
+				Stand(pixels, this.walls[((modern ? 2 : 0) + (int)(Hash(x, y, 9) * 2.0)) % this.walls.Length], 1.0, Size / 2.0, Size - 2.0);
+
+			DrawShadow(pixels, Size / 2.0, Size - 9.0, picture.Width * scale * 0.45, picture.Width * scale * 0.12);
+			Stand(pixels, picture, scale, Size / 2.0, Size - (walled ? 12.0 : 7.0));
+		}
+
+		/// <summary>
+		/// Draws a picture scaled, centred on x with its foot at y
+		/// </summary>
+		private static void Stand(uint[] pixels, Texture picture, double scale, double x, double y)
+		{
+			int width = (int)Math.Round(picture.Width * scale), height = (int)Math.Round(picture.Height * scale);
+			int ox = (int)Math.Round(x - (width / 2.0)), oy = (int)Math.Round(y - height);
+
+			for (int j = Math.Max(0, -oy); j < height && oy + j < Size; j++)
+			{
+				for (int i = Math.Max(0, -ox); i < width && ox + i < Size; i++)
+				{
+					uint color = picture.Pixels[(Math.Min(picture.Height - 1, (int)(j / scale)) * picture.Width) + Math.Min(picture.Width - 1, (int)(i / scale))];
+					uint alpha = color >> 24;
+
+					if (alpha == 0)
+						continue;
+
+					int index = ((oy + j) * Size) + ox + i;
+					pixels[index] = (alpha == 255) ? color | 0xff000000 : Mix(pixels[index], color, alpha / 255.0);
+				}
+			}
+		}
+
+		/// <summary>
+		/// The renderer, if the custom artwork replaces the terrain and has all the textures; otherwise null.
+		/// </summary>
+		public static TerrainRenderer? Load()
+		{
+			if (!CustomAssets.HiResEnabled || !CustomAssets.HasReplacement("TER257.PIC"))
+				return null;
+
+			Texture[] terrain = new Texture[TextureNames.Length];
+
+			for (int i = 0; i < TextureNames.Length; i++)
+			{
+				Texture? texture = LoadTexture(TextureNames[i]);
+
+				if (texture == null)
+					return null;
+
+				terrain[i] = texture;
+			}
+
+			Texture? shallow = LoadTexture("TEX_SHALLOW");
+			Texture? beach = LoadTexture("TEX_BEACH");
+
+			if (shallow == null || beach == null)
+				return null;
+
+			return new TerrainRenderer(terrain, shallow, beach);
+		}
+
+		private static Texture? LoadTexture(string name)
+		{
+			uint[]? pixels = CustomAssets.LoadTexture(name, out int width, out int height);
+
+			return (pixels == null) ? null : new Texture { Width = width, Height = height, Pixels = pixels };
+		}
+
+		/// <summary>
+		/// The high resolution pixels (Size x Size, ARGB) of the map square at x, y; quick: only roughly painted for now
+		/// (call Shown with where it is on the screen, so it is replaced when finished)
+		/// </summary>
+		public uint[] GetSquare(MapManagement map, int x, int y, out bool quick)
+		{
+			x = map.AdjustXPosition(x);
+			StartPainter(map);
+			(long, long, long) key = Signature(map, x, y, out int[] wide, out int[] around, out int[] works);
+			Painted? done = Volatile.Read(ref this.painted[(y * MapWidth) + x]);
+			quick = false;
+
+			if (done != null && done.Key == key && (!done.Quick || QuickFirst))
+			{
+				quick = done.Quick;
+				return done.Pixels;
+			}
+
+			FindRiverFlow(map);
+			quick = QuickFirst;
+			uint[] pixels = Draw(x, y, around, wide, works, quick, (int)(key.Item3 & 0x1f));
+			Volatile.Write(ref this.painted[(y * MapWidth) + x], new Painted(key, pixels, quick));
+
+			return pixels;
+		}
+
+		/// <summary>
+		/// The square darkened smoothly towards the unexplored squares around it, which are black: unexplored is a bit set for
+		/// each neighbour (Neighbours order: north, north east, east, south east, south, south west, west, north west).
+		/// The darkness reaches half way into the square from an unexplored side, and as a quarter circle from an unexplored
+		/// corner, so the edge of the known world curves rather than stepping square by square.
+		/// </summary>
+		public static uint[] FadeToUnexplored(uint[] pixels, int unexplored)
+		{
+			if (unexplored == 0)
+				return pixels;
+
+			uint[] faded = new uint[pixels.Length];
+			float half = Size / 2f;
+
+			for (int py = 0; py < Size; py++)
+			{
+				for (int px = 0; px < Size; px++)
+				{
+					float fx = px + 0.5f, fy = py + 0.5f;
+					// how far the pixel is from each side, in half squares (0 at the side, 1 at the middle)
+					float north = fy / half, south = (Size - fy) / half, west = fx / half, east = (Size - fx) / half;
+					float near = 1f;
+
+					if ((unexplored & 0x01) != 0) near = Math.Min(near, north);
+					if ((unexplored & 0x04) != 0) near = Math.Min(near, east);
+					if ((unexplored & 0x10) != 0) near = Math.Min(near, south);
+					if ((unexplored & 0x40) != 0) near = Math.Min(near, west);
+					if ((unexplored & 0x02) != 0) near = Math.Min(near, MathF.Sqrt((north * north) + (east * east)));
+					if ((unexplored & 0x08) != 0) near = Math.Min(near, MathF.Sqrt((south * south) + (east * east)));
+					if ((unexplored & 0x20) != 0) near = Math.Min(near, MathF.Sqrt((south * south) + (west * west)));
+					if ((unexplored & 0x80) != 0) near = Math.Min(near, MathF.Sqrt((north * north) + (west * west)));
+
+					uint pixel = pixels[(py * Size) + px];
+
+					if (near >= 1f)
+					{
+						faded[(py * Size) + px] = pixel;
+						continue;
+					}
+
+					float light = near * near * (3f - (2f * near));      // smooth: dark at the edge, full light half way in
+					uint r = (uint)(((pixel >> 16) & 0xff) * light), g = (uint)(((pixel >> 8) & 0xff) * light), b = (uint)((pixel & 0xff) * light);
+					faded[(py * Size) + px] = (FadeWater(pixel >> 24, light) << 24) | (r << 16) | (g << 8) | b;
+				}
+			}
+
+			return faded;
+		}
+
+		/// <summary>
+		/// The water mark (an alpha byte, see Wet) of a pixel faded to the unexplored dark: the water moves less as the light
+		/// goes, so the dark edge stays still; the sea stays sea (a mark of at least 1), so its surf does not take it for a shore
+		/// </summary>
+		private static uint FadeWater(uint alpha, float light)
+		{
+			int mark = 255 - (int)alpha;
+
+			if (mark == 0)
+				return alpha;
+
+			if (mark < 128)
+				return (uint)(255 - Math.Max(1, (int)MathF.Round(mark * light)));
+
+			int level = (int)MathF.Round(((mark - 128) & 31) * light);
+			return (uint)(255 - ((mark & ~31) | level));
+		}
+
+		/// <summary>
+		/// A roughly painted square has been put on the screen: the painter finishes it first and swaps it in
+		/// </summary>
+		public void Shown(int x, int y, GBitmap screen, int screenX, int screenY, uint[] pixels, int unexplored)
+		{
+			lock (this.shown)
+			{
+				this.shown.RemoveAll(item => item.Screen == screen && item.ScreenX == screenX && item.ScreenY == screenY);
+				this.shown.Add(new ShownSquare(x, y, screen, screenX, screenY, pixels, unexplored));
+			}
+
+			this.wake.Set();
+		}
+
+		/// <summary>
+		/// Stops the painter (a new game has its own renderer)
+		/// </summary>
+		public void Stop()
+		{
+			this.stopping = true;
+			this.wake.Set();
+		}
+
+		/// <summary>
+		/// What a square shows: the terrain of the 5 x 5 squares around it (its neighbours' objects reach into it,
+		/// and where they stand depends on their own neighbours), the improvements of the 3 x 3 (roads join their neighbours),
+		/// and where it is (the textures run on across the map)
+		/// </summary>
+		private static (long, long, long) Signature(MapManagement map, int x, int y, out int[] wide, out int[] around, out int[] works)
+		{
+			wide = new int[25];
+			long first = 0;     // the first 12 squares (12^12 < 2^44)
+			long second = 0;    // the other 13 (12^13 < 2^47), then the position above them
+
+			for (int k = 0; k < 25; k++)
+			{
+				int type = TerrainAt(map, x + (k % 5) - 2, y + (k / 5) - 2);
+				wide[k] = type;
+
+				if (k < 12)
+					first = (first * 12) + type;
+				else
+					second = (second * 12) + type;
+			}
+
+			around = Around(wide, 0, 0);
+			works = new int[9];
+			long third = 0;
+
+			for (int k = 0; k < 9; k++)
+			{
+				// nothing is built on the sea (a saved game or a test may still mark a sea square)
+				works[k] = (around[k] == (int)TerrainTypeEnum.Water) ? 0 : (int)map.ShownImprovements(x + (k % 3) - 1, y + (k / 3) - 1);
+				third = (third << 5) | (long)Compact(works[k]);
+			}
+
+			// how the city on the square looks (the last 5 bits, read back by Draw)
+			third = (third << 5) | (long)map.CityLook(x, y);
+
+			return (first, second | ((((long)y << 7) | (long)x) << 47), third);
+		}
+
+		private void StartPainter(MapManagement map)
+		{
+			if (this.painter != null)
+				return;
+
+			this.painter = new Thread(() => Paint(map)) { IsBackground = true, Name = "Map painter", Priority = ThreadPriority.BelowNormal };
+			this.painter.Start();
+		}
+
+		/// <summary>
+		/// The painter: over and over, finishes the roughly painted squares on the screen, then paints the explored squares
+		/// that are not ready, nearest the middle of the view first; when all are ready it waits for a change
+		/// </summary>
+		private void Paint(MapManagement map)
+		{
+			OpenCiv1Game game = map.Game;
+			List<(int Distance, int X, int Y)> todo = new();
+			System.Diagnostics.Stopwatch busy = new();
+			int count = 0;
+
+			try
+			{
+				while (!this.stopping)
+				{
+					// first the rough squares on the screen
+					ShownSquare? next;
+
+					lock (this.shown)
+					{
+						next = this.shown.Count > 0 ? this.shown[0] : null;
+
+						if (next != null)
+							this.shown.RemoveAt(0);
+					}
+
+					if (next != null)
+					{
+						busy.Start();
+						uint[] pixels = Finish(map, next.X, next.Y);
+						busy.Stop();
+						count++;
+
+						lock (OpenCiv1Game.GraphicsLock)
+						{
+							next.Screen.ReplaceHiResRegion(next.ScreenX, next.ScreenY, 16, 16, next.Pixels, FadeToUnexplored(pixels, next.Unexplored));
+						}
+
+						continue;
+					}
+
+					// then the explored squares that are not ready, nearest the middle of the view first
+					todo.Clear();
+					int middleX = game.Var_d4cc_MapViewX + OpenCiv1Game.MapViewMiddle;
+					int middleY = game.Var_d75e_MapViewY + 6;
+					bool all = game.GlobalPreferences.Debug.DebugMode;
+					int mask = 1 << (game.GameData.HumanPlayerID & 7);
+
+					for (int y = 0; y < MapHeight; y++)
+					{
+						for (int x = 0; x < MapWidth; x++)
+						{
+							if (!all && (game.GameData.MapVisibility[x, y] & mask) == 0)
+								continue;
+
+							Painted? done = Volatile.Read(ref this.painted[(y * MapWidth) + x]);
+
+							if (done != null && !done.Quick && done.Key == Signature(map, x, y, out _, out _, out _))
+								continue;
+
+							int dx = Math.Abs(x - middleX) % MapWidth;
+							dx = Math.Min(dx, MapWidth - dx);
+							todo.Add(((dx * dx) + ((y - middleY) * (y - middleY)), x, y));
+						}
+					}
+
+					if (todo.Count == 0)
+					{
+						if (count > 0)
+						{
+							Console.WriteLine($"OpenCiv1 map painter: {count} squares in {busy.Elapsed.TotalSeconds:F1} s");
+							count = 0;
+							busy.Reset();
+						}
+
+						this.wake.WaitOne(1000);
+						continue;
+					}
+
+					todo.Sort();
+
+					// a few at a time, then look again (the view may have moved, or a square been shown roughly)
+					for (int i = 0; i < Math.Min(todo.Count, 16) && !this.stopping; i++)
+					{
+						busy.Start();
+						Finish(map, todo[i].X, todo[i].Y);
+						busy.Stop();
+						count++;
+
+						lock (this.shown)
+						{
+							if (this.shown.Count > 0)
+								break;
+						}
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				// the painter only paints ahead: without it, squares are painted when they are drawn
+				Console.WriteLine($"OpenCiv1 map painter stopped: {e.Message}");
+			}
+		}
+
+		/// <summary>
+		/// Paints a square in full (unless it is ready) and keeps it
+		/// </summary>
+		private uint[] Finish(MapManagement map, int x, int y)
+		{
+			(long, long, long) key = Signature(map, x, y, out int[] wide, out int[] around, out int[] works);
+			Painted? done = Volatile.Read(ref this.painted[(y * MapWidth) + x]);
+
+			if (done != null && !done.Quick && done.Key == key)
+				return done.Pixels;
+
+			FindRiverFlow(map);
+			uint[] pixels = Draw(x, y, around, wide, works, false, (int)(key.Item3 & 0x1f));
+			Volatile.Write(ref this.painted[(y * MapWidth) + x], new Painted(key, pixels, false));
+
+			return pixels;
+		}
+
+		private const int River = (int)TerrainTypeEnum.River;
+
+		private static int TerrainAt(MapManagement map, int x, int y)
+		{
+			TerrainTypeEnum type = map.GetTerrainType(map.AdjustXPosition(x), Math.Clamp(y, 0, 49));
+
+			return Math.Clamp((int)type, 0, River);
+		}
+
+		/// <summary>
+		/// The land texture of a terrain (a river square is grassland with a river on it)
+		/// </summary>
+		private static int LandOf(int type) => (type == River) ? (int)TerrainTypeEnum.Grassland : type;
+
+		/// <summary>
+		/// Works out where every river runs: from the sea up each river (a breadth first search), so each river square
+		/// runs on to the neighbour it was reached from. The rivers become trees that never loop back on themselves.
+		/// A river that reaches no sea runs into the square where its search started (a lake).
+		/// </summary>
+		private void FindRiverFlow(MapManagement map)
+		{
+			lock (this.flowLock)
+			{
+				if (this.flow == null)
+					FindRiverFlowOnce(map);
+			}
+		}
+
+		private void FindRiverFlowOnce(MapManagement map)
+		{
+			const int Width = 80, Height = 50;
+			int[] flow = new int[Width * Height];
+			int[] drained = new int[Width * Height];
+			Array.Fill(flow, -1);
+			bool[] reached = new bool[Width * Height];
+			List<int> order = new();
+			Queue<int> queue = new();
+
+			bool IsRiver(int x, int y) => y >= 0 && y < Height && map.GetTerrainType(map.AdjustXPosition(x), y) == TerrainTypeEnum.River;
+			bool IsSea(int x, int y) => y >= 0 && y < Height && map.GetTerrainType(map.AdjustXPosition(x), y) == TerrainTypeEnum.Water;
+
+			// the river mouths first, then any river left over (one reaching no sea)
+			for (int pass = 0; pass < 2; pass++)
+			{
+				for (int y = 0; y < Height; y++)
+				{
+					for (int x = 0; x < Width; x++)
+					{
+						int index = (y * Width) + x;
+
+						if (reached[index] || !IsRiver(x, y))
+							continue;
+
+						if (pass == 0)
+						{
+							for (int d = 0; d < 4; d++)
+							{
+								if (IsSea(x + StepX[d], y + StepY[d]))
+								{
+									flow[index] = d;
+									break;
+								}
+							}
+
+							if (flow[index] < 0)
+								continue;
+						}
+
+						reached[index] = true;
+						queue.Enqueue(index);
+
+						while (queue.Count > 0)
+						{
+							int current = queue.Dequeue();
+							order.Add(current);
+							int cx = current % Width;
+							int cy = current / Width;
+
+							for (int d = 0; d < 4; d++)
+							{
+								int nx = map.AdjustXPosition(cx + StepX[d]);
+								int ny = cy + StepY[d];
+
+								if (!IsRiver(nx, ny) || reached[(ny * Width) + nx])
+									continue;
+
+								int next = (ny * Width) + nx;
+								reached[next] = true;
+								flow[next] = d ^ 1;     // back towards the square it was reached from
+								queue.Enqueue(next);
+							}
+						}
+					}
+				}
+			}
+
+			// each river square drains itself and everything upstream of it
+			for (int i = order.Count - 1; i >= 0; i--)
+			{
+				int index = order[i];
+				drained[index] += 1;
+
+				if (flow[index] >= 0)
+				{
+					int nx = map.AdjustXPosition((index % Width) + StepX[flow[index]]);
+					int ny = (index / Width) + StepY[flow[index]];
+
+					if (ny >= 0 && ny < Height && IsRiver(nx, ny))
+						drained[(ny * Width) + nx] += drained[index];
+				}
+			}
+
+			this.flow = flow;
+			this.drained = drained;
+		}
+
+		/// <summary>
+		/// The 3 x 3 squares around square (dx, dy) of the 5 x 5 block
+		/// </summary>
+		private static int[] Around(int[] wide, int dx, int dy)
+		{
+			int[] around = new int[9];
+
+			for (int j = -1; j <= 1; j++)
+			{
+				for (int i = -1; i <= 1; i++)
+				{
+					around[((j + 1) * 3) + i + 1] = wide[((dy + j + 2) * 5) + dx + i + 2];
+				}
+			}
+
+			return around;
+		}
+
+		private const int CityWork = (int)TerrainImprovementFlagsEnum.City;
+		private const int IrrigationWork = (int)TerrainImprovementFlagsEnum.Irrigation;
+		private const int MineWork = (int)TerrainImprovementFlagsEnum.Mines;
+		private const int RoadWork = (int)TerrainImprovementFlagsEnum.Road;
+		private const int RailWork = (int)TerrainImprovementFlagsEnum.RailRoad;
+
+		/// <summary>
+		/// The five improvement flags the picture depends on, in five bits
+		/// </summary>
+		private static int Compact(int works) => ((works & 0xf) | ((works & RailWork) != 0 ? 0x10 : 0)) & 0x1f;
+
+		private uint[] Draw(int x, int y, int[] around, int[] wide, int[] works, bool quick, int city)
+		{
+			uint[] pixels = new uint[Size * Size];
+			int water = (int)TerrainTypeEnum.Water;
+
+			// everything that changes slowly across the square (the coast, the blend of the terrains, the roll of hills, the light)
+			// is worked out every few pixels and filled in between; only the textures and the fine details are per pixel
+			const int Step = 4;
+			const int Grid = (Size / Step) + 1;
+			const int Types = 10;
+			bool anyWater = Array.IndexOf(wide, water) >= 0;
+			bool allWater = Array.TrueForAll(wide, type => type == water);
+			int only = LandOf(around[4]);
+			bool uniform = !anyWater && Array.TrueForAll(around, type => LandOf(type) == only);
+			double[] landGrid = new double[Grid * Grid];
+			double[] distanceGrid = new double[Grid * Grid];
+			double[] shadeGrid = new double[Grid * Grid];
+			double[] reliefGrid = new double[Grid * Grid];
+			double[]? weightGrid = uniform ? null : new double[Grid * Grid * Types];
+			Span<double> weights = stackalloc double[Types];
+			bool[] onLand = new bool[Size * Size];
+
+			for (int k = 0; k < Grid * Grid; k++)
+			{
+				double gx = (x * Size) + ((k % Grid) * Step);
+				double gy = (y * Size) + ((k / Grid) * Step);
+
+				if (anyWater && !allWater)
+				{
+					landGrid[k] = Landness(gx, gy, x, y, wide, water, out distanceGrid[k]);
+				}
+				else
+				{
+					landGrid[k] = allWater ? 0.0 : 1.0;
+					distanceGrid[k] = 1000.0;
+				}
+
+				// gentle light and shade over large areas, so a wide region of one terrain does not look flat; on land, the
+				// lie of the land lit from the upper left (ranges of hills and mountains, the slope down to the sea)
+				shadeGrid[k] = 0.92 + (Noise(gx / 190.0, gy / 190.0, 9) * 0.16);
+
+				if (landGrid[k] > 0.0)
+					shadeGrid[k] *= 1.0 + ((Lie(gx, gy, x, y, wide) - 1.0) * landGrid[k]);
+				double relief;
+
+				if (uniform)
+				{
+					relief = (only == (int)TerrainTypeEnum.Hills) ? 1.0 : (only == (int)TerrainTypeEnum.Mountains) ? 1.6 : 0.0;
+				}
+				else
+				{
+					// the border between squares wanders: the point is moved by smooth noise before its square is looked up
+					double jx = gx + ((Noise(gx / 41.0, gy / 41.0, 1) - 0.5) * 46.0) + ((Noise(gx / 11.0, gy / 11.0, 2) - 0.5) * 12.0);
+					double jy = gy + ((Noise(gx / 41.0, gy / 41.0, 3) - 0.5) * 46.0) + ((Noise(gx / 11.0, gy / 11.0, 4) - 0.5) * 12.0);
+					relief = LandWeights(around, x, y, jx, jy, water, weights);
+					weights.CopyTo(weightGrid.AsSpan(k * Types, Types));
+				}
+
+				// hills and mountains: the ground rolls, lit from the upper left like the rest of the artwork
+				reliefGrid[k] = (relief > 0.0) ? Relief(gx, gy, relief) : 1.0;
+			}
+
+			// painted roughly: one colour every few pixels, blended in between (the details on top are drawn as usual)
+			uint[]? colorGrid = null;
+
+			if (quick)
+			{
+				colorGrid = new uint[Grid * Grid];
+
+				for (int k = 0; k < Grid * Grid; k++)
+				{
+					if (weightGrid != null)
+						weightGrid.AsSpan(k * Types, Types).CopyTo(weights);
+
+					colorGrid[k] = Sample((x * Size) + ((k % Grid) * Step), (y * Size) + ((k / Grid) * Step), x, y, around,
+						landGrid[k], distanceGrid[k], uniform ? only : -1, weights, shadeGrid[k], reliefGrid[k], water);
+				}
+			}
+
+			for (int j = 0; j < Size; j++)
+			{
+				for (int i = 0; i < Size; i++)
+				{
+					double fx = (i + 0.5) / Step;
+					double fy = (j + 0.5) / Step;
+					int g0 = Math.Min((int)fx, Grid - 2);
+					int h0 = Math.Min((int)fy, Grid - 2);
+					fx -= g0;
+					fy -= h0;
+					int k = (h0 * Grid) + g0;
+					double land = Bilinear(landGrid, k, Grid, fx, fy);
+					onLand[(j * Size) + i] = land >= 0.5;
+
+					if (colorGrid != null)
+					{
+						pixels[(j * Size) + i] = Mix(Mix(colorGrid[k], colorGrid[k + 1], fx), Mix(colorGrid[k + Grid], colorGrid[k + Grid + 1], fx), fy);
+						continue;
+					}
+
+					double distance = Bilinear(distanceGrid, k, Grid, fx, fy);
+
+					if (weightGrid != null)
+					{
+						for (int t = 0; t < Types; t++)
+						{
+							weights[t] = BilinearOf(weightGrid, k, Grid, Types, t, fx, fy);
+						}
+					}
+
+					pixels[(j * Size) + i] = Sample((x * Size) + i + 0.5, (y * Size) + j + 0.5, x, y, around, land, distance,
+						uniform ? only : -1, weights, Bilinear(shadeGrid, k, Grid, fx, fy), Bilinear(reliefGrid, k, Grid, fx, fy), water);
+				}
+			}
+
+			DrawIrrigation(pixels, x, y, works[4], around[4]);
+			DrawRoads(pixels, onLand, x, y, works);
+			DrawMine(pixels, x, y, works[4]);
+			DrawObjects(pixels, x, y, wide, works);
+			DrawCity(pixels, x, y, city);
+			Soften(pixels);
+
+			return pixels;
+		}
+
+		private readonly record struct Placed(double X, double Y, Texture Picture);
+
+		/// <summary>
+		/// Stands the objects of this square and of its neighbours on the picture, back to front, each with a soft shadow.
+		/// An object belongs to one square but may reach into the next, so every square draws its neighbours' objects too.
+		/// </summary>
+		private void DrawObjects(uint[] pixels, int x, int y, int[] wide, int[] works)
+		{
+			if (this.objects.Count == 0)
+				return;
+
+			List<Placed> placed = new();
+
+			for (int j = -1; j <= 1; j++)
+			{
+				for (int i = -1; i <= 1; i++)
+				{
+					// nothing grows on fields, roads, mines or cities
+					if ((works[((j + 1) * 3) + i + 1] & (CityWork | IrrigationWork | MineWork | RoadWork | RailWork)) != 0)
+						continue;
+
+					PlaceObjects(placed, x + i, y + j, Around(wide, i, j));
+				}
+			}
+
+			placed.Sort((a, b) => a.Y.CompareTo(b.Y));
+			double left = x * Size;
+			double top = y * Size;
+
+			foreach (Placed item in placed)
+			{
+				Texture picture = item.Picture;
+				int ox = (int)Math.Round(item.X - left - (picture.Width / 2.0));
+				int oy = (int)Math.Round(item.Y - top - picture.Height);
+
+				DrawShadow(pixels, item.X - left, item.Y - top - 1.0, picture.Width * 0.42, Math.Max(2.0, picture.Width * 0.12));
+
+				for (int j = Math.Max(0, -oy); j < picture.Height && oy + j < Size; j++)
+				{
+					for (int i = Math.Max(0, -ox); i < picture.Width && ox + i < Size; i++)
+					{
+						uint color = picture.Pixels[(j * picture.Width) + i];
+						uint alpha = color >> 24;
+
+						if (alpha == 0)
+							continue;
+
+						int index = ((oy + j) * Size) + ox + i;
+						pixels[index] = (alpha == 255) ? color | 0xff000000 : Mix(pixels[index], color, alpha / 255.0);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// The objects of the square at world position x, y (around: its terrain and its neighbours'), where they stand in the world
+		/// </summary>
+		private void PlaceObjects(List<Placed> placed, int x, int y, int[] around)
+		{
+			int type = around[4];
+
+			if (type >= Recipes.Length || Recipes[type] is not Recipe recipe)
+				return;
+
+			int water = (int)TerrainTypeEnum.Water;
+			int count = recipe.Count;
+
+			for (int k = 0; k < count; k++)
+			{
+				if (Hash(x, y, 20 + k) >= recipe.Chance)
+					continue;
+
+				double u, v;
+
+				if (recipe.Grid)
+				{
+					// woods: spread over a jittered 3 x 3 grid so the trees neither clump nor line up
+					int cell = (int)(Hash(x, y, 40 + k) * 9.0) % 9;
+					u = 10.0 + ((cell % 3) * 22.0) + ((Hash(x, y, 60 + k) - 0.5) * 14.0);
+					v = 14.0 + ((cell / 3) * 20.0) + ((Hash(x, y, 80 + k) - 0.5) * 12.0);
+				}
+				else
+				{
+					u = 12.0 + (Hash(x, y, 40 + k) * 40.0);
+					v = 16.0 + (Hash(x, y, 60 + k) * 40.0);
+				}
+
+				// a big landform stands in the middle of its square
+				string kind = recipe.Kinds[(int)(Hash(x, y, 100 + k) * recipe.Kinds.Length) % recipe.Kinds.Length];
+
+				if (kind is "PEAK" or "HILL")
+				{
+					if (k > 0)
+						continue;
+
+					u = 32.0 + ((Hash(x, y, 41) - 0.5) * 8.0);
+					v = 52.0 + ((Hash(x, y, 61) - 0.5) * 6.0);
+				}
+				else if (k == 0 && type == (int)TerrainTypeEnum.Mountains)
+				{
+					kind = "PEAK";
+					u = 32.0 + ((Hash(x, y, 41) - 0.5) * 8.0);
+					v = 52.0 + ((Hash(x, y, 61) - 0.5) * 6.0);
+				}
+
+				if (!this.objects.TryGetValue(kind, out Texture[]? variants))
+					continue;
+
+				Texture picture = variants[(int)(Hash(x, y, 120 + k) * variants.Length) % variants.Length];
+
+				// nothing stands on the beach or in the sea: both ends of the object's base must be well inside the coast
+				// (a peak or hill too wide for a coastal square becomes a boulder or a rock)
+				if (!OnLand(x, y, around, u, v, picture.Width * 0.45, water))
+				{
+					string smaller = (kind == "PEAK") ? "BOULDER" : (kind == "HILL") ? "ROCK" : "";
+
+					if (!this.objects.TryGetValue(smaller, out Texture[]? small))
+						continue;
+
+					picture = small[(int)(Hash(x, y, 140 + k) * small.Length) % small.Length];
+
+					if (!OnLand(x, y, around, u, v, picture.Width * 0.45, water))
+						continue;
+				}
+				placed.Add(new Placed((x * Size) + u, (y * Size) + v + (k * 0.001), picture));
+			}
+		}
+
+		/// <summary>
+		/// True if the base of an object standing at u, v of square x, y (half as wide as given) is clear of the beach
+		/// </summary>
+		private static bool OnLand(int x, int y, int[] around, double u, double v, double halfWidth, int water)
+		{
+			for (int i = -1; i <= 1; i++)
+			{
+				double px = (x * Size) + u + (i * halfWidth);
+				double py = (y * Size) + v;
+
+				if (Landness(px, py, x, y, around, 3, water, out double distance) < 0.5 || distance < 9.0)
+					return false;
+			}
+
+			return true;
+		}
+
+		/// <summary>
+		/// Irrigation: a field of crop rows inside the square, with a little water ditch along one side
+		/// </summary>
+		private static void DrawIrrigation(uint[] pixels, int x, int y, int works, int terrain)
+		{
+			if ((works & IrrigationWork) == 0 || terrain == (int)TerrainTypeEnum.Water)
+				return;
+
+			bool across = Hash(x, y, 200) < 0.5;
+			bool wheat = Hash(x, y, 201) < 0.45;
+			uint crop = wheat ? 0xffd2ae4e : 0xff6f9e3c;
+			const uint Furrow = 0xff8a6840;
+
+			for (int j = 0; j < Size; j++)
+			{
+				for (int i = 0; i < Size; i++)
+				{
+					double wx = (x * Size) + i;
+					double wy = (y * Size) + j;
+
+					// a field with soft, slightly uneven edges
+					double edge = Math.Max(Math.Abs(i - 31.5), Math.Abs(j - 31.5)) + ((Noise(wx / 9.0, wy / 9.0, 202) - 0.5) * 6.0);
+					double inside = 1.0 - SmoothStep(22.0, 25.0, edge);
+
+					if (inside <= 0.0)
+						continue;
+
+					double row = Math.Sin((across ? wy : wx) * Math.PI / 3.0);
+					uint color = Mix(Furrow, crop, 0.5 + (0.5 * row));
+					color = Scale(color, 0.9 + (Noise(wx / 13.0, wy / 13.0, 203) * 0.2));
+
+					// the ditch along the field's top or left side
+					double ditch = across ? Math.Abs(j - 9.5) : Math.Abs(i - 9.5);
+
+					if (ditch < 1.6 && edge < 22.0)
+						color = Mix(0xff4f8fb0, 0xff9fd0e0, 0.3);
+
+					int index = (j * Size) + i;
+					pixels[index] = Mix(pixels[index], color, inside * 0.9);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Roads and railroads: from the middle of each square with one to the middle of each neighbour with one
+		/// (or with a city), the eight ways the game joins them; a road with no neighbour is a small clearing
+		/// </summary>
+		private static void DrawRoads(uint[] pixels, bool[] onLand, int x, int y, int[] works)
+		{
+			List<(double Ax, double Ay, double Bx, double By, bool Rail)> segments = new();
+			const int Way = RoadWork | RailWork;
+
+			for (int k = 0; k < 9; k++)
+			{
+				if ((works[k] & Way) == 0)
+					continue;
+
+				int si = (k % 3) - 1;
+				int sj = (k / 3) - 1;
+				double ax = (si * Size) + (Size / 2.0);
+				double ay = (sj * Size) + (Size / 2.0);
+				bool joined = false;
+
+				for (int n = 0; n < 9; n++)
+				{
+					int ni = (n % 3) - 1;
+					int nj = (n / 3) - 1;
+
+					if (n == k || Math.Abs(ni - si) > 1 || Math.Abs(nj - sj) > 1 || (works[n] & (Way | CityWork)) == 0)
+						continue;
+
+					joined = true;
+
+					// a diagonal step is left out when the way already turns the corner through a square beside both
+					// (as on a real map: no triangles of roads)
+					if (ni != si && nj != sj &&
+						((works[((sj + 1) * 3) + ni + 1] & (Way | CityWork)) != 0 || (works[((nj + 1) * 3) + si + 1] & (Way | CityWork)) != 0))
+					{
+						continue;
+					}
+
+					// each pair once
+					if (n < k && (works[n] & Way) != 0)
+						continue;
+
+					bool rail = (works[k] & RailWork) != 0 && ((works[n] & RailWork) != 0 || (works[n] & CityWork) != 0);
+					segments.Add((ax, ay, (ni * Size) + (Size / 2.0), (nj * Size) + (Size / 2.0), rail));
+				}
+
+				if (!joined)
+					segments.Add((ax, ay, ax + 0.01, ay, (works[k] & RailWork) != 0));
+			}
+
+			if (segments.Count == 0)
+				return;
+
+			// the river's water and a few pixels of its banks (where a way crosses it, a bridge spans them)
+			bool[] riverNear = new bool[Size * Size];
+			const int Banks = 4;
+
+			for (int j = 0; j < Size; j++)
+			{
+				for (int i = 0; i < Size; i++)
+				{
+					if (!onLand[(j * Size) + i] || WetOf(pixels[(j * Size) + i]) < 0.05)
+						continue;
+
+					for (int v = Math.Max(0, j - Banks); v <= Math.Min(Size - 1, j + Banks); v++)
+					{
+						for (int u = Math.Max(0, i - Banks); u <= Math.Min(Size - 1, i + Banks); u++)
+						{
+							riverNear[(v * Size) + u] = true;
+						}
+					}
+				}
+			}
+
+			for (int j = 0; j < Size; j++)
+			{
+				for (int i = 0; i < Size; i++)
+				{
+					double wx = (x * Size) + i;
+					double wy = (y * Size) + j;
+
+					// the way wobbles a little, like a track worn into the land
+					double px = i + 0.5 + ((Noise(wx / 23.0, wy / 23.0, 210) - 0.5) * 5.0);
+					double py = j + 0.5 + ((Noise(wx / 23.0, wy / 23.0, 211) - 0.5) * 5.0);
+					double best = 1000.0;
+					double along = 0.0, side = 0.0;
+					bool rail = false;
+
+					foreach (var segment in segments)
+					{
+						double dx = segment.Bx - segment.Ax;
+						double dy = segment.By - segment.Ay;
+						double length = Math.Sqrt((dx * dx) + (dy * dy));
+						double t = Math.Clamp((((px - segment.Ax) * dx) + ((py - segment.Ay) * dy)) / (length * length), 0.0, 1.0);
+						double qx = segment.Ax + (t * dx) - px;
+						double qy = segment.Ay + (t * dy) - py;
+						double d = Math.Sqrt((qx * qx) + (qy * qy));
+
+						if (d < best)
+						{
+							best = d;
+							along = t * length;
+							side = ((qx * dy) - (qy * dx)) / length;
+							rail = segment.Rail;
+						}
+					}
+
+					int index = (j * Size) + i;
+					uint ground = pixels[index];
+
+					if (!onLand[index])
+					{
+						// where the way crosses a strait of sea between two land squares: a narrow timber bridge
+						if (best > 3.0)
+							continue;
+
+						uint plank = ((along % 3.0) < 0.6) ? 0xff4a3524 : Scale(0xff8a6644, 0.9 + (Noise(wx / 2.0, wy / 2.0, 214) * 0.2));
+						pixels[index] = Mix(plank, Scale(ground, 0.7), SmoothStep(2.2, 3.0, best));
+						continue;
+					}
+
+					// where the way crosses a river (the water the painter marked in the alpha byte) and its banks: a plank
+					// bridge with dark rails along its sides and its shadow on the water, kept still where the water moves
+					if (riverNear[index])
+					{
+						double s = Math.Abs(side);
+
+						if (best > 6.5)
+							continue;
+
+						if (s > 5.2)
+						{
+							if (WetOf(ground) > 0.05)
+								pixels[index] = Scale(ground, 0.7 + (0.3 * SmoothStep(5.2, 6.5, s)));
+
+							continue;
+						}
+
+						uint deck = ((along % 4.0) < 0.9) ? 0xff5a4130 : Scale(0xffb48a5c, 0.9 + (Noise(wx / 2.0, wy / 2.0, 215) * 0.2));
+
+						if (s > 4.0)
+							deck = 0xff3a281b;
+
+						pixels[index] = deck;
+						continue;
+					}
+
+					if (!rail)
+					{
+						if (best > 4.2)
+							continue;
+
+						// packed earth with darker worn edges
+						uint dirt = Scale(0xffb4936a, 0.92 + (Noise(wx / 3.0, wy / 3.0, 212) * 0.16));
+						double edge = SmoothStep(2.2, 4.2, best);
+						pixels[index] = Mix(dirt, Scale(ground, 0.8), edge);
+					}
+					else
+					{
+						if (best > 5.0)
+							continue;
+
+						// grey ballast, wooden sleepers across and two steel rails
+						uint color = Scale(0xff8f8a80, 0.9 + (Noise(wx / 2.0, wy / 2.0, 213) * 0.2));
+						double s = Math.Abs(side);
+
+						if (s < 3.6 && (along % 4.0) < 1.5)
+							color = 0xff5b4330;
+
+						if (Math.Abs(s - 2.0) < 0.6)
+							color = 0xff3e4146;
+
+						pixels[index] = Mix(color, ground, SmoothStep(3.8, 5.0, best));
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// A mine: a timbered entrance in the ground with a heap of spoil beside it
+		/// </summary>
+		private static void DrawMine(uint[] pixels, int x, int y, int works)
+		{
+			if ((works & MineWork) == 0)
+				return;
+
+			double cx = 42.0 + ((Hash(x, y, 220) - 0.5) * 4.0);
+			double cy = 40.0 + ((Hash(x, y, 221) - 0.5) * 6.0);
+
+			DrawShadow(pixels, cx - 17.0, cy + 4.0, 13.0, 5.0);
+
+			for (int j = 0; j < Size; j++)
+			{
+				for (int i = 0; i < Size; i++)
+				{
+					double px = i + 0.5;
+					double py = j + 0.5;
+					int index = (j * Size) + i;
+
+					// the spoil heap: a grey mound, lighter towards the upper left
+					double hx = (px - (cx - 17.0)) / 12.0;
+					double hy = (py - (cy - 1.0)) / 8.0;
+
+					if ((hx * hx) + (hy * hy) < 1.0 && py < cy + 4.0)
+						pixels[index] = Scale(0xff8d877d, 1.15 - (0.25 * (hx + hy + 1.0) / 2.0));
+
+					// the entrance: a dark arch in a timber frame
+					double ex = (px - cx) / 10.0;
+					double ey = (py - cy) / 13.0;
+					double arch = (ex * ex) + (Math.Min(ey, 0.0) * Math.Min(ey, 0.0));
+
+					if (py <= cy + 2.0 && py >= cy - 13.0)
+					{
+						if (arch < 0.55)
+							pixels[index] = 0xff1d1814;
+						else if (arch < 1.0)
+							pixels[index] = Scale(0xff7a5532, 0.85 + (0.3 * (1.0 - arch)));
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Darkens a soft ellipse of the ground (centre cx, cy in the picture)
+		/// </summary>
+		private static void DrawShadow(uint[] pixels, double cx, double cy, double rx, double ry)
+		{
+			int x0 = Math.Max(0, (int)(cx - rx - 1));
+			int x1 = Math.Min(Size - 1, (int)(cx + rx + 1));
+			int y0 = Math.Max(0, (int)(cy - ry - 1));
+			int y1 = Math.Min(Size - 1, (int)(cy + ry + 1));
+
+			for (int j = y0; j <= y1; j++)
+			{
+				for (int i = x0; i <= x1; i++)
+				{
+					double ex = (i + 0.5 - cx) / rx;
+					double ey = (j + 0.5 - cy) / ry;
+					double d = (ex * ex) + (ey * ey);
+
+					if (d < 1.0)
+					{
+						int index = (j * Size) + i;
+						pixels[index] = Scale(pixels[index], 0.62 + (0.38 * d));
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// The colour at a point of the world (in high resolution pixels).
+		/// </summary>
+		private static double BilinearOf(double[] grid, int k, int width, int stride, int t, double fx, double fy)
+		{
+			double a = grid[(k * stride) + t];
+			double b = grid[((k + 1) * stride) + t];
+			double c = grid[((k + width) * stride) + t];
+			double d = grid[((k + width + 1) * stride) + t];
+			double top = a + ((b - a) * fx);
+
+			return top + ((c + ((d - c) * fx) - top) * fy);
+		}
+
+		private static double Bilinear(double[] grid, int k, int width, double fx, double fy)
+		{
+			double top = grid[k] + ((grid[k + 1] - grid[k]) * fx);
+			double bottom = grid[k + width] + ((grid[k + width + 1] - grid[k + width]) * fx);
+
+			return top + ((bottom - top) * fy);
+		}
+
+		/// <summary>
+		/// The colour at a point of the world (land: how much it is land, from the smooth coast; distance: from the coast;
+		/// only: the land terrain when it is the same all around, otherwise -1)
+		/// </summary>
+		private uint Sample(double wx, double wy, int x, int y, int[] around, double land, double distance, int only,
+			ReadOnlySpan<double> weights, double shade, double relief, int water)
+		{
+			bool isWater = land < 0.5;
+			int ix = (int)Math.Floor(wx);
+			int iy = (int)Math.Floor(wy);
+			uint color;
+			double wet = isWater ? 1.0 : 0.0;
+			int flowDirection = -1;
+
+			if (isWater)
+			{
+				uint deep = this.terrain[water].At(ix, iy);
+				if (distance >= 40.0)
+				{
+					color = deep;
+				}
+				else
+				{
+					double depth = SmoothStep(4.0, 30.0, distance + ((Noise(wx / 11.0, wy / 11.0, 5) - 0.5) * 8.0));
+					color = Mix(this.shallow.At(ix, iy), deep, depth);
+
+					// ripples along the shore and foam where the waves meet the land
+					if (distance < 22.0)
+					{
+						double ripple = Math.Sin((distance * 0.9) - (Noise(wx / 17.0, wy / 17.0, 6) * 6.0));
+
+						if (ripple > 0.93)
+							color = Mix(color, 0xffeaf6f6, 0.35 * (1.0 - (distance / 22.0)));
+					}
+
+					if (distance < 6.0)
+					{
+						double foam = 1.0 - SmoothStep(1.0, 3.5 + (Noise(wx / 5.0, wy / 5.0, 7) * 2.5), distance);
+
+						if (foam > 0)
+							color = Mix(color, 0xfff4fbfb, foam * 0.85);
+					}
+				}
+			}
+			else
+			{
+				if (only >= 0)
+				{
+					color = this.terrain[only].At(ix, iy);
+				}
+				else
+				{
+					// the textures of the terrains around, each as much as the point belongs to it
+					double r = 0.0, g = 0.0, b = 0.0, total = 0.0;
+
+					for (int t = 0; t < weights.Length; t++)
+					{
+						double w = weights[t];
+
+						if (w <= 0.001)
+							continue;
+
+						uint texel = this.terrain[t].At(ix, iy);
+						r += ((texel >> 16) & 0xff) * w;
+						g += ((texel >> 8) & 0xff) * w;
+						b += (texel & 0xff) * w;
+						total += w;
+					}
+
+					color = (total <= 0.0) ? this.terrain[(int)TerrainTypeEnum.Grassland].At(ix, iy) :
+						0xff000000 | ((uint)Math.Min(255.0, r / total) << 16) | ((uint)Math.Min(255.0, g / total) << 8) | (uint)Math.Min(255.0, b / total);
+				}
+
+				color = Scale(color, relief);
+
+				// a sandy beach where the land meets the sea
+				if (distance < 12.0)
+				{
+					double width = 5.0 + (Noise(wx / 13.0, wy / 13.0, 8) * 6.0);
+					double sand = 1.0 - SmoothStep(width - 2.0, width + 1.0, distance);
+
+					if (sand > 0)
+						color = Mix(color, this.beach.At(ix, iy), sand);
+				}
+
+				if (Array.IndexOf(around, River) >= 0)
+					color = DrawRiver(color, wx, wy, x, y, around, ix, iy, water, out wet, out flowDirection);
+			}
+
+			return Wet(Scale(color, shade), wet, flowDirection);
+		}
+
+		/// <summary>
+		/// Marks how much a pixel is water (0 - 1) in its alpha byte, 255 less the mark: 0 for none; 1 - 127 for the sea, as
+		/// much as it is water; 128 - 255 for a river, which way it flows (StepX/StepY, 32 apiece) and as much as it is water
+		/// (0 - 31). The screen keeps the mark apart from the pixel (see GBitmap.SetHiResRegion); the browser's page moves
+		/// the water by it. Anything drawn over the pixel (an object, a shadow, the fade at the explored edge) mixes it
+		/// opaque again, so it stays still.
+		/// </summary>
+		private static uint Wet(uint color, double wet, int flowDirection = -1)
+		{
+			wet = Math.Clamp(wet, 0.0, 1.0);
+			int mark = (flowDirection < 0) ? (int)Math.Round(wet * 127.0) : (int)Math.Round(wet * 31.0);
+
+			if (mark > 0 && flowDirection >= 0)
+				mark += 128 + (flowDirection * 32);
+
+			return (color & 0xffffff) | ((uint)(255 - mark) << 24);
+		}
+
+		/// <summary>
+		/// How much a pixel is water (0 - 1), by its mark (see Wet)
+		/// </summary>
+		private static double WetOf(uint color)
+		{
+			int mark = 255 - (int)(color >> 24);
+
+			return (mark < 128) ? mark / 127.0 : (mark & 31) / 31.0;
+		}
+
+		/// <summary>
+		/// How much a point is land (0 - 1), from the land squares around it weighed by how near their middles are,
+		/// so the coast is a smooth curve; the coast is where it is one half. distance: about how far the point is from the coast.
+		/// </summary>
+		private static double Landness(double wx, double wy, int x, int y, int[] wide, int water, out double distance)
+		{
+			return Landness(wx, wy, x, y, wide, 5, water, out distance);
+		}
+
+		/// <summary>
+		/// Landness from the n x n squares around square x, y (n is 5, or 3 for a quick estimate)
+		/// </summary>
+		private static double Landness(double wx, double wy, int x, int y, int[] wide, int n, int water, out double distance)
+		{
+			// a slow gentle wobble, so the curves are not perfectly round
+			double px = wx + ((Noise(wx / 57.0, wy / 57.0, 21) - 0.5) * 18.0);
+			double py = wy + ((Noise(wx / 57.0, wy / 57.0, 22) - 0.5) * 18.0);
+			const double Spread = Size * 0.6;
+			double s2 = Spread * Spread;
+			double sum = 0.0, landSum = 0.0, dSumX = 0.0, dSumY = 0.0, dLandX = 0.0, dLandY = 0.0;
+
+			int half = n / 2;
+
+			for (int k = 0; k < n * n; k++)
+			{
+				double cx = ((x + (k % n) - half) * Size) + (Size / 2.0);
+				double cy = ((y + (k / n) - half) * Size) + (Size / 2.0);
+				double ex = px - cx;
+				double ey = py - cy;
+				double w = Math.Exp(-((ex * ex) + (ey * ey)) / s2);
+				double gx = -2.0 * ex / s2 * w;
+				double gy = -2.0 * ey / s2 * w;
+				sum += w;
+				dSumX += gx;
+				dSumY += gy;
+
+				if (wide[k] != water)
+				{
+					landSum += w;
+					dLandX += gx;
+					dLandY += gy;
+				}
+			}
+
+			double land = landSum / sum;
+			double gradX = ((dLandX * sum) - (landSum * dSumX)) / (sum * sum);
+			double gradY = ((dLandY * sum) - (landSum * dSumY)) / (sum * sum);
+			double gradient = Math.Sqrt((gradX * gradX) + (gradY * gradY));
+			distance = (gradient > 1e-9) ? Math.Min(1000.0, Math.Abs(land - 0.5) / gradient) : 1000.0;
+
+			return land;
+		}
+
+		/// <summary>
+		/// How much a (moved) point belongs to each land terrain around it (weights, adding up to 1): each land square counts
+		/// by how near the point is to it, so one terrain fades into the next along a wandering border. Returns how hilly it is.
+		/// </summary>
+		private static double LandWeights(int[] around, int x, int y, double jx, double jy, int water, Span<double> weights)
+		{
+			const double Softness = 7.0;
+			weights.Clear();
+			double total = 0.0;
+
+			for (int j = -1; j <= 1; j++)
+			{
+				for (int i = -1; i <= 1; i++)
+				{
+					int type = LandOf(around[((j + 1) * 3) + i + 1]);
+
+					if (type == water)
+						continue;
+
+					// distance from the point to the square (0 inside it)
+					double left = (x + i) * Size;
+					double top = (y + j) * Size;
+					double ex = Math.Max(0.0, Math.Max(left - jx, jx - (left + Size)));
+					double ey = Math.Max(0.0, Math.Max(top - jy, jy - (top + Size)));
+					double d = Math.Sqrt((ex * ex) + (ey * ey)) / Softness;
+					double weight = Math.Exp(-d * d);
+					weights[type] += weight;
+					total += weight;
+				}
+			}
+
+			if (total <= 0.0)
+			{
+				weights[(int)TerrainTypeEnum.Grassland] = 1.0;
+				return 0.0;
+			}
+
+			for (int t = 0; t < weights.Length; t++)
+			{
+				weights[t] /= total;
+			}
+
+			// how hilly the point is: hills roll gently, mountains more
+			return weights[(int)TerrainTypeEnum.Hills] + (weights[(int)TerrainTypeEnum.Mountains] * 1.6);
+		}
+
+		/// <summary>
+		/// The light on rolling ground: a bumpy height made of smooth noise, brighter where it faces the upper left
+		/// and darker on the far slopes (strength: how hilly the ground is)
+		/// </summary>
+		// how high each terrain stands, for the lie of the land (the sea lies below the land, hills and mountains above it)
+		private static readonly double[] Heights = [0.0, 0.0, 0.0, 0.15, 1.0, 2.2, 0.0, 0.1, -0.1, 0.1, -0.5, 0.0];
+
+		/// <summary>
+		/// The light on the lie of the land at a point (1 for flat ground): a smooth height over the squares around (each
+		/// terrain's height, spread over about a square and a half, roughened where it is high), lit from the upper left,
+		/// so a range of hills or mountains stands out as one and the land slopes down to the sea. It runs on across
+		/// squares, as it depends on the point and the terrains only.
+		/// </summary>
+		private static double Lie(double wx, double wy, int x, int y, int[] wide)
+		{
+			double Height(double px, double py)
+			{
+				double sum = 0.0, total = 0.0;
+
+				for (int k = 0; k < 25; k++)
+				{
+					double cx = ((x + (k % 5) - 2) * Size) + (Size / 2.0);
+					double cy = ((y + (k / 5) - 2) * Size) + (Size / 2.0);
+					double d2 = (((px - cx) * (px - cx)) + ((py - cy) * (py - cy))) / (Size * Size * 0.55);
+					double w = Math.Exp(-d2);
+					sum += Heights[wide[k]] * w;
+					total += w;
+				}
+
+				double height = sum / total;
+
+				return height * (1.0 + ((Noise(px / 23.0, py / 23.0, 33) - 0.5) * 0.9) + ((Noise(px / 9.0, py / 9.0, 34) - 0.5) * 0.35));
+			}
+
+			const double Step = 3.0;
+			double slopeX = (Height(wx + Step, wy) - Height(wx - Step, wy)) / (2.0 * Step);
+			double slopeY = (Height(wx, wy + Step) - Height(wx, wy - Step)) / (2.0 * Step);
+
+			// ground that rises towards the lower right faces the light
+			return Math.Clamp(1.0 + ((slopeX + slopeY) * 9.0), 0.62, 1.3);
+		}
+
+		/// <summary>
+		/// Softer colours: every pixel a little nearer its own grey, as seen through a little air (the water mark in the
+		/// alpha byte is kept)
+		/// </summary>
+		private static void Soften(uint[] pixels)
+		{
+			const double Keep = 0.84;
+
+			for (int i = 0; i < pixels.Length; i++)
+			{
+				uint c = pixels[i];
+				double r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, b = c & 0xff;
+				double grey = (r * 0.3) + (g * 0.59) + (b * 0.11);
+				uint nr = (uint)Math.Clamp((grey + ((r - grey) * Keep)) * 0.98 + 3.0, 0.0, 255.0);
+				uint ng = (uint)Math.Clamp((grey + ((g - grey) * Keep)) * 0.98 + 3.0, 0.0, 255.0);
+				uint nb = (uint)Math.Clamp((grey + ((b - grey) * Keep)) * 0.98 + 5.0, 0.0, 255.0);
+				pixels[i] = (c & 0xff000000) | (nr << 16) | (ng << 8) | nb;
+			}
+		}
+
+		private static double Relief(double wx, double wy, double strength)
+		{
+			static double Height(double x, double y) => Noise(x / 26.0, y / 26.0, 31) + (Noise(x / 11.0, y / 11.0, 32) * 0.35);
+
+			const double Step = 1.5;
+			double slopeX = (Height(wx + Step, wy) - Height(wx - Step, wy)) / (2.0 * Step);
+			double slopeY = (Height(wx, wy + Step) - Height(wx, wy - Step)) / (2.0 * Step);
+
+			// the ground rises towards the lower right where it faces the light (upper left)
+			double light = (slopeX + slopeY) * 26.0;
+
+			return Math.Clamp(1.0 + (light * 0.3 * Math.Min(1.0, strength)), 0.82, 1.18);
+		}
+
+		/// <summary>
+		/// Rivers: a winding channel from the middle of each river square to its river and sea neighbours
+		/// (the four sides, as in the game), with darker banks. It runs on across squares, like the coast.
+		/// </summary>
+		private uint DrawRiver(uint color, double wx, double wy, int x, int y, int[] around, int ix, int iy, int water, out double wet,
+			out int flowDirection)
+		{
+			wet = 0.0;
+			flowDirection = -1;
+
+			// the channel meanders: the point is moved by slow noise before its distance to the river's course is measured
+			double px = wx + ((Noise(wx / 37.0, wy / 37.0, 11) - 0.5) * 22.0);
+			double py = wy + ((Noise(wx / 37.0, wy / 37.0, 12) - 0.5) * 22.0);
+			double best = 1000.0;
+			double width = 3.0;
+
+			for (int j = -1; j <= 1; j++)
+			{
+				for (int i = -1; i <= 1; i++)
+				{
+					if (around[((j + 1) * 3) + i + 1] != River)
+						continue;
+
+					int sx = x + i;
+					int sy = Math.Clamp(y + j, 0, 49);
+					int index = (sy * 80) + (((sx % 80) + 80) % 80);
+					int direction = this.flow![index];
+					double cx = (sx * Size) + (Size / 2.0);
+					double cy = (sy * Size) + (Size / 2.0);
+
+					// the course stays within its square (and a little way out into the sea): too far to matter?
+					if (Math.Abs(px - cx) > Size + 14.0 || Math.Abs(py - cy) > Size + 14.0)
+						continue;
+
+					double d = DistanceToCourse(px, py, sx, sy, cx, cy, direction,
+						direction >= 0 && IsSeaAt(around, i + StepX[direction], j + StepY[direction], water));
+
+					if (d < best)
+					{
+						best = d;
+						flowDirection = direction;
+
+						// wider downstream, and a little wider here and there
+						width = Math.Min(11.0, 2.5 + (1.4 * Math.Sqrt(this.drained![index])) + (Noise(wx / 19.0, wy / 19.0, 13) * 1.5));
+					}
+				}
+			}
+
+			if (best > width + 3.0)
+				return color;
+
+			// the bank: the land a little darker and muddier
+			double bank = 1.0 - SmoothStep(width + 0.5, width + 3.0, best);
+			color = Mix(color, Scale(Mix(color, 0xff6b5a3a, 0.45), 0.8), bank * 0.8);
+
+			// the water: the shallow sea's texture, a little deeper in the middle, with a glint
+			double inWater = 1.0 - SmoothStep(width - 1.0, width + 0.5, best);
+			uint river = Mix(Scale(this.shallow.At(ix, iy), 0.92), this.terrain[water].At(ix, iy), 0.35 * (1.0 - (best / width)));
+
+			if (Noise(wx / 3.0, wy / 9.0, 14) > 0.82 && best < width * 0.6)
+				river = Mix(river, 0xffeaf6f6, 0.35);
+
+			wet = inWater;
+
+			return Mix(color, river, inWater);
+		}
+
+		/// <summary>
+		/// How far a point is from a river's course through its square SX, SY (middle CX, CY): from the middle of each
+		/// side where a river runs in, curving round the middle, to the middle of the side it runs out of (a quadratic
+		/// curve: a turn becomes a bend as wide as the square allows, and the courses of neighbouring squares meet
+		/// heading the same way). A river's source starts at the middle; a river into the sea goes on a little way into it.
+		/// </summary>
+		private double DistanceToCourse(double px, double py, int sx, int sy, double cx, double cy, int direction, bool intoSea)
+		{
+			double half = Size / 2.0;
+			double ox = 0, oy = 0;
+			double best = double.MaxValue;
+			bool any = false;
+
+			if (direction >= 0)
+			{
+				ox = cx + (StepX[direction] * half);
+				oy = cy + (StepY[direction] * half);
+
+				if (intoSea)
+					best = DistanceToSegment(px, py, ox, oy, cx + (StepX[direction] * Size * 0.8), cy + (StepY[direction] * Size * 0.8));
+			}
+
+			for (int d = 0; d < 4; d++)
+			{
+				int ny = sy + StepY[d];
+
+				if (ny < 0 || ny >= 50)
+					continue;
+
+				int nx = (((sx + StepX[d]) % 80) + 80) % 80;
+
+				// a neighbour running into this square
+				if (this.flow![(ny * 80) + nx] != (d ^ 1))
+					continue;
+
+				any = true;
+				double ix = cx + (StepX[d] * half);
+				double iy = cy + (StepY[d] * half);
+				best = Math.Min(best, (direction >= 0) ? DistanceToCurve(px, py, ix, iy, cx, cy, ox, oy) : DistanceToSegment(px, py, ix, iy, cx, cy));
+			}
+
+			if (!any)
+				best = Math.Min(best, (direction >= 0) ? DistanceToSegment(px, py, cx, cy, ox, oy) : Math.Sqrt(((px - cx) * (px - cx)) + ((py - cy) * (py - cy))));
+
+			return best;
+		}
+
+		/// <summary>
+		/// How far a point is from the quadratic curve from A to C pulled towards B (measured along 12 straight pieces)
+		/// </summary>
+		private static double DistanceToCurve(double px, double py, double ax, double ay, double bx, double by, double cx, double cy)
+		{
+			const int Pieces = 12;
+			double best = double.MaxValue;
+			double lx = ax, ly = ay;
+
+			for (int k = 1; k <= Pieces; k++)
+			{
+				double t = k / (double)Pieces;
+				double u = 1.0 - t;
+				double x = (u * u * ax) + (2.0 * u * t * bx) + (t * t * cx);
+				double y = (u * u * ay) + (2.0 * u * t * by) + (t * t * cy);
+				best = Math.Min(best, DistanceToSegment(px, py, lx, ly, x, y));
+				lx = x;
+				ly = y;
+			}
+
+			return best;
+		}
+
+		private static bool IsSeaAt(int[] around, int i, int j, int water)
+		{
+			return i >= -1 && i <= 1 && j >= -1 && j <= 1 && around[((j + 1) * 3) + i + 1] == water;
+		}
+
+		private static double DistanceToSegment(double px, double py, double ax, double ay, double bx, double by)
+		{
+			double dx = bx - ax;
+			double dy = by - ay;
+			double t = Math.Clamp((((px - ax) * dx) + ((py - ay) * dy)) / ((dx * dx) + (dy * dy)), 0.0, 1.0);
+			double qx = ax + (t * dx) - px;
+			double qy = ay + (t * dy) - py;
+
+			return Math.Sqrt((qx * qx) + (qy * qy));
+		}
+
+		private static double SmoothStep(double from, double to, double value)
+		{
+			double t = Math.Clamp((value - from) / (to - from), 0.0, 1.0);
+
+			return t * t * (3.0 - (2.0 * t));
+		}
+
+		private static uint Mix(uint a, uint b, double t)
+		{
+			t = Math.Clamp(t, 0.0, 1.0);
+			uint r = (uint)((((a >> 16) & 0xff) * (1.0 - t)) + (((b >> 16) & 0xff) * t));
+			uint g = (uint)((((a >> 8) & 0xff) * (1.0 - t)) + (((b >> 8) & 0xff) * t));
+			uint bl = (uint)(((a & 0xff) * (1.0 - t)) + ((b & 0xff) * t));
+
+			return 0xff000000 | (r << 16) | (g << 8) | bl;
+		}
+
+		private static uint Scale(uint color, double factor)
+		{
+			uint r = (uint)Math.Min(255.0, ((color >> 16) & 0xff) * factor);
+			uint g = (uint)Math.Min(255.0, ((color >> 8) & 0xff) * factor);
+			uint b = (uint)Math.Min(255.0, (color & 0xff) * factor);
+
+			return 0xff000000 | (r << 16) | (g << 8) | b;
+		}
+
+		/// <summary>
+		/// Smooth value noise between 0 and 1, the same on every machine (no random numbers are used).
+		/// </summary>
+		private static double Noise(double x, double y, int seed)
+		{
+			int x0 = (int)Math.Floor(x);
+			int y0 = (int)Math.Floor(y);
+			double fx = x - x0;
+			double fy = y - y0;
+			fx = fx * fx * (3.0 - (2.0 * fx));
+			fy = fy * fy * (3.0 - (2.0 * fy));
+			double a = Hash(x0, y0, seed);
+			double b = Hash(x0 + 1, y0, seed);
+			double c = Hash(x0, y0 + 1, seed);
+			double d = Hash(x0 + 1, y0 + 1, seed);
+
+			return ((a + ((b - a) * fx)) * (1.0 - fy)) + ((c + ((d - c) * fx)) * fy);
+		}
+
+		private static double Hash(int x, int y, int seed)
+		{
+			unchecked
+			{
+				uint h = (uint)((x * 374761393) + (y * 668265263) + (seed * 1442695041));
+				h = (h ^ (h >> 13)) * 1274126177;
+				h ^= h >> 16;
+
+				return (h & 0xffffff) / (double)0xffffff;
+			}
+		}
+	}
+}

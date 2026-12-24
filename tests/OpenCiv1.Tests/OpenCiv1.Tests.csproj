@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	Unit tests: run with "dotnet test tests/OpenCiv1.Tests". They need no original game files.
+	Compiles the game's source files (../../src) without the desktop window, like tests/ScreenRunner.
+	-->
+
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<WarningsAsErrors>nullable</WarningsAsErrors>
+		<RootNamespace>OpenCiv1.Tests</RootNamespace>
+		<IsPackable>false</IsPackable>
+		<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+		<NoWarn>$(NoWarn);CA1416</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="*.cs" />
+		<Compile Include="../../browser/Host/SkiaShim.cs" />
+		<Compile Include="../../src/**/*.cs" Exclude="../../src/bin/**;../../src/obj/**;../../src/UI/**;../../src/Program.cs;../../src/App.axaml.cs" />
+		<Compile Include="../../src/UI/MouseEvent.cs" />
+		<Compile Include="../../src/UI/MessageBox/MessageBoxButtons.cs;../../src/UI/MessageBox/MessageBoxDefaultButton.cs;../../src/UI/MessageBox/MessageBoxIcon.cs;../../src/UI/MessageBox/MessageBoxResult.cs" />
+		<EmbeddedResource Include="../../src/Resources/CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Avalonia" Version="12.1.6" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+		<PackageReference Include="xunit" Version="2.9.2" />
+		<PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+	</ItemGroup>
+
+</Project>

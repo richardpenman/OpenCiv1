@@ -42,6 +42,21 @@ namespace OpenCiv1
 		{
 			this.parent = parent;
 		}
+
+		/// <summary>
+		/// A hash of the text that is the same in every run of the program (FNV-1a)
+		/// </summary>
+		private static int StableHash(string text)
+		{
+			uint hash = 2166136261;
+
+			foreach (char character in text)
+			{
+				hash = unchecked((hash ^ character) * 16777619);
+			}
+
+			return unchecked((int)hash);
+		}
 		
 		/// <summary>
 		/// Shows the city layout with buildings, streets, wonders, etc.
@@ -67,8 +82,9 @@ namespace OpenCiv1
 				}
 			}
 
-			// RNG based on city name
-			MT19937 oRNG = new MT19937(this.parent.Actions.F0_2459_08c6_GetCityName(cityID).GetHashCode());
+			// RNG based on city name, so a city always looks the same
+			// (string.GetHashCode is different in every run of the program, so it is not used)
+			MT19937 oRNG = new MT19937(StableHash(this.parent.Actions.F0_2459_08c6_GetCityName(cityID)));
 
 			x1 = 9;
 			y1 = 11;
@@ -465,7 +481,7 @@ namespace OpenCiv1
 					{
 						// Instruction address 0x0000:0x0d3b, size: 5
 						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle,
-							i, 115, this.Array_81a2_Buildings[15]);
+							i, 115, this.Array_81a2_Buildings[21]);
 					}
 
 					// Instruction address 0x0000:0x0d5f, size: 5
@@ -478,9 +494,29 @@ namespace OpenCiv1
 
 				if (string.IsNullOrEmpty(message))
 				{
-					// Instruction address 0x0000:0x0db1, size: 5
-					this.parent.DrawTools.DrawCenteredStringWithShadowToScreen0(
-						$"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} ({this.parent.GameEngine.YearToString(this.parent.GameData.Year)})", 160, 2, 15);
+					string title = $"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} ({this.parent.GameEngine.YearToString(this.parent.GameData.Year)})";
+
+					if (CustomAssets.HasReplacement("HILL.PIC"))
+					{
+						// the replacement picture has a light sky behind the title: a dark outline all around keeps the white text readable
+						for (int dy = -1; dy <= 1; dy++)
+						{
+							for (int dx = -1; dx <= 1; dx++)
+							{
+								if (dx != 0 || dy != 0)
+								{
+									this.parent.DrawTools.DrawCenteredStringToScreen0(title, 160 + dx, 2 + dy, 0);
+								}
+							}
+						}
+
+						this.parent.DrawTools.DrawCenteredStringToScreen0(title, 160, 2, 15);
+					}
+					else
+					{
+						// Instruction address 0x0000:0x0db1, size: 5
+						this.parent.DrawTools.DrawCenteredStringWithShadowToScreen0(title, 160, 2, 15);
+					}
 				}
 				else
 				{
@@ -546,8 +582,13 @@ namespace OpenCiv1
 
 				// Instruction address 0x0000:0x0f3d, size: 5
 				this.parent.CommonTools.WaitTimer(60);
+
+				// the picture is up and waits for the player (for tests)
+				TestProbe.WaitingForKey = true;
 			}
 			while (this.parent.kbhit() == 0 && this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None);
+
+			TestProbe.WaitingForKey = false;
 
 			if (wonderID == -2)
 			{
@@ -954,6 +995,9 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x1875, size: 5
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 100, 320, 100, this.parent.Var_aa_Screen0_Rectangle, 0, 100);
 
+				// (a test's recording of the animation: this loop waits without WaitTimer)
+				TestProbe.AnimationFrame(this.parent);
+
 				while (this.parent.CommonTools.GetTimerValue() < 10)
 				{ }
 
@@ -1042,6 +1086,9 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x1a9a, size: 5
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 100, 320, 100, this.parent.Var_aa_Screen0_Rectangle, 0, 100);
 
+				// (a test's recording of the animation: this loop waits without WaitTimer)
+				TestProbe.AnimationFrame(this.parent);
+
 				while (this.parent.CommonTools.GetTimerValue() < 10)
 				{ }
 
@@ -1118,6 +1165,9 @@ namespace OpenCiv1
 
 				// Instruction address 0x0000:0x1c5c, size: 5
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 100, 320, 100, this.parent.Var_aa_Screen0_Rectangle, 0, 100);
+
+				// (a test's recording of the animation: this loop waits without WaitTimer)
+				TestProbe.AnimationFrame(this.parent);
 
 				while (this.parent.CommonTools.GetTimerValue() < 10)
 				{ }

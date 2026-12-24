@@ -40,6 +40,10 @@ namespace OpenCiv1
 			// function body
 			F3_0000_0000_InitHallOfFame();
 
+			// no file yet (a new installation, or a game run without the original data): an empty Hall of Fame
+			if (!File.Exists($"{OpenCiv1Game.ResourcePath}FAME.DTA"))
+				return;
+
 			// Instruction address 0x0000:0x0041, size: 5
 			FileStream file = new FileStream($"{OpenCiv1Game.ResourcePath}FAME.DTA", FileMode.Open, FileAccess.Read);
 
@@ -70,6 +74,8 @@ namespace OpenCiv1
 			file.Close();			
 		}
 
+		private static readonly string[] DifficultyNames = [" (Chieftan)", " (Warlord)", " (Prince)", " (King)", " (Emperor)"];
+
 		/// <summary>
 		/// Shows Hall Of Fame window
 		/// </summary>
@@ -96,6 +102,13 @@ namespace OpenCiv1
 
 			for (int i = 0; i < 6; i++)
 			{
+				// five places are shown: the sixth only when it is the new entry, in place of the fifth
+				if (i == 5 && playerIndex != 5)
+					break;
+
+				if (i == 4 && playerIndex == 5)
+					continue;
+
 				HallOfFameEntry entry = entries[i];
 
 				int x = 8;
@@ -109,15 +122,22 @@ namespace OpenCiv1
 				}
 				else
 				{
+					string title = $"{i + 1}. {entry.PlayerName}, {this.parent.Array_33a2_RulerTitles[entry.GameDifficulty]} of the {entry.NationName}";
+					string line = $"{title} to {this.parent.GameEngine.YearToString(entry.FinalYear)}.";
+
+					// a line too long for the screen goes without its year
+					if (x + this.parent.DrawTools.GetStringWidth(line) >= 320)
+						line = title;
+
 					// Instruction address 0x0000:0x037c, size: 5
-					this.parent.DrawTools.DrawStringToScreen0($"{i + 1}. {entry.PlayerName}, {this.parent.Array_33a2_GameDifficultyNames[entry.GameDifficulty]}" +
-						$" of the {entry.NationName} to {this.parent.GameEngine.YearToString(entry.FinalYear)}", x, y, 0);
+					this.parent.DrawTools.DrawStringToScreen0(line, x, y, 0);
 
 					y += 8;
 
 					// Instruction address 0x0000:0x0438, size: 5
 					this.parent.DrawTools.DrawStringToScreen0(
-						$"Population: {this.parent.GameEngine.PopulationValueToString(entry.TotalPopulation)}, Score: {entry.TotalScore}", x + 12, y, 7);
+						$"Population: {this.parent.GameEngine.PopulationValueToString(entry.TotalPopulation)}, Score: {entry.TotalScore}" +
+						$"{((entry.GameDifficulty >= 0 && entry.GameDifficulty < 5) ? DifficultyNames[entry.GameDifficulty] : "")}", x + 12, y, 7);
 
 					y += 8;
 
@@ -138,7 +158,7 @@ namespace OpenCiv1
 			if (playerIndex != -1)
 			{
 				// Instruction address 0x0000:0x0189, size: 5
-				this.parent.DrawTools.DrawStringToScreen0("'C\x0083lear'", 252, 189, 0);
+				this.parent.DrawTools.DrawStringToScreen0("C\x0083lear", 252, 189, 0);
 
 				// Instruction address 0x0000:0x01a5, size: 5
 				this.parent.DrawTools.DrawRectangle(236, 187, 60, 10, 11);
@@ -173,22 +193,24 @@ namespace OpenCiv1
 				entry.PlayerName = humanPlayer.Name;
 				entry.NationName = humanPlayer.Nation;
 
-				int rank = -1;
+				int rank = 5;
 
+				// the entry goes above the first one it beats (score times difficulty plus two), or last of all
 				for (int i = 0; i < 6; i++)
 				{
-					if (entry.Rating > entries[i].Rating)
+					if ((entries[i].TotalScore * (entries[i].GameDifficulty + 2)) < (entry.TotalScore * (entry.GameDifficulty + 2)))
 					{
-						for (int j = 4; j > i; j--)
-						{
-							entries[j + 1] = entries[j];
-						}
-
-						entries[i] = entry;
 						rank = i;
 						break;
 					}
 				}
+
+				for (int j = 5; j > rank; j--)
+				{
+					entries[j] = entries[j - 1];
+				}
+
+				entries[rank] = entry;
 
 				if (!F3_0000_00d7_ShowHallOfFameWindow(rank))
 					return;

@@ -1,0 +1,116 @@
+# The checks on every push and pull request. They need no original game files: none may be in the repository,
+# a cache or an artifact. The downloads (release.yml) and the browser version (pages.yml) are made only after
+# these have passed for a commit on master.
+#  - build: the game built on Windows, Linux and macOS with the code analysis rules, and the unit tests
+#    (tests/OpenCiv1.Tests)
+#  - style: dotnet format, as the original project's CI checks it
+#  - browser: the browser version builds (browser/build-site.sh)
+#  - game-suite: the game played without a window (tests/GameSuite, desktop) with the replacement pictures (art/)
+# A push to a branch other than master builds on Linux only, without browser and game-suite: they take most of the
+# account's Actions minutes (macOS minutes count ten times, Windows twice). Master, pull requests and runs started by
+# hand (workflow_dispatch) have them all.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/master') && '["windows-latest", "ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build with the code analysis rules
+        working-directory: src
+        run: dotnet build --configuration Release /p:EnableNETAnalyzers=true /p:AnalysisMode=AllEnabledByDefault
+      - name: Unit tests
+        run: dotnet test tests/OpenCiv1.Tests --configuration Release
+
+  style:
+    name: Code style
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: dotnet format
+        working-directory: src
+        run: |
+          dotnet format style --verify-no-changes
+          dotnet format analyzers --verify-no-changes
+
+  browser:
+    name: Browser version builds and matches the desktop
+    if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: WebAssembly tools
+        run: dotnet workload install wasm-tools
+      - name: Build the site
+        run: DOTNET=dotnet browser/build-site.sh art "$RUNNER_TEMP/site" Release
+      - name: Build the desktop runner
+        run: dotnet build tests/ScreenRunner -c Debug
+      - name: Headless Chromium
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Compare the browser with the desktop
+        timeout-minutes: 60
+        run: python3 tests/GameSuite/suite.py compare "$RUNNER_TEMP/compare" --site "$RUNNER_TEMP/site" --only title,new-game,found-city,save-load,retire,screens
+      - name: Comparison report
+        # only when something failed, and kept a day: each report is about 300 MB of Actions storage
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-comparison
+          path: ${{ runner.temp }}/compare
+          retention-days: 1
+
+  game-suite:
+    name: Game suite (desktop)
+    if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build the runner
+        run: dotnet build tests/ScreenRunner -c Debug
+      - name: Play
+        run: python3 tests/GameSuite/suite.py desktop "$RUNNER_TEMP/suite" --only title,new-game,found-city,save-load,retire
+      - name: Screenshots and report
+        # only when something failed, and kept a day: each report is about 300 MB of Actions storage
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-suite
+          path: ${{ runner.temp }}/suite
+          retention-days: 1

@@ -29,15 +29,12 @@ namespace OpenCiv1
 
 		public void ParseSectionFile(string section)
 		{
-			FileStream inputStream;
 			StreamReader textReader;
 			Regex rxKey = new Regex(@"^\s*\*([A-Z0-9' \.]+)\s*$");
 			Match match;
 			string? line;
 
-			inputStream = new FileStream($"{OpenCiv1Game.ResourcePath}{section}.TXT", FileMode.Open);
-			inputStream.Seek(0x212, SeekOrigin.Begin);
-			textReader = new StreamReader(inputStream, Encoding.ASCII);
+			textReader = FallbackTexts.OpenText($"{section}.TXT", 0x212, Encoding.ASCII);
 
 			line = textReader.ReadLine();
 
@@ -123,9 +120,34 @@ namespace OpenCiv1
 				char ch = text[i];
 				char nextCh = (i + 1 < text.Length) ? text[i + 1] : '\0';
 
-				if (ch == ' ' || ch == '^' || ch == '\n')
+				if (ch == '^')
 				{
-					if ((ch == '^' || ch == '\n') && (nextCh == ' ' || nextCh=='_'))
+					// '^' ends a line where the text's author broke it (in KING.TXT even inside a word: "civil-^" "ization"),
+					// the line ends of the file itself only separate words. Like the original, the '^' itself becomes a space,
+					// which a dialog box counts in its width
+					newText.Add(' ');
+					newText.Add('\n');
+
+					currentTextLength = 0;
+					previousDelimiter = 0;
+
+					if (nextCh == '\n')
+					{
+						i++;
+						nextCh = (i + 1 < text.Length) ? text[i + 1] : '\0';
+					}
+
+					if (nextCh == ' ' || nextCh == '_')
+					{
+						// an option
+						newText.Add(nextCh);
+						currentTextLength = 1;
+						i++;
+					}
+				}
+				else if (ch == ' ' || ch == '\n')
+				{
+					if (ch == '\n' && (nextCh == ' ' || nextCh == '_'))
 					{
 						// the case where an option is presented
 						newText.Add('\n');
@@ -157,7 +179,8 @@ namespace OpenCiv1
 					if (currentTextLength > maxLength && previousDelimiter > 0)
 					{
 						newText[previousDelimiter] = '\n';
-						currentTextLength = i - previousDelimiter;
+						// the characters already on the new line (i counts the source text, which can be longer)
+						currentTextLength = newText.Count - 1 - previousDelimiter;
 						previousDelimiter = 0;
 					}
 				}
@@ -232,58 +255,53 @@ namespace OpenCiv1
 
 			int lineCount = 0;
 
-			using (FileStream inputStream = new FileStream($"{OpenCiv1Game.ResourcePath}{section.ToUpper()}.TXT", FileMode.Open))
+			using (StreamReader textReader = FallbackTexts.OpenText($"{section.ToUpper()}.TXT", 0x212, Encoding.ASCII))
 			{
-				inputStream.Seek(0x212, SeekOrigin.Begin);
+				StringBuilder itemText = new StringBuilder();
 
-				using (StreamReader textReader = new StreamReader(inputStream, Encoding.ASCII))
+				while (true)
 				{
-					StringBuilder itemText = new StringBuilder();
+					string? line = textReader.ReadLine();
 
-					while (true)
+					// Instruction address 0x2f4d:0x0310, size: 5
+					if (line != null && line.Equals(topic, StringComparison.CurrentCultureIgnoreCase))
 					{
-						string? line = textReader.ReadLine();
+						line = textReader.ReadLine();
 
-						// Instruction address 0x2f4d:0x0310, size: 5
-						if (line != null && line.Equals(topic, StringComparison.CurrentCultureIgnoreCase))
+						while (line != null && line.StartsWith('*'))
 						{
 							line = textReader.ReadLine();
-
-							while (line != null && line.StartsWith('*'))
-							{
-								line = textReader.ReadLine();
-							}
-
-							while (line != null && !line.StartsWith('*'))
-							{
-								line = line.Trim();
-
-								if (line.Length > 0)
-								{
-									itemText.Append(line.TrimEnd());
-									itemText.Append('\n');
-								}
-
-								line = textReader.ReadLine();
-
-								lineCount++;
-							}
-
-							string item = itemText.ToString().TrimEnd(' ', '^', '\n');
-
-							while (item.IndexOf("  ") >= 0)
-							{
-								item = item.Replace("  ", " ");
-							}
-
-							return item;
 						}
-						else if (line == null)
+
+						while (line != null && !line.StartsWith('*'))
 						{
-							// The Language item is not found, report the error via MessageBox for now
-							MessageBox.Show($"The language item from section '{section}', key '{topic}' is not found in the Language pack!", "Error", MessageBoxIcon.Error);
-							return "";
+							line = line.Trim();
+
+							if (line.Length > 0)
+							{
+								itemText.Append(line.TrimEnd());
+								itemText.Append('\n');
+							}
+
+							line = textReader.ReadLine();
+
+							lineCount++;
 						}
+
+						string item = itemText.ToString().TrimEnd(' ', '^', '\n');
+
+						while (item.IndexOf("  ") >= 0)
+						{
+							item = item.Replace("  ", " ");
+						}
+
+						return item;
+					}
+					else if (line == null)
+					{
+						// The Language item is not found, report the error via MessageBox for now
+						MessageBox.Show($"The language item from section '{section}', key '{topic}' is not found in the Language pack!", "Error", MessageBoxIcon.Error);
+						return "";
 					}
 				}
 			}

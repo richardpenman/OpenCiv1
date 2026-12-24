@@ -11,11 +11,20 @@ namespace OpenCiv1
 		private GDriver graphics;
 
 		private bool inTimer = false;
-		private Timer? timer = null;
+		private volatile Thread? timerThread = null;
+
+		/// <summary>
+		/// The game timer's ticks a second: the original programs the PC's timer to tick once for each frame of the VGA
+		/// screen, 70 a second, and its animations, colour cycles and fades count those ticks
+		/// </summary>
+		public const int TicksPerSecond = 70;
 
 		private BDictionary<int, PaletteCycleSlot> paletteCycleSlots = new BDictionary<int, PaletteCycleSlot>();
 
 		private bool transformFlag = false;
+
+		/// <summary>True while the palette fades from one set of colours to another.</summary>
+		public bool PaletteFading => this.transformFlag;
 		private int transformValue = 0;
 		private int transformCount = 0;
 		private TransformColor[] transformColors = new TransformColor[0];
@@ -25,6 +34,8 @@ namespace OpenCiv1
 		{
 			this.parent = parent;
 			this.graphics = parent.Graphics;
+
+			TestProbe.PaletteFading = () => this.transformFlag;
 		}
 
 		/// <summary>
@@ -34,6 +45,12 @@ namespace OpenCiv1
 		{
 			// function body
 			this.parent.GameData.RandomSeed = (ushort)(System.Environment.TickCount & 0x7fff);
+
+			// a fixed seed (for tests: the same inputs then give the same game)
+			if (ushort.TryParse(Environment.GetEnvironmentVariable("OPENCIV1_SEED"), out ushort seed))
+			{
+				this.parent.GameData.RandomSeed = (ushort)(seed & 0x7fff);
+			}
 			this.parent.GameRNG = new MT19937(this.parent.GameData.RandomSeed);
 		}
 
@@ -45,9 +62,40 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F0_1000_0000_InitializeTimer()");
 
 			// function body
-			if (this.timer == null)
+			// a thread of its own calls the timer function (in the browser, WebAssembly with threads, .NET's timers can fail;
+			// elsewhere a timer's period is rounded to the system's, 15.6 ms on Windows)
+			if (this.timerThread == null)
 			{
-				this.timer = new Timer(MainGameTimer, null, 10, 10);
+				this.timerThread = new Thread(() =>
+				{
+					// a sleep can last longer than asked when the machine is busy: catch up with the real time, so the
+					// game's clock (blinking, animations, waits) keeps its pace
+					System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+					long ticks = 0;
+
+					while (this.timerThread == Thread.CurrentThread)
+					{
+						Thread.Sleep(5);
+
+						long due = clock.ElapsedMilliseconds * TicksPerSecond / 1000;
+
+						if (due - ticks > 25)
+						{
+							// after a long stall, don't rush through it
+							ticks = due - 25;
+						}
+
+						for (; ticks < due; ticks++)
+						{
+							MainGameTimer(null);
+						}
+					}
+				})
+				{
+					Name = "Game timer",
+					IsBackground = true
+				};
+				this.timerThread.Start();
 			}
 		}
 
@@ -59,15 +107,11 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F0_1000_0051_InitTimer()");
 
 			// function body
-			if (this.timer != null)
-			{
-				this.timer.Dispose();
-				this.timer = null;
-			}
+			this.timerThread = null;
 		}
 
 		/// <summary>
-		/// Timer function, it should fire approximately every 20 ms
+		/// Timer function, called TicksPerSecond times a second
 		/// </summary>
 		private void MainGameTimer(object? state)
 		{
@@ -94,6 +138,47 @@ namespace OpenCiv1
 
 				this.inTimer = false;
 			}
+		}
+
+		/// <summary>
+		/// Whether a running palette cycle changes this colour as time passes (as the water's, on the map)
+		/// </summary>
+		public bool IsPaletteColorCycling(int colorIndex)
+		{
+			for (int i = 0; i < this.paletteCycleSlots.Count; i++)
+			{
+				PaletteCycleSlot slot = this.paletteCycleSlots[i].Value;
+
+				if (slot.Active && colorIndex >= slot.StartPosition && colorIndex < slot.StartPosition + slot.Palette.Length)
+					return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// The colour a cycling palette colour has before its cycle moves on (for tests: the same however fast the game runs)
+		/// </summary>
+		/// <param name="colorIndex"></param>
+		/// <param name="color"></param>
+		/// <returns>Whether the colour is cycling</returns>
+		public bool TryGetPaletteCycleStartColor(int colorIndex, out Color color)
+		{
+			for (int i = 0; i < this.paletteCycleSlots.Count; i++)
+			{
+				PaletteCycleSlot slot = this.paletteCycleSlots[i].Value;
+
+				if (slot.Active && colorIndex >= slot.StartPosition && colorIndex < slot.StartPosition + slot.Palette.Length)
+				{
+					color = slot.Palette[colorIndex - slot.StartPosition];
+
+					return true;
+				}
+			}
+
+			color = default;
+
+			return false;
 		}
 
 		/// <summary>
@@ -169,6 +254,9 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public int GetTimerValue()
 		{
+			// (a loop that waits on the timer shows frames too: recorded for tests)
+			TestProbe.RecordFrame(this.parent);
+
 			Thread.Sleep(1);
 
 			return this.parent.Var_5c_TickCount;
@@ -182,9 +270,12 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock($"F0_1182_0134_WaitTime({waitTime})");
 
+			TestProbe.RecordFrame(this.parent);
+
 			ResetWaitTimer();
 
-			int sleepTime = (int)Math.Ceiling(Math.Max(waitTime * 12, 1));
+			// waitTime ticks of the game timer (the original's: a frame of the VGA screen each)
+			int sleepTime = (int)Math.Ceiling(Math.Max(waitTime * 1000 / TicksPerSecond, 1));
 
 			Thread.Sleep(sleepTime);
 

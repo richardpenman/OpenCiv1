@@ -1,5 +1,5 @@
-﻿using System;
-using OpenCiv1.Graphics;
+﻿using OpenCiv1.Graphics;
+using System;
 
 namespace OpenCiv1
 {

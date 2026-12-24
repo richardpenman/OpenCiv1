@@ -143,8 +143,15 @@ namespace OpenCiv1
 			}
 		
 			int local_24 = 0;
+			// (a test's battle: its winner does not become a veteran either)
+			bool forcedBattle = TestProbe.ForcedBattle >= 0;
 
-			if (this.parent.GameRNG.Next(attackStrength) > this.parent.GameRNG.Next(defenseStrength))
+			if (forcedBattle)
+			{
+				local_24 = (TestProbe.ForcedBattle != 0) ? 16 : 0;
+				TestProbe.ForcedBattle = -1;
+			}
+			else if (this.parent.GameRNG.Next(attackStrength) > this.parent.GameRNG.Next(defenseStrength))
 			{
 				local_24 = 16;
 			}
@@ -223,7 +230,7 @@ namespace OpenCiv1
 					}
 
 					// Instruction address 0x29f3:0x050a, size: 5
-					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, 240, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
+					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, OpenCiv1Game.ScreenWidth - 80, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
 
 					// Instruction address 0x29f3:0x052d, size: 5
 					int newXWindow = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[playerID1].Units[unitID1].Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
@@ -296,8 +303,10 @@ namespace OpenCiv1
 					{
 						for (int i = 0; i < 8; i += 2)
 						{
-							int cellX = newXWindow + (i * xStep);
-							int cellY = newYWindow + (i * yStep);
+							// the explosion stays on the loser's square: the defender's (16 pixels on) when the attacker won,
+							// else the attacker's (CIV.EXE multiplies by the outcome, 16 or 0, not by the frame)
+							int cellX = newXWindow + (local_24 * xStep);
+							int cellY = newYWindow + (local_24 * yStep);
 
 							// Instruction address 0x29f3:0x06e6, size: 5
 							this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
@@ -315,8 +324,10 @@ namespace OpenCiv1
 					{
 						for (int i = 0; i < 8; i++)
 						{
-							int cellX = newXWindow + (i * xStep);
-							int cellY = newYWindow + (i * yStep);
+							// the explosion stays on the loser's square: the defender's (16 pixels on) when the attacker won,
+							// else the attacker's (CIV.EXE multiplies by the outcome, 16 or 0, not by the frame)
+							int cellX = newXWindow + (local_24 * xStep);
+							int cellY = newYWindow + (local_24 * yStep);
 
 							// Instruction address 0x29f3:0x06e6, size: 5
 							this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
@@ -473,7 +484,7 @@ namespace OpenCiv1
 					this.parent.GameData.Players[playerID1].UnitsDestroyed[playerID2]++;
 				}
 
-				if (this.parent.GameRNG.Next(2) == 0)
+				if (forcedBattle || this.parent.GameRNG.Next(2) == 0)
 				{
 					return 1;
 				}
@@ -488,7 +499,7 @@ namespace OpenCiv1
 			// Instruction address 0x29f3:0x0b31, size: 5
 			this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID1, unitID1);
 
-			if (this.parent.GameRNG.Next(2) != 0)
+			if (!forcedBattle && this.parent.GameRNG.Next(2) != 0)
 			{
 				this.parent.GameData.Players[playerID2].Units[unitID2].Status |= UnitStatusEnum.Veteran;
 			}

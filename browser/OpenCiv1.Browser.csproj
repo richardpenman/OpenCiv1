@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+	<!--
+	OpenCiv1 in a web browser. Compiles the game's own source files (../src) for WebAssembly,
+	without the desktop window and dialogs (../src/UI), which are replaced by the small host in Host/.
+	The game runs on its own thread as on the desktop, so the page needs cross-origin isolation
+	(the server must send COOP/COEP headers).
+	Build the site with build-site.sh.
+	-->
+
+	<PropertyGroup>
+		<TargetFramework>net10.0-browser</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<WarningsAsErrors>nullable</WarningsAsErrors>
+		<RootNamespace>OpenCiv1</RootNamespace>
+		<DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
+		<WasmEnableThreads>true</WasmEnableThreads>
+		<!-- the prebuilt runtime is used as it is: re-linking it with threads fails on .NET 10.0.x (dotnet/runtime#136964),
+		     so there is no native code here (SkiaSharp is replaced by Host/SkiaShim.cs) -->
+		<WasmBuildNative>false</WasmBuildNative>
+		<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+		<!-- the game reads its fonts (XmlSerializer) and settings (System.Text.Json) by reflection: trim only the framework -->
+		<TrimMode>partial</TrimMode>
+		<NoWarn>$(NoWarn);CA1416</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="Host/**/*.cs" />
+		<Compile Include="../src/**/*.cs" Exclude="../src/bin/**;../src/obj/**;../src/UI/**;../src/Program.cs;../src/App.axaml.cs" />
+		<Compile Include="../src/UI/MouseEvent.cs" />
+		<Compile Include="../src/UI/MessageBox/MessageBoxButtons.cs;../src/UI/MessageBox/MessageBoxDefaultButton.cs;../src/UI/MessageBox/MessageBoxIcon.cs;../src/UI/MessageBox/MessageBoxResult.cs" />
+		<EmbeddedResource Include="../src/Resources/CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- managed only: the game uses its colour and bitmap types -->
+		<PackageReference Include="Avalonia" Version="12.1.6" />
+	</ItemGroup>
+
+</Project>

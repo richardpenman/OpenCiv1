@@ -47,7 +47,7 @@ namespace OpenCiv1
 			if (this.parent.GameData.TurnCount == 0)
 			{
 				// Show map around starting unit
-				this.parent.Var_d4cc_MapViewX = humanPlayer.Units[0].Position.X - 7;
+				this.parent.Var_d4cc_MapViewX = humanPlayer.Units[0].Position.X - OpenCiv1Game.MapViewMiddle;
 				this.parent.Var_d75e_MapViewY = humanPlayer.Units[0].Position.Y - 6;
 
 				// Instruction address 0x1238:0x0119, size: 3
@@ -110,8 +110,10 @@ namespace OpenCiv1
 						// Instruction address 0x1238:0x01ef, size: 3
 						F0_1238_107e_ReportHumanTaxAndPopulation();
 
-						if (currentPlayer.CityCount == 0 && currentPlayer.SettlerCount == 0)
+						if ((currentPlayer.CityCount == 0 && currentPlayer.SettlerCount == 0) || TestProbe.ForcedDefeat)
 						{
+							TestProbe.ForcedDefeat = false;
+
 							// Human player lost the game
 							this.parent.MainIntro.F2_0000_152a_EndGame_PlayerLost();
 
@@ -158,12 +160,53 @@ namespace OpenCiv1
 			F0_1238_1767_CheckGlobalWarming();
 			GiveWonderToAI();
 
+			// a disaster a test asked for, in the human's first city (it takes no random number otherwise)
+			if (TestProbe.ForcedDisaster >= 0)
+			{
+				int disaster = TestProbe.ForcedDisaster;
+				City? disasterCity = this.parent.GameData.Cities.FirstOrDefault(c => c.Status != CityStatusEnum.Invalid && c.PlayerID == this.parent.GameData.HumanPlayerID);
+
+				TestProbe.ForcedDisaster = -1;
+
+				if (disasterCity != null)
+				{
+					F20_0000_0540_GenerateCityDisaster(disasterCity.ID, disaster);
+				}
+			}
+
+			// a city a test asked to go over to the barbarians: the revolt of a city in disorder whose happiest neighbour is
+			// a barbarian city
+			if (TestProbe.ForcedIndependence >= 0)
+			{
+				int independencePlayer = TestProbe.ForcedIndependence;
+				City? independenceCity = this.parent.GameData.Cities.FirstOrDefault(c => c.Status != CityStatusEnum.Invalid && c.PlayerID == independencePlayer);
+
+				TestProbe.ForcedIndependence = -1;
+
+				if (independenceCity != null)
+				{
+					this.parent.DiplomatActions.F22_0000_0af5_InciteCityRevolt(independenceCity.ID, 0);
+				}
+			}
+
 			if (this.parent.GameData.TurnCount > 50)
 			{
-				for (int i = 0; i < 2; i++)
+				// The original keeps the city it draws in its loop's counter, for (cityID = 0; cityID < 2; cityID++), so it draws
+				// one city a turn, and another only when the city drawn is 0 or 1. Kept as the original plays it: two draws
+				// a turn would double the disasters.
+				for (int cityID = 0; cityID < 2; cityID++)
 				{
 					// Instruction address 0x1238:0x02d3, size: 5
-					int cityID = this.parent.GameRNG.Next(128);
+					cityID = this.parent.GameRNG.Next(128);
+					int disaster = -1;
+
+					// a test's disaster: the draw picks the city and the disaster it asked for
+					if (TestProbe.ForcedDisasterCity >= 0)
+					{
+						cityID = TestProbe.ForcedDisasterCity;
+						disaster = TestProbe.ForcedDisasterKind;
+						TestProbe.ForcedDisasterCity = -1;
+					}
 
 					if (this.parent.GameData.Cities[cityID].Status != CityStatusEnum.Invalid &&
 						this.parent.GameData.Players[this.parent.GameData.Cities[cityID].PlayerID].CityCount > 1)
@@ -171,7 +214,7 @@ namespace OpenCiv1
 						if (this.parent.GameData.Cities[cityID].ActualSize >= 5)
 						{
 							// Process city disasters and riots
-							this.parent.GameEngine.F20_0000_0540_GenerateCityDisaster(cityID);
+							this.parent.GameEngine.F20_0000_0540_GenerateCityDisaster(cityID, disaster);
 						}
 					}
 				}
@@ -428,12 +471,14 @@ namespace OpenCiv1
 			if (playerIDSpaceVictory != -1 || this.parent.Var_b884 != 0 ||
 				this.parent.GameData.Year >= 2100 - (20 * this.parent.GameData.DifficultyLevel))
 			{
+				// (as the original: the game's end told without '*** GAME OVER ***', which it puts in the paper's text and then
+				// writes the story over)
 				if (this.parent.Var_b884 != 0)
 				{
 					// Conquest victory, don't care about space race
 					playerIDSpaceVictory = -1;
 
-					this.parent.News.F21_0000_0000_ShowNews(-1, "*** GAME OVER ***\nYour civilization\nhas conquered\nthe entire planet!\n");
+					this.parent.News.F21_0000_0000_ShowNews(-1, "Your civilization\nhas conquered\nthe entire planet!\n");
 
 					this.parent.Replay.DisplayHailTheConquerorMessage();
 				}
@@ -446,7 +491,7 @@ namespace OpenCiv1
 					F0_1238_1b44_RedrawMapWithBlankingEffect();
 
 					this.parent.News.F21_0000_0000_ShowNews(-1,
-						$"*** GAME OVER ***\n{this.parent.GameData.Players[playerIDSpaceVictory].Nationality} spaceship\narrives at Alpha Centauri.\n");
+						$"{this.parent.GameData.Players[playerIDSpaceVictory].Nationality} spaceship\narrives at Alpha Centauri.\n");
 				}
 
 				if (this.parent.GameData.Year >= 2100 - (20 * this.parent.GameData.DifficultyLevel))
@@ -454,7 +499,7 @@ namespace OpenCiv1
 					// Instruction address 0x1238:0x0816, size: 5
 					this.parent.CommonTools.PlayTune(this.parent.GameData.Nations[humanPlayer.NationalityID].LongTune, 3);
 
-					this.parent.News.F21_0000_0000_ShowNews(-1, $"*** GAME OVER ***\n{humanPlayer.Name} dynasty\nends after glorious\n6000 year reign!\n");
+					this.parent.News.F21_0000_0000_ShowNews(-1, $"{humanPlayer.Name} dynasty\nends after glorious\n6000 year reign!\n");
 
 					// Instruction address 0x1238:0x082e, size: 5
 					this.parent.CommonTools.PlayTune(1, 0);
@@ -817,20 +862,11 @@ namespace OpenCiv1
 			// Instruction address 0x1238:0x11b6, size: 5
 			this.parent.DrawTools.DrawStringToScreen0(YearToString(this.parent.GameData.Year), 2, 81, 0);
 
-			int researchValue;
-
-			if (this.parent.GameData.Year < 0)
-			{
-				researchValue = (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchProgress * 2) /
-					((this.parent.GameData.DifficultyLevel * 2 + this.parent.Var_d2de + 6) *
-						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount + 1);
-			}
-			else
-			{
-				researchValue = (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchProgress * 2) /
-					((this.parent.GameData.DifficultyLevel * 2 + this.parent.Var_d2de + 6) *
-						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount * 2 + 1);
-			}
+			// the research bulb: how far the research has come, in quarters (the cost of an advance doubles after 1 AD)
+			Player researcher = this.parent.GameData.Players[this.parent.GameData.HumanPlayerID];
+			int researchValue = (researcher.ResearchProgress * 4) /
+				(((this.parent.GameData.DifficultyLevel * 2) + this.parent.Var_d2de + 6) * researcher.DiscoveredTechnologyCount *
+					((this.parent.GameData.Year < 0) ? 1 : 2) + 1);
 
 			// Instruction address 0x1238:0x1229, size: 5
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle,
@@ -844,9 +880,9 @@ namespace OpenCiv1
 			}
 
 			// Instruction address 0x1238:0x1382, size: 5
-			this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Coins}$ " +
-				$"{10 - this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].TaxRate + this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ScienceTaxRate}(" +
-				$"{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].TaxRate}/{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ScienceTaxRate})", 2, 89, 0);
+			// the treasury and the rates, as the original: luxuries.taxes.science, in tens of percent
+			Player human = this.parent.GameData.Players[this.parent.GameData.HumanPlayerID];
+			this.parent.DrawTools.DrawStringToScreen0($"{human.Coins}$ {10 - (human.TaxRate + human.ScienceTaxRate)}.{human.TaxRate}.{human.ScienceTaxRate}", 2, 89, 0);
 
 			int oldPopulationThreshold = this.nextPopulationThreshold;
 
@@ -869,6 +905,14 @@ namespace OpenCiv1
 			if (oldPopulationThreshold < this.nextPopulationThreshold && this.parent.Var_3484 >= -1)
 			{
 				this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.DomesticAdvisorReport;
+
+				// the map may be drawn while the screen is faded out (after the palace): the colours come back first, or the
+				// report would wait for a key on a black screen
+				if (this.mapFadedOut)
+				{
+					this.mapFadedOut = false;
+					this.parent.CommonTools.LoadAndApplyDefaultColorPalette();
+				}
 
 				// Instruction address 0x1238:0x1498, size: 3
 				this.parent.MenuBoxDialog.ShowDialog($"The population of the\n{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nationality} " +
@@ -930,7 +974,9 @@ namespace OpenCiv1
 							bool palaceSectionFinished = true;
 
 							randomValue = randomValue * 5 + 1;
-							palaceSection = randomValue % 9;
+							// (as the original: the low byte only, unsigned; the whole value, negative once it overflows,
+							// chose other sections, and below zero no section at all)
+							palaceSection = (randomValue & 0xff) % 9;
 							palaceLevel = palaceLevels[palaceSection] + 1;
 
 							if (palaceSection < 4 && (palaceLevels[palaceSection + 1] < palaceLevel || palaceLevels[7 - palaceSection] == -1))
@@ -1212,6 +1258,11 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The map is drawn while the screen is faded out to black (see F0_1238_1b44_RedrawMapWithBlankingEffect)
+		/// </summary>
+		private bool mapFadedOut = false;
+
+		/// <summary>
 		/// Fades main screen to black, draws the map and fades colors from black to main palette colors
 		/// </summary>
 		public void F0_1238_1b44_RedrawMapWithBlankingEffect()
@@ -1219,14 +1270,19 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F0_1238_1b44()");
 
 			// function body
+			// (for tests: the screen is faded until the colours come back, the map drawn in the dark included)
+			TestProbe.Blanking = true;
+
 			// Instruction address 0x1238:0x1b48, size: 5
 			this.parent.CommonTools.StopPaletteCycleSlots();
 
 			// Instruction address 0x1238:0x1b66, size: 5
 			this.parent.CommonTools.TransformPaletteToColor(5, Color.FromRgb(0, 0, 0));
+			this.mapFadedOut = true;
 
 			// Instruction address 0x1238:0x1b7f, size: 5
 			this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(this.parent.GameData.HumanPlayerID, this.parent.Var_d4cc_MapViewX, this.parent.Var_d75e_MapViewY);
+			this.mapFadedOut = false;
 
 			// Instruction address 0x1238:0x1b97, size: 3
 			this.parent.DrawTools.F0_1238_1bb2_FillRectangleWithShadow(0, 97, 80, 103);
@@ -1236,6 +1292,8 @@ namespace OpenCiv1
 
 			// Instruction address 0x1238:0x1bac, size: 5
 			this.parent.CommonTools.StartPaletteCycleSlots();
+
+			TestProbe.Blanking = false;
 		}
 
 		/// <summary>
@@ -2300,8 +2358,10 @@ namespace OpenCiv1
 
 								// Instruction address 0x1ade:0x141f, size: 5
 								this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(
-									this.parent.LanguageTools.F0_2f4d_0000_AdjustTextBlockWidth(
-									"Domestic Advisor:\n" + this.parent.LanguageTools.F0_2f4d_0471_ReplaceKeywords(this.parent.LanguageTools.F0_2f4d_01ad_GetTextBySectionAndKey("PRODUCE",
+									// the title on its own line, as for the military advisor (wrapped together with the advice,
+									// the two made one line, too wide for the right of the screen)
+									"Domestic Advisor:\n" + this.parent.LanguageTools.F0_2f4d_0000_AdjustTextBlockWidth(
+									this.parent.LanguageTools.F0_2f4d_0471_ReplaceKeywords(this.parent.LanguageTools.F0_2f4d_01ad_GetTextBySectionAndKey("PRODUCE",
 									$"*{this.parent.Array_30b8[3]}")), 50), 164, 160, true, false, true);
 							}
 
@@ -2477,7 +2537,9 @@ namespace OpenCiv1
 
 						if (researchAnimation)
 						{
-							researchFieldCount = 0;
+							// (as the original: after Electricity the scientists' picture has the text, in the small font, on its
+							// whiteboard and the advance's picture lower, so this is 1 then)
+							researchFieldCount = F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, TechnologyAdvanceEnum.Electricity) ? 1 : 0;
 
 							// Instruction address 0x1ade:0x1738, size: 5
 							this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0,
@@ -3219,7 +3281,8 @@ namespace OpenCiv1
 		/// Gererates a city disaster
 		/// </summary>
 		/// <param name="cityID"></param>
-		public void F20_0000_0540_GenerateCityDisaster(int cityID)
+		/// <param name="disaster">The disaster (0 - 9) a test asks for, or -1 for a random one</param>
+		public void F20_0000_0540_GenerateCityDisaster(int cityID, int disaster = -1)
 		{
 			//this.oCPU.Log.EnterBlock($"F20_0000_0540({cityID})");
 
@@ -3235,7 +3298,7 @@ namespace OpenCiv1
 				terrainTypeBits |= 0x1 << (int)this.parent.MapManagement.GetTerrainType(newX, newY);
 			}
 
-			switch (this.parent.GameRNG.Next(10))
+			switch ((disaster >= 0) ? disaster : this.parent.GameRNG.Next(10))
 			{
 				case 0:
 					// Earthquake
@@ -3772,32 +3835,32 @@ namespace OpenCiv1
 
 					bitmapYStep--;
 				}
+			}
 
-				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].TotalPlayerScore = this.parent.GameData.Players[0].Score;
+			this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].TotalPlayerScore = this.parent.GameData.Players[0].Score;
 
-				if (showDialog)
+			if (showDialog)
+			{
+				// Instruction address 0x0000:0x136f, size: 5
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 35, 192, 250, 7, 8);
+
+				if (this.parent.GameData.Players[0].Score > 0)
 				{
-					// Instruction address 0x0000:0x136f, size: 5
-					this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 35, 192, 250, 7, 8);
-
-					if (this.parent.GameData.Players[0].Score > 0)
-					{
-						// Instruction address 0x0000:0x13b4, size: 5
-						this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 35, 192,
-							this.parent.CommonTools.CheckValueRange(this.parent.GameData.Players[0].Score / 4, 0, 250), 7, 11);
-					}
-
-					this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;
-
-					// Instruction address 0x0000:0x13d9, size: 5
-					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
-
-					// Instruction address 0x0000:0x13e1, size: 5
-					this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
-
-					// Instruction address 0x0000:0x13eb, size: 5
-					this.parent.GameEngine.F0_1238_1b44_RedrawMapWithBlankingEffect();
+					// Instruction address 0x0000:0x13b4, size: 5
+					this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 35, 192,
+						this.parent.CommonTools.CheckValueRange(this.parent.GameData.Players[0].Score / 4, 0, 250), 7, 11);
 				}
+
+				this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;
+
+				// Instruction address 0x0000:0x13d9, size: 5
+				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
+
+				// Instruction address 0x0000:0x13e1, size: 5
+				this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
+
+				// Instruction address 0x0000:0x13eb, size: 5
+				this.parent.GameEngine.F0_1238_1b44_RedrawMapWithBlankingEffect();
 			}
 
 			return this.parent.GameData.Players[0].Score;

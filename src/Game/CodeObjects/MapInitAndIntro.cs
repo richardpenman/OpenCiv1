@@ -46,6 +46,10 @@ namespace OpenCiv1
 			this.map = this.parent.MapManagement;
 		}
 
+		private Thread? mapThread = null;
+		private bool storySkipped = false;
+		private Exception? mapError = null;
+
 		/// <summary>
 		/// Generates a new game map while showing the animation
 		/// </summary>
@@ -54,8 +58,86 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F7_0000_0012_GameIntro()");
 
 			// function body
-			MT19937 rng = new MT19937(this.parent.GameData.RandomSeed);
+			PrepareNewMap();
+			BuildNewMap();
+			FinishNewMap();
+		}
 
+		/// <summary>
+		/// Starts a new game map. The world is made on a worker thread (it has its own random numbers, so it comes out
+		/// the same), while the story is shown and the player chooses the difficulty, the tribe and the names
+		/// (call WaitForNewMap before the map is used). A key or a click ends the story at once.
+		/// </summary>
+		public void StartNewMap()
+		{
+			// the map bitmap and the screens are set up here, on the game thread; the worker only fills the map
+			PrepareNewMap();
+
+			this.mapError = null;
+			this.mapThread = new Thread(() =>
+			{
+				try
+				{
+					BuildNewMap();
+				}
+				catch (Exception e)
+				{
+					this.mapError = e;
+				}
+			})
+			{
+				Name = "OpenCiv1 world builder",
+				IsBackground = true
+			};
+			this.mapThread.Start();
+
+			// the story plays on the game thread while the world is made
+			while (AdvanceAnimation())
+			{
+				Thread.Sleep(1);
+			}
+
+			// the key that ended the story must not also choose the first option of the next menu
+			if (this.storySkipped)
+			{
+				while (this.parent.kbhit() != 0)
+				{
+					this.parent.getch();
+				}
+				this.storySkipped = false;
+			}
+
+			FinishNewMap();
+		}
+
+		/// <summary>
+		/// Waits until the map started by StartNewMap is ready (returns at once if none is being made).
+		/// </summary>
+		public void WaitForNewMap()
+		{
+			if (this.mapThread == null)
+				return;
+
+			// the player has chosen everything before the world is finished: say so while it is finished
+			if (!this.mapThread.Join(100))
+			{
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 96, 184, 128, 12, 0);
+				this.parent.DrawTools.DrawCenteredStringToScreen0("Creating the world...", 160, 187, 15);
+
+				this.mapThread.Join();
+			}
+			this.mapThread = null;
+
+			if (this.mapError != null)
+			{
+				Exception error = this.mapError;
+				this.mapError = null;
+				System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+			}
+		}
+
+		private void PrepareNewMap()
+		{
 			if (this.parent.Var_d76a_EarthMap)
 			{
 				this.map.LoadEarthMap();
@@ -63,7 +145,15 @@ namespace OpenCiv1
 			else
 			{
 				this.map.CreateNewEmptyMap();
+			}
+		}
 
+		private void BuildNewMap()
+		{
+			MT19937 rng = new MT19937(this.parent.GameData.RandomSeed);
+
+			if (!this.parent.Var_d76a_EarthMap)
+			{
 				#region Stage 1 - Generate continents
 				AdvanceAnimation();
 
@@ -1014,7 +1104,10 @@ namespace OpenCiv1
 			{
 				Thread.Sleep(1);
 			}
+		}
 
+		private void FinishNewMap()
+		{
 			this.parent.Graphics.F0_VGA_040a_FillRectangle(2, new GRectangle(0, 0, 320, 200), 0, 0);
 
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
@@ -1295,6 +1388,20 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F7_0000_17cf()");
 
 			// function body
+			// without the story's pictures there is nothing to show: build the world without waiting.
+			// The world builder (StartNewMap) does not show the story: the game thread does.
+			// With the replacement art the story is not shown either: its pictures do not match the rest of the art.
+			if (!OpenCiv1Game.ResourceExists("BIRTH1.PIC") || CustomAssets.HasReplacement("BIRTH1.PIC") || Thread.CurrentThread == this.mapThread)
+			{
+				return false;
+			}
+
+			// a key or a click ends the story at once
+			if (this.animationStage == 1 && (this.parent.kbhit() != 0 || this.parent.GetMouseEvent().Buttons != MouseButtonsEnum.None))
+			{
+				this.storySkipped = true;
+			}
+
 			// Instruction address 0x0000:0x17e4, size: 5
 			if (this.animationStage >= 2 && this.parent.kbhit() == 0)
 			{
@@ -1305,7 +1412,7 @@ namespace OpenCiv1
 				if (this.animationStage == 0)
 				{
 					// Instruction address 0x0000:0x1869, size: 5
-					this.storyFile = new StreamReader($"{OpenCiv1Game.ResourcePath}STORY.TXT");
+					this.storyFile = FallbackTexts.OpenText("STORY.TXT", 0, System.Text.Encoding.UTF8);
 
 					this.animationStage = 1;
 					this.storyText = "";
@@ -1316,13 +1423,13 @@ namespace OpenCiv1
 					this.parent.Var_aa_Screen0_Rectangle.FontID = 7;
 				}
 
-				if (DateTime.Now < this.storyNextEvent)
+				if (DateTime.Now < this.storyNextEvent && !this.storySkipped)
 				{
 					return true;
 				}
 				else
 				{
-					if (this.animationStage != 2 && this.storyTimeIndex < 40)
+					if (this.animationStage != 2 && this.storyTimeIndex < 40 && !this.storySkipped)
 					{
 						// Instruction address 0x0000:0x18df, size: 5
 						this.parent.DrawTools.DrawCenteredStringToScreen0(this.storyText, 160, 160, 3);
@@ -1345,7 +1452,7 @@ namespace OpenCiv1
 						}
 					}
 
-					if (this.storyFile != null && !this.storyFile.EndOfStream && this.parent.kbhit() == 0)
+					if (this.storyFile != null && !this.storyFile.EndOfStream && !this.storySkipped)
 					{
 						if (this.buildImageIndex > 1)
 						{
@@ -1412,6 +1519,13 @@ namespace OpenCiv1
 								byte[] palette;
 								// Instruction address 0x0000:0x1a83, size: 5
 								this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(-1, 0, 0, imageFileName, out palette);
+
+								// without the original palette (the picture is replacement art) the built-in palette is used:
+								// the current colours have just been faded to black, so the story's text would not show
+								if (!OpenCiv1Game.ResourceExists(imageFileName))
+								{
+									palette = CustomAssets.DefaultPaletteStruct();
+								}
 
 								// Instruction address 0x0000:0x1a93, size: 5
 								this.parent.CommonTools.TransformPalette(8, palette);

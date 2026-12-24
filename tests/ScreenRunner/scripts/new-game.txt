@@ -1,0 +1,19 @@
+# Start a new random world and reach the map.
+snap 01-title
+key Enter
+snap 02-difficulty
+key Enter
+snap 03-competition
+key Enter
+snap 04-tribe
+answer Tester
+key Enter
+snap 05-after-tribe
+key Enter
+snap 06
+key Enter
+snap 07
+key Enter
+snap 08
+key Enter
+snap 09-map

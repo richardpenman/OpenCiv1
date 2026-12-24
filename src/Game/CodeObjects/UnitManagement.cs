@@ -7,7 +7,8 @@ namespace OpenCiv1
 	{
 		private OpenCiv1Game parent;
 
-		private bool Var_20f4 = false;
+		// no advice on a first unit while set (units created without the player's doing)
+		internal bool Var_20f4 = false;
 		private int Var_6530 = 0;
 		private int Var_6534 = 0;
 
@@ -488,7 +489,7 @@ namespace OpenCiv1
 				xScreen = this.parent.MapManagement.AdjustXPosition(xOffset - this.parent.Var_d4cc_MapViewX) * 16 + 80;
 				yScreen = (yOffset - this.parent.Var_d75e_MapViewY) * 16 + 8;
 
-				if (xScreen < 80 || xScreen >= 320 || yScreen < 8 || yScreen > 192)
+				if (xScreen < 80 || xScreen >= OpenCiv1Game.ScreenWidth || yScreen < 8 || yScreen > 192)
 				{
 					xScreen = -1;
 				}				
@@ -502,6 +503,10 @@ namespace OpenCiv1
 			int newY = (unitID < 127) ? (this.parent.GameData.Players[playerID].Units[unitID].Position.Y - local_e + local_a) : (-1 - local_e + local_a);
 
 			//MouseEvent mouseState;
+
+			// the map waits for the player's orders, to this unit (for tests)
+			TestProbe.ActiveUnit = (unitID < 128) ? this.parent.GameData.Players[playerID].Units[unitID].UnitType.ToString() : "";
+			TestProbe.WaitingForOrders = true;
 
 			do
 			{
@@ -597,6 +602,8 @@ namespace OpenCiv1
 				}
 			}
 			while (this.parent.kbhit() == 0 && !this.parent.HasNewMouseEvent());
+
+			TestProbe.WaitingForOrders = false;
 		}
 
 		/// <summary>
@@ -1461,6 +1468,10 @@ namespace OpenCiv1
 						int newY = y + j;
 						int cityID;
 
+						// squares beyond the top or bottom edge of the map do not exist
+						if (newY < 0 || newY >= this.parent.GameData.MapVisibility.GetLength(1))
+							continue;
+
 						if ((this.parent.GameData.MapVisibility[newX, newY] & playerBitmask) != 0 &&
 							mapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.City) &&
 							(cityID = this.parent.MapManagement.GetCityByLocation(newX, newY)) != -1 &&
@@ -1788,7 +1799,7 @@ namespace OpenCiv1
 				}
 
 				// Instruction address 0x1866:0x1e7f, size: 5
-				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, 240, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
+				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, OpenCiv1Game.ScreenWidth - 80, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
 
 				// Instruction address 0x1866:0x1ea2, size: 5
 				int mapX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[playerID].Units[unitID].Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;

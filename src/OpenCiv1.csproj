@@ -107,6 +107,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the replacement pictures (../art), copied next to the program as CustomAssets/: shown where the original
+         game's pictures are missing (see Graphics/CustomAssets.cs) -->
+    <Content Include="..\art\*.png">
+      <Link>CustomAssets\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include=".editorconfig" />
   </ItemGroup>
 	

@@ -38,7 +38,9 @@ namespace OpenCiv1
 
 		public int[] Array_3938_NationalityIDToLeaderID = { 3, 10, 7, 12, 1, 4, 13, 2, 3, 8, 3, 11, 9, 6, 0, 5 };
 
-		public int[] Array_36fa_0_LeaderFontID = { 0, 0, 1, 2, 1, 2, 0, 1, 0, 2, 0, 2, 1, 0 };
+		// the font a leader speaks in (+ 8), by nationality (16 nations; the table that follows is by leader). The
+		// original has 0xb0 for the Romans, not a font; 0 here
+		public int[] Array_36fa_0_LeaderFontID = { 0, 0, 1, 2, 1, 2, 0, 1, 0, 2, 0, 2, 1, 0, 2, 1 };
 
 		// 0x10, 0x48 (x, y)
 		public GPoint[] Array_36fa_10_48 = {
@@ -163,11 +165,21 @@ namespace OpenCiv1
 		// { "$US", "$THEM", "$BUCKS", "$RPLC1", "$RPLC2" }
 		public string[] Array_30b8 = { "", "", "", "", "" };
 
-		public string[] Array_33a2_GameDifficultyNames = { "Chieftain", "Warlord", "Prince", "King", "Emperor" };
+		// the ruler's title at each difficulty level (Chief Caesar, Lord Caesar...), in the saved game lists and the Hall of Fame
+		public string[] Array_33a2_RulerTitles = { "Chief", "Lord", "Prince", "King", "Emperor" };
 
 		public int Var_3484 = -1;
 		public GPoint[] Array_35da = { new(0, 0), new(36, 19), new(45, 22), new(38, 15), new(41, 24), new(12, 18), new(39, 18), new(57, 24), 
 			new(0, 0), new(44, 12), new(42, 42), new(33, 16), new(5, 23), new(66, 19), new(31, 14), new(49, 19) };
+
+		/// <summary>
+		/// Earth start squares for the replacement Earth map (MAP.PIC from the custom art). That map is made from Natural Earth data
+		/// in a projection fitted to the original map, so the starts are each tribe's historic capital, e.g. Rome, Berlin, Memphis,
+		/// Washington, Tenochtitlan, much where the original puts them; Athens falls in the sea, so the Greeks start on land beside it,
+		/// and the English (in Britain) and the French move a square so that every two tribes start at least 3 squares apart.
+		/// </summary>
+		public GPoint[] ReplacementEarthStarts = { new(0, 0), new(35, 18), new(45, 22), new(35, 13), new(41, 23), new(12, 19), new(38, 19), new(57, 24),
+			new(0, 0), new(43, 12), new(41, 42), new(32, 16), new(5, 26), new(66, 19), new(30, 13), new(63, 16) };
 
 		public int Var_3934 = -1;
 
@@ -230,6 +242,17 @@ namespace OpenCiv1
 		public int Var_d2f6 = 0;
 
 #region Map coordinates
+		/// <summary>
+		/// The width of the game's screens: 320 as in the original, or 352 for the wide map view (see GlobalPreferences.WideMap)
+		/// </summary>
+		public static int ScreenWidth { get; set; } = 320;
+
+		/// <summary>The squares across the map view: 15 as in the original, 17 in the wide map view</summary>
+		public static int MapViewWidth => (ScreenWidth - 80) / 16;
+
+		/// <summary>The map view's middle column, from its left (7 in the original)</summary>
+		public static int MapViewMiddle => MapViewWidth / 2;
+
 		/// <summary>X coordinate of the top left cell in map view</summary>
 		public int Var_d4cc_MapViewX = 0;
 		/// <summary>Y coordinate of the top left cell in map view</summary>

@@ -1,7 +1,7 @@
-using System.Text;
 using IRB.Collections.Generic;
 using OpenCiv1.Graphics;
 using OpenCiv1.UI;
+using System.Text;
 
 namespace OpenCiv1
 {
@@ -34,6 +34,9 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F8_0000_0000_ShowEncyclopedia({windowIndex})");
 
 			// function body
+			if (ShowEveryTopicForTests(topicType))
+				return;
+
 			// Instruction address 0x0000:0x0006, size: 5
 			this.parent.CommonTools.StopPaletteCycleSlots();
 
@@ -62,6 +65,42 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x0058, size: 5
 			this.parent.CommonTools.StartPaletteCycleSlots();
+		}
+
+		/// <summary>
+		/// For tests: with OPENCIV1_TEST_TOUR set, choosing a category shows every one of its pages in turn
+		/// (each waits for a key), so a test can look at all of them. Without the variable nothing happens.
+		/// </summary>
+		private bool ShowEveryTopicForTests(EncyclopediaTopicEnum topicType)
+		{
+			if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OPENCIV1_TEST_TOUR")))
+				return false;
+
+			(EncyclopediaTopicEnum, int, int)[] ranges =
+			[
+				(EncyclopediaTopicEnum.TechnologyAdvance, 0, 67),
+				(EncyclopediaTopicEnum.CityImprovement, 1, 46),
+				(EncyclopediaTopicEnum.UnitType, 0, 28),
+				(EncyclopediaTopicEnum.TerrainType, 0, 12),
+				(EncyclopediaTopicEnum.GameConcept, 0, 21)
+			];
+
+			foreach ((EncyclopediaTopicEnum type, int first, int end) in ranges)
+			{
+				if (topicType != EncyclopediaTopicEnum.AllTopics && topicType != type)
+					continue;
+
+				for (int i = first; i < end; i++)
+				{
+					TestProbe.Page = $"{type} {i}";
+					DisplayEncyclopediaTopic(type, i);
+				}
+			}
+
+			TestProbe.Page = "";
+			this.parent.GameEngine.F0_1238_1b44_RedrawMapWithBlankingEffect();
+
+			return true;
 		}
 
 		/// <summary>
@@ -341,9 +380,10 @@ namespace OpenCiv1
 				xPosition = 224;
 			}
 
-			if (topicType == EncyclopediaTopicEnum.GameConcept || 
-				(topicType != EncyclopediaTopicEnum.CityImprovement && this.parent.Var_3c62 != 0) || 
-				(topicIndex > 24 || this.parent.Var_3c62 != 0))
+			// centred on the page for concepts, wonders (their pictures are drawn large) and pages without pictures;
+			// the original keeps the title right of the picture for every other page (technologies and units above 24 too)
+			if (topicType == EncyclopediaTopicEnum.GameConcept || this.parent.Var_3c62 != 0 ||
+				(topicType == EncyclopediaTopicEnum.CityImprovement && topicIndex > 24))
 			{
 				xPosition = 160;
 			}
@@ -472,8 +512,8 @@ namespace OpenCiv1
 
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
 
-			// Instruction address 0x0000:0x0802, size: 5
-			this.parent.DrawTools.DrawCenteredStringToScreen0(topicName, xPosition, 20, 0);
+			// Instruction address 0x0000:0x0802, size: 5 (the original writes the title in capitals)
+			this.parent.DrawTools.DrawCenteredStringToScreen0(topicName.ToUpperInvariant(), xPosition, 20, 0);
 
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 7;
 			
@@ -497,7 +537,13 @@ namespace OpenCiv1
 				}
 			}
 
-			if (topicType != EncyclopediaTopicEnum.TechnologyAdvance && topicType != EncyclopediaTopicEnum.TerrainType)
+			// as the original, for every kind of topic but the technologies; the original's terrain has no text (its
+			// BLURB3.TXT has no topic), but its facts start a line lower all the same
+			if (topicType == EncyclopediaTopicEnum.TerrainType)
+			{
+				yPosition += 8;
+			}
+			else if (topicType != EncyclopediaTopicEnum.TechnologyAdvance)
 			{
 				// Instruction address 0x0000:0x08d6, size: 5
 				yPosition = this.parent.DrawTools.DrawTextBlock(12, yPosition,
@@ -647,20 +693,30 @@ namespace OpenCiv1
 
 					// Instruction address 0x0000:0x101e, size: 5
 					this.parent.DrawTools.DrawStringToScreen0(
-						$"Maintenance: {this.parent.GameData.GetImprovementType(topicIndex).MaintenanceCost} shields.", 12, yPosition, 12);
+						$"Maintenance: ${this.parent.GameData.GetImprovementType(topicIndex).MaintenanceCost}", 12, yPosition, 12);
 
 					yPosition += 8;
 
 					break;
 
 				case EncyclopediaTopicEnum.UnitType:
-					// Instruction address 0x0000:0x1081, size: 5
-					this.parent.DrawTools.DrawStringToScreen0(
-						$"Required technology: " +
+					string requiredTechnology =
 						$"{((this.parent.GameData.Units[topicIndex].RequiredTechnology == TechnologyAdvanceEnum.None) ? "None" :
 						this.parent.GameData.TechnologyAdvances[(int)this.parent.GameData.Units[topicIndex].RequiredTechnology].Name)}" +
-						$"{((topicIndex == 25) ? " and Nuclear Fission" : "")}",
-						100, yPosition, 9);
+						$"{((topicIndex == 25) ? " and Nuclear Fission" : "")}";
+
+					// Instruction address 0x0000:0x1081, size: 5
+					if (100 + this.parent.Graphics.GetDrawStringSize(this.parent.Var_aa_Screen0_Rectangle.FontID, $"Required technology: {requiredTechnology}").Width > 316)
+					{
+						// too long for one line (the original's shorter "Requires " fitted): the technologies on a line of their own
+						this.parent.DrawTools.DrawStringToScreen0("Required technology:", 100, yPosition, 9);
+						yPosition += 8;
+						this.parent.DrawTools.DrawStringToScreen0($"  {requiredTechnology}", 100, yPosition, 9);
+					}
+					else
+					{
+						this.parent.DrawTools.DrawStringToScreen0($"Required technology: {requiredTechnology}", 100, yPosition, 9);
+					}
 
 					yPosition += 8;
 
@@ -699,7 +755,8 @@ namespace OpenCiv1
 
 							yPosition += 8;
 
-							if (this.parent.GameData.Terrains[i].Food == 0 && this.parent.GameData.TerrainModifications[topicIndex].IrrigationEffect < -1)
+							// as the original: the food line unless the terrain gives no food and cannot be irrigated
+							if (this.parent.GameData.Terrains[i].Food != 0 || this.parent.GameData.TerrainModifications[topicIndex].IrrigationEffect < -1)
 							{
 								StringBuilder description = new();
 

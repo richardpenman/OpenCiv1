@@ -102,14 +102,14 @@ namespace OpenCiv1
 
 				success = true;
 
-				return $" {this.parent.Array_33a2_GameDifficultyNames[gameDifficulty]} {humanPlayerName}, {humanNationName}/{Math.Abs(currentYear)}" + 
+				return $" {this.parent.Array_33a2_RulerTitles[gameDifficulty]} {humanPlayerName}, {humanNationName}/{Math.Abs(currentYear)}" + 
 					((currentYear < 0) ? " BC\n" : " AD\n");
 			}
 			catch
 			{
 				success = false;
 
-				return " (Empty)\n";
+				return " (EMPTY)\n";
 			}
 		}
 
@@ -186,7 +186,7 @@ namespace OpenCiv1
 
 				StringBuilder saveGameText = new();
 
-				saveGameText.Append($" CIVIL{this.gameIndex}.SVE\n {this.parent.Array_33a2_GameDifficultyNames[this.parent.GameData.DifficultyLevel]} ");
+				saveGameText.Append($" CIVIL{this.gameIndex}.SVE\n {this.parent.Array_33a2_RulerTitles[this.parent.GameData.DifficultyLevel]} ");
 				saveGameText.Append($"{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name}\n {this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation}");
 				saveGameText.Append($"/{this.parent.GameEngine.YearToString(this.parent.GameData.Year)}");
 				saveGameText.Append("\n ... save in progress.\n");

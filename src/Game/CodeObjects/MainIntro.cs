@@ -49,15 +49,6 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x023e, size: 5
 			int logoBitmapID = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 0, 64, 320, 80);
 
-			// Instruction address 0x0000:0x0256, size: 5
-			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "BIRTH0.PIC", true);
-
-			// Instruction address 0x0000:0x027c, size: 5
-			//this.oParent.Graphics.F0_VGA_07d8_DrawImage(this.oParent.Var_19d4_Screen1_Rectangle, 0, 76, 320, 24, this.oParent.Var_19d4_Screen1_Rectangle, 0, 176);
-
-			// Instruction address 0x0000:0x028c, size: 5
-			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(2, 0, 0, "BIRTH1.PIC", true);
-
 			//this.oParent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(-1, 0, 0, "LOGO.PIC", 1);
 			this.parent.Graphics.F0_VGA_0162_SetColorsFromColorStruct(introPalette);
 
@@ -70,147 +61,8 @@ namespace OpenCiv1
 
 			MouseEvent mouseEvent = this.parent.GetMouseEvent();
 
-			// Instruction address 0x0000:0x0329, size: 5
-			using (StreamReader reader = new($"{OpenCiv1Game.ResourcePath}CREDITS.TXT"))
-			{
-				// Instruction address 0x0000:0x0334, size: 5
-				this.parent.CommonTools.ResetWaitTimer();
-
-				// Instruction address 0x0000:0x033d, size: 5
-				this.parent.CommonTools.PlayTune(3, 0);
-
-				this.parent.Var_aa_Screen0_Rectangle.FontID = 5;
-				string? introText = "";
-
-				for (int i = 0; i < 320; i++)
-				{
-					switch (i)
-					{
-						case 10:
-						case 70:
-						case 120:
-						case 170:
-						case 190:
-						case 210:
-						case 230:
-						case 250:
-						case 270:
-						case 290:
-						case 310:
-							introText = reader.ReadLine();
-							break;
-
-						case 50:
-						case 160:
-							introText = "";
-							break;
-					}
-
-					GSize introTextSize = new(0, 0);
-
-					if (!string.IsNullOrEmpty(introText))
-					{
-						introTextSize = this.parent.Graphics.GetDrawStringSize(this.parent.Var_aa_Screen0_Rectangle.FontID, introText);
-					}
-
-					this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320 - i, 200, 0);
-					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, i, 200, this.parent.Var_aa_Screen0_Rectangle, 320 - i, 0);
-
-					if (!string.IsNullOrEmpty(introText))
-					{
-						int x = (320 - introTextSize.Width) / 2;
-						int y = (200 - introTextSize.Height) / 2;
-
-						// Instruction address 0x0000:0x0362, size: 5
-						this.parent.DrawTools.DrawStringToScreen0(introText, x, y + 2, 252);
-
-						// Instruction address 0x0000:0x0386, size: 5
-						this.parent.DrawTools.DrawStringToScreen0(introText, x, y, 248);
-
-						// Instruction address 0x0000:0x03aa, size: 5
-						this.parent.DrawTools.DrawStringToScreen0(introText, x, y + 1, 250);
-					}
-
-					while ((21 * i) / 4 > this.parent.CommonTools.SoundEngineTimer() && this.parent.kbhit() == 0) ;
-
-					mouseEvent = this.parent.GetMouseEvent();
-
-					// Instruction address 0x0000:0x04c1, size: 5
-					if (this.parent.kbhit() != 0 || mouseEvent.Buttons != MouseButtonsEnum.None)
-					{
-						break;
-					}
-				}
-
-				if (this.parent.kbhit() == 0  && mouseEvent.Buttons == MouseButtonsEnum.None)
-				{
-					introText = "";
-
-					for (int i = 0; i < 320; i++)
-					{
-						switch (i)
-						{
-							case 10:
-							case 30:
-							case 64:
-							case 84:
-							case 130:
-							case 150:
-							case 170:
-							case 190:
-							case 210:
-							case 230:
-							case 250:
-							case 270:
-							case 290:
-								introText = reader.ReadLine();
-								break;
-
-							case 50:
-							case 116:
-							case 310:
-								introText = "";
-								break;
-						}
-
-						GSize introTextSize = new(0, 0);
-
-						if (!string.IsNullOrEmpty(introText))
-						{
-							introTextSize = this.parent.Graphics.GetDrawStringSize(this.parent.Var_aa_Screen0_Rectangle.FontID, introText);
-						}
-
-						this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, i, 0, 320 - i, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
-						this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 0, 0, i, 200, this.parent.Var_aa_Screen0_Rectangle, 320 - i, 0);
-
-						if (!string.IsNullOrEmpty(introText))
-						{
-							int x = (320 - introTextSize.Width) / 2;
-							int y = (200 - introTextSize.Height) / 2;
-
-							// Instruction address 0x0000:0x0362, size: 5
-							this.parent.DrawTools.DrawStringToScreen0(introText, x, y + 2, 252);
-
-							// Instruction address 0x0000:0x0386, size: 5
-							this.parent.DrawTools.DrawStringToScreen0(introText, x, y, 248);
-
-							// Instruction address 0x0000:0x03aa, size: 5
-							this.parent.DrawTools.DrawStringToScreen0(introText, x, y + 1, 250);
-						}
-
-						while ((21 * i) / 4 + 1680 > this.parent.CommonTools.SoundEngineTimer() && this.parent.kbhit() == 0) ;
-
-						mouseEvent = this.parent.GetMouseEvent();
-
-						if (this.parent.kbhit() != 0 || mouseEvent.Buttons != MouseButtonsEnum.None)
-						{
-							break;
-						}
-					}
-				}
-			}
-
-			this.parent.Var_6b32_SelectedGameType = -2;
+			// no opening credits (the original showed them here; any key skipped them): the game opens at the title menu
+			this.parent.Var_6b32_SelectedGameType = -1;
 
 			if (this.parent.kbhit() != 0 || mouseEvent.Buttons != MouseButtonsEnum.None)
 			{
@@ -242,47 +94,6 @@ namespace OpenCiv1
 							break;
 					}
 				}
-			}
-
-			if (this.parent.Var_6b32_SelectedGameType == -2)
-			{
-				// Instruction address 0x0000:0x0a19, size: 5
-				while (this.parent.CommonTools.SoundEngineTimer() < 3463 && this.parent.kbhit() == 0 && mouseEvent.Buttons == MouseButtonsEnum.None) { }
-
-				// !!! Assuming that passing tune 0 stops all music
-				this.parent.CommonTools.PlayTune(0, 0);
-
-				// Instruction address 0x0000:0x0a6b, size: 5
-				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
-
-				// Instruction address 0x0000:0x0a81, size: 5
-				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle, 0, 64, logoBitmapID);
-
-				// Instruction address 0x0000:0x0aa0, size: 5
-				this.parent.CommonTools.AddPaletteCycleSlot(4, 10, 224, 239);
-
-				// Instruction address 0x0000:0x0aac, size: 5
-				this.parent.CommonTools.StartPaletteCycleSlot(4);
-
-				for (int i = 0; i < 320; i += 4)
-				{
-					// Instruction address 0x0000:0x0ad7, size: 5
-					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, i, 64, 4, 80, this.parent.Var_aa_Screen0_Rectangle, i, 64);
-
-					// Instruction address 0x0000:0x0ae3, size: 5
-					this.parent.CommonTools.WaitTimer(1);
-				}
-
-				for (int i = 0; i < 100 && this.parent.kbhit() == 0; i++)
-				{
-					// Instruction address 0x0000:0x0b01, size: 5
-					this.parent.CommonTools.WaitTimer(5);
-				}
-
-				// Instruction address 0x0000:0x0b1b, size: 5
-				this.parent.CommonTools.ClearKeyboardAndMouseEvents();
-
-				this.parent.Var_6b32_SelectedGameType = -1;
 			}
 
 			for (int i = 1; i < 5; i++)
@@ -623,7 +434,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F2_0000_17d9()");
 
 			// function body
-			int startX = this.parent.Var_d4cc_MapViewX + 7;
+			int startX = this.parent.Var_d4cc_MapViewX + OpenCiv1Game.MapViewMiddle;
 			int startY = this.parent.Var_d75e_MapViewY + 6;
 
 			for (int i = 1; i < 9; i++)

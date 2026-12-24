@@ -1,3 +1,4 @@
+using OpenCiv1.Graphics;
 using OpenCiv1.UI;
 
 namespace OpenCiv1
@@ -9,6 +10,122 @@ namespace OpenCiv1
 		public TextBoxDialogues(OpenCiv1Game parent)
 		{
 			this.parent = parent;
+		}
+
+		/// <summary>
+		/// If true, text is entered in a box drawn on the game screen, as in the original game, instead of a separate window.
+		/// Set by hosts that have no separate windows (the browser version) and by tests.
+		/// </summary>
+		public static bool UseGameTextBox { get; set; }
+
+		/// <summary>
+		/// Asks for one line of text: in the game screen box (see UseGameTextBox), or else in a separate window.
+		/// Returns null if the player cancelled.
+		/// </summary>
+		private string? AskText(string windowTitle, string windowHint, string boxTitle, string? text, int maxLength, bool allowEmpty,
+			int boxX, int boxY, int boxWidth, int boxHeight, ushort borderColor, int editX, int editY)
+		{
+			if (!UseGameTextBox)
+				return EditBox.ShowEditBoxDialog(this.parent.MainWindow, windowTitle, windowHint, text, maxLength, allowEmpty);
+
+			return EditTextInGame(boxTitle, text, maxLength, allowEmpty, boxX, boxY, boxWidth, boxHeight, borderColor, editX, editY);
+		}
+
+		/// <summary>
+		/// A text box drawn on the game screen: a white box with a title and an edit field with a blinking cursor.
+		/// Letters, digits and punctuation are added, Backspace deletes, Enter accepts, Esc cancels (returns null).
+		/// The screen under the box is restored afterwards.
+		/// </summary>
+		private string? EditTextInGame(string title, string? text, int maxLength, bool allowEmpty,
+			int boxX, int boxY, int boxWidth, int boxHeight, ushort borderColor, int editX, int editY)
+		{
+			CRectangle screen = this.parent.Var_aa_Screen0_Rectangle;
+			TestProbe.TextBox = title;
+			int savedArea = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(screen.ScreenID, boxX, boxY, boxWidth + 1, boxHeight + 1);
+			int fieldWidth = (maxLength * 8) + 8;
+			string value = (text ?? "").TrimEnd(' ', '\0');
+
+			if (value.Length > maxLength)
+			{
+				value = value.Substring(0, maxLength);
+			}
+
+			this.parent.DrawTools.FillRectangle(screen, boxX, boxY, boxWidth, boxHeight, 15);
+			this.parent.DrawTools.DrawRectangle(boxX, boxY, boxWidth, boxHeight, borderColor);
+			this.parent.DrawTools.DrawStringToScreen0(title, boxX + 8, boxY + 2, 0);
+
+			this.parent.CommonTools.ClearKeyboardAndMouseEvents();
+
+			string? result;
+			int ticks = 0;
+
+			while (true)
+			{
+				// the field, its text and, every other third of a second, the cursor: as the original's, a cyan cell
+				// after the text
+				this.parent.DrawTools.FillRectangle(screen, editX + 1, editY, fieldWidth - 1, 11, 15);
+				this.parent.DrawTools.DrawRectangle(editX, editY - 1, fieldWidth, 13, 0);
+				this.parent.DrawTools.DrawStringToScreen0(value, editX + 2, editY + 2, 0);
+
+				if ((ticks / 15) % 2 == 0)
+				{
+					int cursorX = editX + 2 + this.parent.DrawTools.GetStringWidth(value);
+					int cursorWidth = Math.Max(4, this.parent.DrawTools.GetStringWidth(" "));
+					this.parent.DrawTools.FillRectangle(screen, cursorX, editY + 1, Math.Min(cursorWidth, editX + fieldWidth - cursorX), 10, 11);
+				}
+
+				int key = -1;
+
+				while (key == -1)
+				{
+					if (this.parent.kbhit() != 0)
+					{
+						key = this.parent.getch();
+					}
+					else
+					{
+						Thread.Sleep(20);
+						ticks++;
+
+						if (ticks % 15 == 0)
+							break;
+					}
+				}
+
+				if (key == 13 && (value.Length > 0 || allowEmpty))
+				{
+					result = value;
+					break;
+				}
+				else if (key == 0x1b)
+				{
+					result = null;
+					break;
+				}
+				else if (key == 8 && value.Length > 0)
+				{
+					value = value.Substring(0, value.Length - 1);
+				}
+				else if (key >= 32 && key < 256 && key != 127 && value.Length < maxLength)
+				{
+					value += (char)key;
+				}
+
+				if (key != -1)
+				{
+					ticks = 0;
+				}
+			}
+
+			// copied back as it was, black included (a transparent copy would leave the box's border and field behind)
+			lock (OpenCiv1Game.KeyboardAndMouseLock)
+			{
+				this.parent.Graphics.Screens.GetValueByKey(screen.ScreenID).DrawBitmap(screen.Left + boxX, screen.Top + boxY, this.parent.Graphics.Bitmaps.GetValueByKey(savedArea), false);
+			}
+			this.parent.Graphics.FreeResource(savedArea, "");
+			TestProbe.TextBox = "";
+
+			return result;
 		}
 
 		/// <summary>
@@ -25,7 +142,7 @@ namespace OpenCiv1
 			if (cityID >= 0 && cityID < 128)
 			{
 				string oldName = this.parent.GameData.CityNames[this.parent.GameData.Cities[cityID].NameID].TrimEnd(' ', '\x0');
-				string? newName = EditBox.ShowEditBoxDialog(this.parent.MainWindow, "City name", "The name of your city", oldName, 12, false);
+				string? newName = AskText("City name", "The name of your city", "City Name...", oldName, 12, false, 80, 80, 160, 32, 11, 88, 96);
 
 				if (!string.IsNullOrEmpty(newName))
 				{
@@ -97,8 +214,8 @@ namespace OpenCiv1
 			//this.CPU.Log.EnterBlock("F23_0000_00d6_PlayerNameDialog()");
 
 			// function body
-			string? playerName = EditBox.ShowEditBoxDialog(this.parent.MainWindow, "Your name", "Please enter your name", 
-				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name, 13, false);
+			string? playerName = AskText("Your name", "Please enter your name", "Your Name...",
+				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name, 13, false, 158, 88, 160, 32, 11, 166, 104);
 
 			this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name = 
 				(string.IsNullOrEmpty(playerName) ? this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name : playerName);
@@ -134,8 +251,8 @@ namespace OpenCiv1
 
 			// function body
 
-			string? nationality = EditBox.ShowEditBoxDialog(this.parent.MainWindow, "Nation name", "For example 'Zulu' (not 'Zulus')",
-				 this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nationality, 10, false);
+			string? nationality = AskText("Nation name", "For example 'Zulu' (not 'Zulus')", "Tribe (like Zulu, not Zulus)...",
+				 this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nationality, 10, false, 158, 88, 160, 32, 11, 166, 104);
 
 			this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nationality =
 				(string.IsNullOrEmpty(nationality) ? this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nationality : nationality);
@@ -183,7 +300,7 @@ namespace OpenCiv1
 
 			// function body
 
-			string? cityName = EditBox.ShowEditBoxDialog(this.parent.MainWindow, "City name", "City name to search for", null, 12, true);
+			string? cityName = AskText("City name", "City name to search for", "Find which city?", null, 12, true, 64, 78, 224, 24, 0, 66, 89);
 
 			/*
 			// Save main screen graphics before showing popup dialog

@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using OpenCiv1.Graphics;
 using System.Text;
 
@@ -11,7 +12,14 @@ namespace OpenCiv1
 		private GPoint[] playerPositions = new GPoint[128];
 		private StreamWriter? replayWriter = null;
 		private bool displayingHailTheConquerorMessage = false;
+
+		/// <summary>The player the replay's current line is about (-1 for none): the human's lines are written in capitals.</summary>
+		private int replayEventPlayerID = -1;
+		/// <summary>The leaders of the civilizations the human destroyed, in the conqueror's gallery (-1 for an empty place).</summary>
 		private int[] leaderIDs = new int[14];
+
+		/// <summary>How many leaders the conqueror's gallery holds.</summary>
+		private int leaderCount = 0;
 
 		public Replay(OpenCiv1Game parent)
 		{
@@ -159,6 +167,7 @@ namespace OpenCiv1
 					int currentYear = this.parent.GameEngine.TurnCountToYear(turnCount);
 
 					replyDataPosition += 2;
+					this.replayEventPlayerID = -1;
 
 					switch (replayType)
 					{
@@ -166,6 +175,7 @@ namespace OpenCiv1
 						case 9:
 							{
 								int playerID = (sbyte)this.parent.GameData.ReplayData[replyDataPosition++];
+								this.replayEventPlayerID = playerID;
 								int cityNameID = this.parent.GameData.ReplayData[replyDataPosition++];
 								int positionX = this.parent.GameData.ReplayData[replyDataPosition++];
 								int positionY = this.parent.GameData.ReplayData[replyDataPosition++];
@@ -254,6 +264,7 @@ namespace OpenCiv1
 						case 5:
 							{
 								int playerID = this.parent.GameData.ReplayData[replyDataPosition++];
+								this.replayEventPlayerID = playerID;
 								int technologyType = this.parent.GameData.ReplayData[replyDataPosition++];
 
 								WriteReplayText(replyTypeSelection, $"{this.parent.GameEngine.YearToString(currentYear)}: " +
@@ -264,6 +275,7 @@ namespace OpenCiv1
 						case 6:
 							{
 								int playerID = this.parent.GameData.ReplayData[replyDataPosition++];
+								this.replayEventPlayerID = playerID;
 								int unitType = this.parent.GameData.ReplayData[replyDataPosition++];
 
 								WriteReplayText(replyTypeSelection, $"{this.parent.GameEngine.YearToString(currentYear)}: " +
@@ -274,6 +286,7 @@ namespace OpenCiv1
 						case 8:
 							{
 								int playerID = this.parent.GameData.ReplayData[replyDataPosition++];
+								this.replayEventPlayerID = playerID;
 								int governmentType = this.parent.GameData.ReplayData[replyDataPosition++];
 
 								WriteReplayText(replyTypeSelection, $"{this.parent.GameEngine.YearToString(currentYear)}: " +
@@ -284,6 +297,7 @@ namespace OpenCiv1
 						case 10:
 							{
 								int playerID = this.parent.GameData.ReplayData[replyDataPosition++];
+								this.replayEventPlayerID = playerID;
 								int wonderType = this.parent.GameData.ReplayData[replyDataPosition++];
 
 								WriteReplayText(replyTypeSelection, $"{this.parent.GameEngine.YearToString(currentYear)}: " +
@@ -294,6 +308,7 @@ namespace OpenCiv1
 						case 11:
 							{
 								int playerID = this.parent.GameData.HumanPlayerID;
+								this.replayEventPlayerID = this.parent.GameData.HumanPlayerID;
 								int cityCount = this.parent.GameData.ReplayData[replyDataPosition++];
 								int populationCount = ((int)this.parent.GameData.ReplayData[replyDataPosition++] << 8) | this.parent.GameData.ReplayData[replyDataPosition++];
 
@@ -343,6 +358,7 @@ namespace OpenCiv1
 						case 13:
 							{
 								int playerID1 = (sbyte)this.parent.GameData.ReplayData[replyDataPosition++];
+								this.replayEventPlayerID = playerID1;
 								int playerID2 = (sbyte)this.parent.GameData.ReplayData[replyDataPosition++];
 
 								// !!! This clearly doesn't work properly. The fix would be to properly implement reply sequences with all of the required data available.
@@ -362,6 +378,12 @@ namespace OpenCiv1
 								{
 									WriteReplayText(replyTypeSelection, $"{this.parent.GameEngine.YearToString(currentYear)}: " +
 										$"{this.parent.GameData.Players[playerID1].Nationality} destroyed by {this.parent.GameData.Players[playerID2].Nation}");
+
+									// Instruction address 0x0000:0x07ed, size: 3
+									if (replyTypeSelection == 4 && playerID2 == this.parent.GameData.HumanPlayerID)
+									{
+										ShowCivilizationDestroyed(playerID1, currentYear);
+									}
 								}
 							}
 							break;
@@ -408,7 +430,13 @@ namespace OpenCiv1
 
 			// function body
 			if (replyTypeSelection != 4)
-			{			
+			{
+				// (as the original: a line about the human player in capitals)
+				if (this.replayEventPlayerID == this.parent.GameData.HumanPlayerID)
+				{
+					text = text.ToUpperInvariant();
+				}
+
 				// Instruction address 0x0000:0x0959, size: 5
 				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 8, 15);
 
@@ -441,7 +469,7 @@ namespace OpenCiv1
 				if (this.playerIDs[i] != -1)
 				{
 					// Instruction address 0x0000:0x0a97, size: 5
-					int newDistance = this.parent.MapManagement.GetDistance(x, y, this.playerPositions[i]);
+					int newDistance = GetReplayDistance(x - this.playerPositions[i].X, y - this.playerPositions[i].Y);
 
 					if (newDistance < distance)
 					{
@@ -452,6 +480,24 @@ namespace OpenCiv1
 			}
 
 			return playerPositionIndex;
+		}
+
+		/// <summary>
+		/// The original's distance (the longer side and half the shorter, across the map's east-west seam), which the
+		/// replay keeps to colour each civilization's land: with the game's newer distance (the longer side alone) its
+		/// lands came out as squares cut off by straight lines.
+		/// </summary>
+		private static int GetReplayDistance(int width, int height)
+		{
+			width = Math.Abs(width);
+			height = Math.Abs(height);
+
+			if (width > MapManagement.XMedian)
+			{
+				width = MapManagement.MapSize.Width - width;
+			}
+
+			return (width > height) ? (height / 2) + width : (width / 2) + height;
 		}
 
 		/// <summary>
@@ -565,6 +611,166 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// In the conqueror's replay, a civilization the human destroyed: its leader before the gallery of those destroyed
+		/// before (SLAM1.PIC, the leaders' faces from SLAM2.PIC), "... destroy the ... civilization!", then the gallery with
+		/// the leader added
+		/// </summary>
+		/// <param name="playerID">The player destroyed</param>
+		/// <param name="year">The year it was destroyed</param>
+		private void ShowCivilizationDestroyed(int playerID, int year)
+		{
+			// function body
+			int leaderID = this.parent.Array_3938_NationalityIDToLeaderID[this.parent.GameData.Players[playerID].NationalityID];
+
+			// Instruction address 0x0000:0x0ff5, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"KING{leaderID:d2}.PIC", false);
+
+			// Instruction address 0x0000:0x1011, size: 5
+			int leaderBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 181, 67, 139, 133);
+
+			// Instruction address 0x0000:0x102d, size: 5
+			int faceBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 51, 59, 49);
+
+			// Instruction address 0x0000:0x1049, size: 5
+			int angryFaceBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 151, 59, 49);
+
+			// Instruction address 0x0000:0x1061, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "SLAM1.PIC", false);
+
+			// Instruction address 0x0000:0x1079, size: 5
+			this.parent.CommonTools.TransformPaletteToColor(5, Color.FromRgb(0, 0, 0));
+
+			// Instruction address 0x0000:0x1099, size: 5
+			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
+
+			// Instruction address 0x0000:0x10ce, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 133, "SLAM2.PIC", false);
+
+			// the leaders destroyed before
+			DrawConquerorGallery(this.parent.Var_aa_Screen0_Rectangle);
+
+			int x = 90 + this.parent.Array_36fa_10_48[leaderID].X - 180 - this.parent.Array_36fa_12_4a[leaderID].X;
+			int y = this.parent.Array_36fa_10_48[leaderID].Y - 64 - this.parent.Array_36fa_12_4a[leaderID].Y;
+
+			// Instruction address 0x0000:0x11b3, size: 5
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, 90, 0, leaderBitmap);
+
+			// Instruction address 0x0000:0x11cb, size: 5
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y - 2, faceBitmap);
+
+			// Instruction address 0x0000:0x11e9, size: 5
+			this.parent.CommonTools.PlayTune(this.parent.GameData.Nations[this.parent.GameData.Players[playerID].NationalityID].LongTune, 3);
+
+			// the leader's colours in the scene's palette
+			// Instruction address 0x0000:0x1210, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(-1, 0, 0, $"KING{leaderID:d2}.PAL", out byte[] leaderPalette);
+
+			// Instruction address 0x0000:0x1220, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(-1, 0, 0, "SLAM1.PAL", out byte[] palette);
+
+			for (int i = 192; i < 432; i++)
+			{
+				palette[i + 6] = leaderPalette[i + 6];
+			}
+
+			// Instruction address 0x0000:0x124c, size: 5
+			this.parent.CommonTools.TransformPalette(8, palette);
+
+			// the leader's place in the gallery: from both ends of a row to its middle, the second row after the first
+			int column = this.leaderCount % 7;
+
+			column = ((column & 1) != 0) ? 6 - (column / 2) : column / 2;
+
+			if (this.leaderCount >= 7)
+			{
+				column += 7;
+			}
+
+			this.leaderCount++;
+			this.leaderIDs[column] = leaderID;
+
+			// Instruction address 0x0000:0x129e, size: 5
+			this.parent.CommonTools.ResetWaitTimer();
+
+			// Instruction address 0x0000:0x12ab, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "SLAM1.PIC", false);
+
+			// Instruction address 0x0000:0x12c5, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 133, "SLAM2.PIC", false);
+
+			DrawConquerorGallery(this.parent.Var_19d4_Screen1_Rectangle);
+
+			// Instruction address 0x0000:0x135f, size: 5
+			while (this.parent.CommonTools.GetTimerValue() < 240)
+			{
+			}
+
+			// Instruction address 0x0000:0x13f3, size: 5
+			this.parent.DrawTools.DrawCenteredStringToScreen0(
+				$"{this.parent.GameEngine.YearToString(year)}: {this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation} destroy", 160, 152, 20);
+
+			// Instruction address 0x0000:0x1417, size: 5
+			this.parent.DrawTools.DrawCenteredStringToScreen0(
+				$"{this.parent.GameEngine.YearToString(year)}: {this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation} destroy", 160, 151, 23);
+
+			// (the original copies the nationality over "the ", so it shows "Zulu civilization!": fixed here)
+			// Instruction address 0x0000:0x1464, size: 5
+			this.parent.DrawTools.DrawCenteredStringToScreen0($"the {this.parent.GameData.Players[playerID].Nationality} civilization!", 160, 168, 20);
+
+			// Instruction address 0x0000:0x1488, size: 5
+			this.parent.DrawTools.DrawCenteredStringToScreen0($"the {this.parent.GameData.Players[playerID].Nationality} civilization!", 160, 167, 23);
+
+			// Instruction address 0x0000:0x14ae, size: 5
+			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 133, 320, 67, this.parent.Var_19d4_Screen1_Rectangle, 0, 133);
+
+			// Instruction address 0x0000:0x14c6, size: 5
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y - 2, angryFaceBitmap);
+
+			// Instruction address 0x0000:0x14d1, size: 5
+			this.parent.Graphics.FreeResource(leaderBitmap, "ShowCivilizationDestroyed");
+			this.parent.Graphics.FreeResource(faceBitmap, "ShowCivilizationDestroyed");
+			this.parent.Graphics.FreeResource(angryFaceBitmap, "ShowCivilizationDestroyed");
+
+			// Instruction address 0x0000:0x14dd, size: 5
+			this.parent.CommonTools.PlayTune(1, 0);
+
+			// Instruction address 0x0000:0x14e9, size: 5
+			this.parent.CommonTools.WaitTimer(60);
+
+			// Instruction address 0x0000:0x1508, size: 5
+			this.parent.CommonTools.PlayTune(
+				this.parent.GameData.Nations[this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].NationalityID].LongTune, 3);
+
+			// Instruction address 0x0000:0x1518, size: 5
+			this.parent.Graphics.F0_VGA_06b7_DrawScreenToScreen0WithEffect(1);
+
+			// Instruction address 0x0000:0x1538, size: 5
+			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
+
+			// Instruction address 0x0000:0x154f, size: 5
+			this.parent.CommonTools.PlayTune(1, 0);
+		}
+
+		/// <summary>
+		/// Draws the leaders of the conqueror's gallery (from SLAM2.PIC, on screen 1 at 0, 133) in two rows of seven
+		/// </summary>
+		/// <param name="rectangle">Where to draw them</param>
+		private void DrawConquerorGallery(CRectangle rectangle)
+		{
+			for (int i = 0; i < 14; i++)
+			{
+				int leaderID = this.leaderIDs[i];
+
+				if (leaderID != -1)
+				{
+					// Instruction address 0x0000:0x114d, size: 5
+					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle,
+						((leaderID % 7) * 28) + 1, ((leaderID / 7) * 34) + 133, 27, 33, rectangle, ((i % 7) * 46) + 8, 49 - ((i / 7) * 42));
+				}
+			}
+		}
+
+		/// <summary>
 		/// Displays "The entire world hails ... the CONQUEROR!" message
 		/// </summary>
 		public void DisplayHailTheConquerorMessage()
@@ -576,6 +782,8 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x0dea, size: 5
 			this.parent.CommonTools.StopPaletteCycleSlots();
+
+			this.leaderCount = 0;
 
 			for (int i = 0; i < 14; i++)
 			{
@@ -596,11 +804,16 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x0e7f, size: 5
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 18, 150, 284, 32, 34);
 
+			// (as the original: the shadow straight below the text, a pixel lower)
 			// Instruction address 0x0000:0x0ea7, size: 5
-			this.parent.DrawTools.DrawCenteredStringWithShadowToScreen0("The entire world hails", 160, 152, 23, 20);
-			
+			this.parent.DrawTools.DrawCenteredStringToScreen0("The entire world hails", 160, 152, 20);
+			this.parent.DrawTools.DrawCenteredStringToScreen0("The entire world hails", 160, 151, 23);
+
+			string conqueror = $"{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name} the CONQUEROR!";
+
 			// Instruction address 0x0000:0x0f09, size: 5
-			this.parent.DrawTools.DrawCenteredStringWithShadowToScreen0($"{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name} the CONQUEROR!", 160, 168, 23, 20);
+			this.parent.DrawTools.DrawCenteredStringToScreen0(conqueror, 160, 168, 20);
+			this.parent.DrawTools.DrawCenteredStringToScreen0(conqueror, 160, 167, 23);
 
 			// Instruction address 0x0000:0x0f35, size: 5
 			this.parent.CommonTools.ClearKeyboardAndMouseEvents();

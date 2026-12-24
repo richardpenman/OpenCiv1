@@ -93,8 +93,16 @@ namespace OpenCiv1
 				gameResourcePath = $"{userProfilePath}{separator}Dos{separator}Civ1{separator}";
 			}
 #else
-			gameResourcePath = $"{Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)}{separator}";
+			gameResourcePath = $"{Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)}{separator}";
 #endif
+
+			// The game data folder can be overridden, for example to try a reduced set of game files
+			string? resourcePathOverride = Environment.GetEnvironmentVariable("OPENCIV1_DATA");
+
+			if (!string.IsNullOrEmpty(resourcePathOverride))
+			{
+				gameResourcePath = resourcePathOverride.EndsWith(separator) ? resourcePathOverride : $"{resourcePathOverride}{separator}";
+			}
 
 			gameMainPath = $"{userProfilePath}{separator}Games{separator}OpenCiv1";
 			gameSavePath = $"{gameMainPath}{separator}Saves";
@@ -128,6 +136,12 @@ namespace OpenCiv1
 			}
 
 			this.globalPreferences = GlobalPreferences.DeSerializeFromJSON(this, OpenCiv1Game.MainPath);
+
+			// the wide map view: wider screens, with the drawing limits to match (the browser page and tests choose it with OPENCIV1_WIDE=1)
+			ScreenWidth = (this.globalPreferences.WideMap || Environment.GetEnvironmentVariable("OPENCIV1_WIDE") == "1") ? 352 : 320;
+			this.Var_aa_Screen0_Rectangle.Width = ScreenWidth - 1;
+			this.Var_19d4_Screen1_Rectangle.Width = ScreenWidth - 1;
+			this.Var_19e8_Screen2_Rectangle.Width = ScreenWidth - 1;
 
 			#region Initialize game objects
 			this.graphics = new GDriver(this);
@@ -229,38 +243,33 @@ namespace OpenCiv1
 				throw new ResourceMissingException($"Resource path not found at '{OpenCiv1Game.ResourcePath}'.");
 			}
 
+			// Files the game can not run without, from the original game or the replacement art (CustomAssets):
+			// the map and unit graphics, the Earth map, the palace, city view, difficulty and spaceship screens, the mouse
+			// pointer, and the texts (with built-in replacements). A missing picture of any other screen is shown blank,
+			// and the opening story is skipped without its pictures.
 			string[] aResourceFiles = new string[] {
-				"adscreen.pic", "arch.pic", "back0a.pic", "back0m.pic", "back1a.pic", "back1m.pic", "back2a.pic", "back2m.pic",
-				"back3a.pic", "birth0.pic", "birth1.pic", "birth2.pic", "birth3.pic", "birth4.pic", "birth5.pic", "birth6.pic",
-				"birth7.pic", "birth8.pic", "castle0.pic", "castle1.pic", "castle2.pic", "castle3.pic", "castle4.pic", "cback.pic",
-				"cbacks1.pic", "cbacks2.pic", "cbacks3.pic", "cbrush0.pic", "cbrush1.pic", "cbrush2.pic", "cbrush3.pic",
-				"cbrush4.pic", "cbrush5.pic", "civ.exe", "citypix1.pic", "citypix2.pic", "citypix3.pic", "custom.pic", "diffs.pic",
-				"discovr1.pic", "discovr2.pic", "docker.pic", "govt0a.pic", "govt0m.pic", "govt1a.pic", "govt1m.pic", "govt2a.pic",
-				"govt2m.pic", "govt3a.pic", "hill.pic", "iconpg1.pic", "iconpg2.pic", "iconpg3.pic", "iconpg4.pic", "iconpg5.pic",
-				"iconpg6.pic", "iconpg7.pic", "iconpg8.pic", "iconpga.pic", "iconpgb.pic", "iconpgc.pic", "iconpgd.pic",
-				"iconpge.pic", "iconpgt1.pic", "iconpgt2.pic", "invader2.pic", "invader3.pic", "invaders.pic", "king00.pic",
-				"king01.pic", "king02.pic", "king03.pic", "king04.pic", "king05.pic", "king06.pic", "king07.pic", "king08.pic",
-				"king09.pic", "king10.pic", "king11.pic", "king12.pic", "king13.pic", "kink00.pic", "kink03.pic", "logo.pic",
-				"love1.pic", "love2.pic", "map.pic", "nuke1.pic", "planet1.pic", "planet2.pic", "pop.pic", "riot.pic", "riot2.pic",
-				"sad.pic", "settlers.pic", "slag2.pic", "slam1.pic", "slam2.pic", "sp257.pic", "sp299.pic", "spacest.pic",
-				"sprites.pic", "ter257.pic", "torch.pic", "wonders.pic", "wonders2.pic", "back0a.pal", "back0m.pal", "back1a.pal",
-				"back1m.pal", "back2a.pal", "back2m.pal", "back3a.pal", "birth0.pal", "birth1.pal", "birth2.pal", "birth3.pal",
-				"birth4.pal", "birth5.pal", "birth6.pal", "birth7.pal", "birth8.pal", "discovr1.pal", "discovr2.pal", "hill.pal",
-				"iconpg1.pal", "iconpga.pal", "king00.pal", "king01.pal", "king02.pal", "king03.pal", "king04.pal", "king05.pal",
-				"king06.pal", "king07.pal", "king08.pal", "king09.pal", "king10.pal", "king11.pal", "king12.pal", "king13.pal",
-				"slam1.pal", "sp256.pal", "sp257.pal", "blurb0.txt", "blurb1.txt", "blurb2.txt", "blurb3.txt", "blurb4.txt",
-				"credits.txt", "error.txt", "help.txt", "intro.txt", "intro3.txt", "king.txt", "produce.txt", "story.txt"
+				"map.pic", "sp257.pic", "sp299.pic", "ter257.pic", "torch.pic", "sp256.pal", "sp257.pal",
+				"castle0.pic", "castle1.pic", "castle2.pic", "castle3.pic", "castle4.pic", "cback.pic", "cbacks1.pic", "cbacks2.pic", "cbacks3.pic",
+				"cbrush0.pic", "cbrush1.pic", "cbrush2.pic", "cbrush3.pic", "cbrush4.pic", "cbrush5.pic", "sad.pic",
+				"hill.pic", "citypix1.pic", "citypix2.pic", "citypix3.pic", "wonders.pic", "wonders2.pic",
+				"diffs.pic", "docker.pic",
+				"blurb0.txt", "blurb1.txt", "blurb2.txt", "blurb3.txt", "blurb4.txt",
+				"error.txt", "help.txt", "king.txt", "produce.txt", "story.txt"
 			};
 
 			for (int i = 0; i < aResourceFiles.Length; i++)
 			{
 				string sFilePath = $"{OpenCiv1Game.ResourcePath}{aResourceFiles[i].ToUpper()}";
 
-				if (!File.Exists(sFilePath))
+				// a picture may be replaced by custom artwork, the two main palettes are built in,
+				// and the text files have built-in replacement texts (see FallbackTexts)
+				if (!File.Exists(sFilePath) && !ResourceExists(aResourceFiles[i]) && !IsBuiltInPalette(aResourceFiles[i]) &&
+					!FallbackTexts.Exists(aResourceFiles[i]))
 				{
 					throw new ResourceMissingException($"Missing resource file {sFilePath}. Please ensure that the file exists at specified path.");
 				}
 			}
+
 			#endregion
 
 			// Call our StartGame function
@@ -287,6 +296,28 @@ namespace OpenCiv1
 		/// </summary>
 		/// <param name="path"></param>
 		/// <returns></returns>
+		/// <summary>
+		/// True if the given original resource file (for example KING00.PIC) exists in the resource folder,
+		/// or if it is a picture that custom artwork replaces.
+		/// </summary>
+		public static bool ResourceExists(string fileName)
+		{
+			string path = $"{ResourcePath}{GetDOSFileName(fileName).ToUpperInvariant()}";
+
+			return File.Exists(path) || CustomAssets.IsStandalone(path);
+		}
+
+		/// <summary>
+		/// True for the main game palettes (SP256.PAL and SP257.PAL), which match the built-in default palette
+		/// and are used from it when the files are missing.
+		/// </summary>
+		public static bool IsBuiltInPalette(string fileName)
+		{
+			string name = Path.GetFileName(GetDOSFileName(fileName)).ToUpperInvariant();
+
+			return name == "SP256.PAL" || name == "SP257.PAL";
+		}
+
 		public static string GetDOSFileName(string path)
 		{
 			string filename = path;
@@ -315,7 +346,12 @@ namespace OpenCiv1
 				throw new ApplicationExitException();
 			}
 
-			return (this.keys.Count > 0) ? -1 : 0;
+			if (this.keys.Count > 0)
+				return -1;
+
+			TestProbe.WaitingForInput();
+
+			return 0;
 		}
 
 		/// <summary>
@@ -336,13 +372,21 @@ namespace OpenCiv1
 					throw new ApplicationExitException();
 				}
 
+				TestProbe.WaitingForInput();
+
 				Thread.Sleep(100);
 			}
 
+			int key;
+
 			lock (OpenCiv1Game.KeyboardAndMouseLock)
 			{
-				return this.keys.Dequeue();
+				key = this.keys.Dequeue();
 			}
+
+			TestProbe.KeyTaken(this);
+
+			return key;
 		}
 
 		public MouseEvent PeekMouseEvent()
@@ -455,6 +499,13 @@ namespace OpenCiv1
 		}
 
 		public MT19937 GameRNG { get => this.gameRNG; set => this.gameRNG = value; }
+
+		/// <summary>
+		/// The random numbers of animations drawn frame by frame (a leader's face, the spaceship's stars): the original drew
+		/// them from the game's numbers, so how long a picture stayed up changed the game's later draws; on their own they
+		/// change no rule, and the game plays the same at any speed.
+		/// </summary>
+		public MT19937 AnimationRNG { get; } = new MT19937(1);
 
 		#region Logs
 		/*public LogWrapper Log

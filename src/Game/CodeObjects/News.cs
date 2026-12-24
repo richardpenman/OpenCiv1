@@ -13,6 +13,39 @@ namespace OpenCiv1
 		/// Shows the News
 		/// </summary>
 		/// <param name="cityID"></param>
+		/// <summary>
+		/// The width of the widest line of a story as the text block draws it: each of its lines, wrapped between words
+		/// at maxWidth
+		/// </summary>
+		private int WidestWrappedLine(string text, int maxWidth)
+		{
+			int widest = 0;
+
+			foreach (string line in text.Split('\n'))
+			{
+				string drawn = "";
+
+				foreach (string word in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+				{
+					string longer = (drawn.Length > 0) ? $"{drawn} {word}" : word;
+
+					if (drawn.Length > 0 && this.parent.DrawTools.GetStringWidth(longer) > maxWidth)
+					{
+						widest = Math.Max(widest, this.parent.DrawTools.GetStringWidth(drawn));
+						drawn = word;
+					}
+					else
+					{
+						drawn = longer;
+					}
+				}
+
+				widest = Math.Max(widest, this.parent.DrawTools.GetStringWidth(drawn));
+			}
+
+			return widest;
+		}
+
 		public void F21_0000_0000_ShowNews(int cityID, string newsText)
 		{
 			//this.oCPU.Log.EnterBlock($"F21_0000_0000({cityID})");
@@ -64,7 +97,11 @@ namespace OpenCiv1
 				}
 			}
 
-			this.parent.DrawTools.DrawTextBlock(16, 40, newsText, 288, 0);
+			// (as the original: 40 columns of 8 pixels, each of the story's lines a line of its own; a line too wide for
+			// the paper from 16, which the original runs off the screen, moves the story to the left so it fits)
+			int storyX = Math.Clamp(320 - WidestWrappedLine(newsText, 320), 0, 16);
+
+			this.parent.DrawTools.DrawTextBlock(storyX, 40, newsText.Replace('\n', '^'), 320, 0);
 
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 5;
 

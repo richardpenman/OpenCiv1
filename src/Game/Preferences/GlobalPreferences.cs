@@ -19,6 +19,12 @@ namespace OpenCiv1
 		/// </summary>
 		public GlobalDebugPreferences Debug { get => this._debugSettings; set => this._debugSettings = value; }
 
+		/// <summary>
+		/// The wide map view: a 16:9 screen (352 x 200) whose map shows 17 squares across instead of the original's 15
+		/// (the other screens keep the original's 320 x 200, with bars at the sides). Read when the game starts.
+		/// </summary>
+		public bool WideMap { get; set; } = false;
+
 		[XmlIgnore]
 		[JsonIgnore]
 		public bool SaveGameWarning { get => this._saveGameWarning; set => this._saveGameWarning = value; }

@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace OpenCiv1.Graphics
 {
-	public class GBitmap
+	public partial class GBitmap
 	{
 		private int iWidth;
 		private int iHeight;
@@ -40,7 +40,19 @@ namespace OpenCiv1.Graphics
 		};
 		#endregion
 
-		public GBitmap() : this(new GSize(320, 200))
+		/// <summary>
+		/// Whether the screen shows the map view (the wide map view then shows the whole width; other screens
+		/// keep the original's 320 pixels, between bars)
+		/// </summary>
+		public bool ShowsMap { get; set; }
+
+		/// <summary>
+		/// Where the screen's first column shows: 0, or for a wide screen that does not show the map, past the bar
+		/// that centres its 320 columns
+		/// </summary>
+		public int PresentOffset => (!this.ShowsMap && this.iWidth > 320) ? (this.iWidth - 320) / 2 : 0;
+
+		public GBitmap() : this(new GSize(OpenCiv1Game.ScreenWidth, 200))
 		{ }
 
 		public GBitmap(int width, int height) : this(new GSize(width, height))
@@ -175,9 +187,9 @@ namespace OpenCiv1.Graphics
 		}
 
 		/// <summary>
-		/// Copies the palette of this bitmap to the referenced bitmap
+		/// Copies the palette of the referenced bitmap to this bitmap
 		/// </summary>
-		/// <param name="bitmap">referenced bitmap</param>
+		/// <param name="bitmap">the bitmap whose palette is copied</param>
 		public void CopyPalette(GBitmap bitmap)
 		{
 			for (int i = 0; i < this.oPalette.Length; i++)
@@ -203,6 +215,7 @@ namespace OpenCiv1.Graphics
 			if (this.oRectangle.Contains(x, y))
 			{
 				this.aPixels[(y * this.iWidth) + x] = colorIndex;
+				InvalidateHi((y * this.iWidth) + x);
 
 				this.bModified = true;
 			}
@@ -212,6 +225,8 @@ namespace OpenCiv1.Graphics
 		{
 			if (this.oRectangle.Contains(x, y))
 			{
+				InvalidateHi((y * this.iWidth) + x);
+
 				switch (mode)
 				{
 					case PixelWriteModeEnum.Normal:
@@ -310,6 +325,9 @@ namespace OpenCiv1.Graphics
 				GRectangle newRect = new GRectangle(rect.Location, rect.Size);
 				newRect.Intersect(this.oRectangle);
 
+				// High resolution blocks are recolored in place, so they stay valid
+				ReplaceHiColor(newRect, oldColorIndex, newColorIndex);
+
 				int iPixelAddress = (newRect.Y * this.iWidth) + newRect.X;
 
 				for (int i = 0; i < newRect.Height; i++)
@@ -335,6 +353,7 @@ namespace OpenCiv1.Graphics
 			{
 				GRectangle newRect = new GRectangle(rect.Location, rect.Size);
 				newRect.Intersect(this.oRectangle);
+				InvalidateHi(newRect);
 
 				int iPixelAddress = (newRect.Y * this.iWidth) + newRect.X;
 
@@ -374,7 +393,7 @@ namespace OpenCiv1.Graphics
 			GBitmap newBitmap = new GBitmap(width, height);
 			GRectangle rect = new GRectangle(x, y, width, height);
 
-			this.CopyPalette(newBitmap);
+			newBitmap.CopyPalette(this);
 
 			newBitmap.DrawBitmap(0, 0, this, rect, false);
 
@@ -423,11 +442,17 @@ namespace OpenCiv1.Graphics
 
 				int iSrcPosition = (srcRect1.Y * srcBitmap.iWidth) + srcRect1.X;
 				int iDestPosition = (destRect.Y * this.iWidth) + destRect.X;
+				bool hiRes = srcBitmap.aHiPixels != null || this.aHiPixels != null;
 
 				for (int i = 0; i < destRect.Height; i++)
 				{
 					for (int j = 0; j < destRect.Width; j++)
 					{
+						if (hiRes)
+						{
+							CopyHiBlock(srcBitmap, srcRect1.X + j, srcRect1.Y + i, destRect.X + j, destRect.Y + i, transparent);
+						}
+
 						if (srcBitmap.Pixels[iSrcPosition + j] != 0 || !transparent)
 						{
 							this.aPixels[iDestPosition + j] = srcBitmap.Pixels[iSrcPosition + j];
@@ -450,6 +475,7 @@ namespace OpenCiv1.Graphics
 			if (rect1.Width > 0 && rect1.Height > 0)
 			{
 				int iPixelAddress0 = (rect1.Y * this.iWidth) + rect1.X;
+				bool drawnAny = false;
 
 				for (int i = 0; i < text.Length; i++)
 				{
@@ -460,8 +486,11 @@ namespace OpenCiv1.Graphics
 					if (ch > 0x7f)
 						continue;
 
-					if (i > 0)
+					// the spacing goes between letters: a colour code first (a menu title) does not move the text, as in the original
+					if (drawnAny)
 						iPixelAddress0 += font.CharacterWidthSpacing;
+
+					drawnAny = true;
 
 					if (font.Characters.ContainsKey(ch))
 					{
@@ -477,12 +506,16 @@ namespace OpenCiv1.Graphics
 
 					for (int j = 0; j < fontCh.Height; j++)
 					{
-						for (int k = 0; k < fontCh.Width; k++)
+						// a few letters reach one pixel past their width: as in the original, that shows only after the last letter
+						// (inside a word the next letter covers it)
+						for (int k = 0; k < ((i == text.Length - 1) ? fontCh.Bitmap[j].Length : fontCh.Width); k++)
 						{
 							byte color = (byte)((fontCh.Bitmap[j][k] != 0) ? frontColor : backColor);
 
 							if (fontCh.Bitmap[j][k] != 0 && iPixelAddress1 + k < this.aPixels.Length) //|| backColor != 0)
 							{
+								InvalidateHi(iPixelAddress1 + k);
+
 								switch (writeMode)
 								{
 									case PixelWriteModeEnum.Normal:
@@ -625,6 +658,16 @@ namespace OpenCiv1.Graphics
 
 		public static GBitmap? FromPICFile(string path, out byte[] palette, bool preferHiColor)
 		{
+			TestProbe.PictureShown(Path.GetFileName(path));
+
+			// the original picture is missing, but custom artwork replaces it
+			if (CustomAssets.IsStandalone(path))
+			{
+				palette = CustomAssets.DefaultPaletteStruct();
+
+				return CustomAssets.LoadStandalone(path);
+			}
+
 			GBitmap? bitmap = null;
 			FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read);
 			List<BKeyValuePair<int, Color>> aPalette = new List<BKeyValuePair<int, Color>>();
@@ -829,11 +872,18 @@ namespace OpenCiv1.Graphics
 
 			stream.Close();
 
-			return bitmap;
+			return CustomAssets.Apply(path, bitmap);
 		}
 
 		public static List<BKeyValuePair<int, Color>> ReadPaletteFromPICFile(string path, out byte[] palette)
 		{
+			if (CustomAssets.IsStandalone(path))
+			{
+				palette = CustomAssets.DefaultPaletteStruct();
+
+				return new List<BKeyValuePair<int, Color>>();
+			}
+
 			FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read);
 			List<BKeyValuePair<int, Color>> aPalette = new List<BKeyValuePair<int, Color>>();
 			palette = new byte[0];

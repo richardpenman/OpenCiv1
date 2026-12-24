@@ -1,0 +1,70 @@
+# Start a new random world and reach the map.
+snap 01-title
+key Enter
+snap 02-difficulty
+key Enter
+snap 03-competition
+key Enter
+snap 04-tribe
+answer Tester
+key Enter
+snap 05-after-tribe
+key Enter
+snap 06
+key Enter
+snap 07
+key Enter
+snap 08
+key Enter
+key Enter
+snap 10-map
+# report F1
+key F1
+snap f1
+key Esc
+snap f1-closed
+# report F2
+key F2
+snap f2
+key Esc
+snap f2-closed
+# report F3
+key F3
+snap f3
+key Esc
+snap f3-closed
+# report F4
+key F4
+snap f4
+key Esc
+snap f4-closed
+# report F5
+key F5
+snap f5
+key Esc
+snap f5-closed
+# report F6
+key F6
+snap f6
+key Esc
+snap f6-closed
+# report F7
+key F7
+snap f7
+key Esc
+snap f7-closed
+# report F8
+key F8
+snap f8
+key Esc
+snap f8-closed
+# report F9
+key F9
+snap f9
+key Esc
+snap f9-closed
+# report F10
+key F10
+snap f10
+key Esc
+snap f10-closed

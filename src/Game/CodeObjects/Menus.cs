@@ -27,7 +27,7 @@ namespace OpenCiv1
 
 			// function body
 			// Instruction address 0x1238:0x0ffd, size: 5
-			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 8, 0);
+			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, OpenCiv1Game.ScreenWidth, 8, 0);
 
 			// Instruction address 0x1238:0x1015, size: 5
 			this.parent.DrawTools.DrawStringToScreen0("G\x0087AME", 8, 1, 15);

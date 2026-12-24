@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	Plays the game without a window from a script of keys and clicks, and saves its screen at chosen points.
+	It stops with an error when the game throws or stops taking input (freezes). See README.md.
+	Compiles the game's source files (../../src) without the desktop window, like the browser build.
+	-->
+
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<OutputType>Exe</OutputType>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<WarningsAsErrors>nullable</WarningsAsErrors>
+		<RootNamespace>OpenCiv1</RootNamespace>
+		<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+		<NoWarn>$(NoWarn);CA1416</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="*.cs" />
+		<Compile Include="../../browser/Host/SkiaShim.cs" />
+		<Compile Include="../../src/**/*.cs" Exclude="../../src/bin/**;../../src/obj/**;../../src/UI/**;../../src/Program.cs;../../src/App.axaml.cs" />
+		<Compile Include="../../src/UI/MouseEvent.cs" />
+		<Compile Include="../../src/UI/MessageBox/MessageBoxButtons.cs;../../src/UI/MessageBox/MessageBoxDefaultButton.cs;../../src/UI/MessageBox/MessageBoxIcon.cs;../../src/UI/MessageBox/MessageBoxResult.cs" />
+		<EmbeddedResource Include="../../src/Resources/CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- managed only: the game uses Avalonia's Color type and Window as a parameter type -->
+		<PackageReference Include="Avalonia" Version="12.1.6" />
+	</ItemGroup>
+
+</Project>

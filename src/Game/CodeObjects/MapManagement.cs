@@ -31,6 +31,294 @@ namespace OpenCiv1
 		/// <summary>Number of cities currently visible on the screen</summary>
 		private List<CityInfo> VisibleCities = new List<CityInfo>();
 
+		/// <summary>
+		/// True when replacement map art is used: the two river rows are then picked by map position instead of the map flag
+		/// </summary>
+		public bool AlternateRiverPieces { get; set; } = false;
+
+		/// <summary>
+		/// Draws the high resolution terrain from textures, with custom terrain artwork that has them (otherwise null)
+		/// </summary>
+		public TerrainRenderer? Renderer
+		{
+			get => this.renderer;
+			set
+			{
+				// a new game has a new renderer: the old one's painter stops
+				if (this.renderer != value)
+					this.renderer?.Stop();
+
+				this.renderer = value;
+			}
+		}
+
+		private TerrainRenderer? renderer = null;
+
+		/// <summary>
+		/// The game (for the map painter, which reads the view and what the player has explored)
+		/// </summary>
+		public OpenCiv1Game Game => this.parent;
+
+		/// <summary>
+		/// Puts the renderer's picture of a map square into the high resolution layer of the screen
+		/// </summary>
+		private void DrawRenderedSquare(int x, int y, int scrX, int scrY)
+		{
+			if (this.Renderer == null)
+				return;
+
+			GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID);
+			int unexplored = this.parent.GlobalPreferences.Debug.DebugMode ? 0 : UnexploredAround(x, y);
+			uint[] pixels = TerrainRenderer.FadeToUnexplored(this.Renderer.GetSquare(this, x, y, out bool quick), unexplored);
+			screen.SetHiResRegion(scrX, scrY, 16, 16, pixels);
+
+			// painted roughly for now: swapped for the finished picture in a moment
+			if (quick)
+				this.Renderer.Shown(x, y, screen, scrX, scrY, pixels, unexplored);
+		}
+
+		/// <summary>
+		/// Which of the 8 squares around x, y the human player has not explored, a bit each from north clockwise
+		/// (off the top or bottom of the map counts as unexplored, as for the original's edges)
+		/// </summary>
+		private int UnexploredAround(int x, int y)
+		{
+			int unexplored = 0;
+			int[] dx = { 0, 1, 1, 1, 0, -1, -1, -1 }, dy = { -1, -1, 0, 1, 1, 1, 0, -1 };
+
+			for (int i = 0; i < 8; i++)
+			{
+				int ny = y + dy[i];
+
+				if (ny < 0 || ny >= 50 ||
+					(this.parent.GameData.MapVisibility[AdjustXPosition(x + dx[i]), ny] & (0x1 << this.parent.GameData.HumanPlayerID)) == 0)
+				{
+					unexplored |= 1 << i;
+				}
+			}
+
+			return unexplored;
+		}
+
+		/// <summary>
+		/// The improvements the map shows on a square (as drawn by F0_2aea_03ba): roads, railroads, irrigation, mines and cities
+		/// </summary>
+		public TerrainImprovementFlagsEnum ShownImprovements(int x, int y)
+		{
+			x = AdjustXPosition(x);
+
+			if (y < 0 || y >= 50)
+				return TerrainImprovementFlagsEnum.None;
+
+			TerrainImprovementFlagsEnum improvements = this.parent.GlobalPreferences.Debug.DebugMode ?
+				F0_2aea_1585_GetVisibleTerrainImprovements(x, y) : F0_2aea_15c1_GetTerrainImprovements(x, y);
+
+			if (this.parent.Var_dcfc != 0)
+				improvements &= ~(TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines);
+
+			if (improvements.HasFlag(TerrainImprovementFlagsEnum.City))
+				improvements &= ~TerrainImprovementFlagsEnum.Irrigation;
+
+			return improvements & (TerrainImprovementFlagsEnum.City | TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines |
+				TerrainImprovementFlagsEnum.Road | TerrainImprovementFlagsEnum.RailRoad);
+		}
+
+		/// <summary>
+		/// The new map's city banner, under the city: its size on the owner's dark colour, then its name on the owner's colour,
+		/// framed in white while units are in the city (the original's black frame round the box)
+		/// </summary>
+		private void DrawCityBanner(CityInfo cityInfo)
+		{
+			City city = this.parent.GameData.Cities[cityInfo.CityID];
+			bool known = city.PlayerID == this.parent.GameData.HumanPlayerID || this.parent.GlobalPreferences.Debug.DebugMode;
+			string size = $"{(known ? city.ActualSize : city.VisibleSize)}";
+			string name = this.parent.Actions.F0_2459_08c6_GetCityName(cityInfo.CityID);
+			int sizeWidth = this.parent.DrawTools.GetStringWidth(size) + 4;
+			int nameWidth = this.parent.DrawTools.GetStringWidth(name) + 5;
+
+			// the banner stays on the map, trimming the name if it must
+			if (sizeWidth + nameWidth > OpenCiv1Game.ScreenWidth - 80)
+			{
+				name = this.parent.LanguageTools.F0_2f4d_04f7_TrimStringToWidth(name, OpenCiv1Game.ScreenWidth - 80 - sizeWidth - 5);
+				nameWidth = this.parent.DrawTools.GetStringWidth(name) + 5;
+			}
+
+			int width = sizeWidth + nameWidth;
+			bool defended = F0_2aea_1458_GetCellActiveUnitID(city.Position.X, city.Position.Y) != -1 || city.FirstFortifiedCityUnits[0] != -1;
+			int left;
+			int top;
+			int right;
+			int bottom;
+
+			if (this.Renderer != null)
+			{
+				// on the painted map, at half size in the high resolution layer, along the bottom of the city's square
+				// (so it hides less of the land around)
+				GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID);
+				int scale = GBitmap.HiResScale / 2;
+				int hiWidth = width * scale;
+				int hiLeft = Math.Clamp(((cityInfo.ScreenPos.X + 8) * GBitmap.HiResScale) - (hiWidth / 2), 80 * GBitmap.HiResScale, (OpenCiv1Game.ScreenWidth * GBitmap.HiResScale) - hiWidth);
+				int hiTop = ((cityInfo.ScreenPos.Y + 16) * GBitmap.HiResScale) - (8 * scale);
+
+				screen.DrawHiResOver(hiLeft, hiTop, hiWidth, 11 * scale, BannerPixels(size, name, sizeWidth, nameWidth, defended, city.PlayerID, scale));
+
+				left = hiLeft / GBitmap.HiResScale;
+				top = hiTop / GBitmap.HiResScale;
+				right = (hiLeft + hiWidth - 1) / GBitmap.HiResScale;
+				bottom = (hiTop + (11 * scale) - 1) / GBitmap.HiResScale;
+			}
+			else
+			{
+				left = Math.Clamp(cityInfo.ScreenPos.X + 8 - (width / 2), 80, OpenCiv1Game.ScreenWidth - width);
+				top = cityInfo.ScreenPos.Y + 15;
+				right = left + width - 1;
+				bottom = top + 10;
+
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, left, top, width, 11, (ushort)(defended ? 15 : 0));
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, left + 1, top + 1, sizeWidth - 1, 9, this.parent.Array_1956[city.PlayerID]);
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, left + sizeWidth, top + 1, nameWidth - 1, 9, this.parent.Array_1946_PlayerColours[city.PlayerID]);
+				this.parent.DrawTools.DrawStringToScreen0(size, left + 3, top + 2, 15);
+				this.parent.DrawTools.DrawStringToScreen0(name, left + sizeWidth + 2, top + 2, 0);
+			}
+
+			// the squares the banner covers besides the city's own (to draw again if the city goes)
+			List<GPoint> covered = new();
+
+			for (int screenY = ((top - 8) / 16) * 16 + 8; screenY <= bottom; screenY += 16)
+			{
+				for (int screenX = ((left - 80) / 16) * 16 + 80; screenX <= right; screenX += 16)
+				{
+					GPoint square = new GPoint(AdjustXPosition(((screenX - 80) / 16) + this.parent.Var_d4cc_MapViewX), ((screenY - 8) / 16) + this.parent.Var_d75e_MapViewY);
+
+					if (square != city.Position && screenY < 200 && square.Y < 50)
+						covered.Add(square);
+				}
+			}
+
+			this.bannerSquares[city.Position] = covered;
+		}
+
+		/// <summary>
+		/// The banner's pixels for the high resolution layer, each font pixel scale x scale: the frame (white while
+		/// units are in the city), the size on the owner's dark colour, the name on the owner's colour
+		/// </summary>
+		private uint[] BannerPixels(string size, string name, int sizeWidth, int nameWidth, bool defended, int playerID, int scale)
+		{
+			int width = sizeWidth + nameWidth;
+			byte[] cells = new byte[width * 11];
+
+			for (int j = 0; j < 11; j++)
+			{
+				for (int i = 0; i < width; i++)
+				{
+					bool frame = i == 0 || j == 0 || i == width - 1 || j == 10;
+					cells[(j * width) + i] = frame ? (byte)(defended ? 15 : 0) :
+						(byte)((i < sizeWidth) ? this.parent.Array_1956[playerID] : this.parent.Array_1946_PlayerColours[playerID]);
+				}
+			}
+
+			GFont font = this.parent.Graphics.GetFont(this.parent.Var_aa_Screen0_Rectangle.FontID);
+			PutText(cells, width, font, size, 3, 2, 15);
+			PutText(cells, width, font, name, sizeWidth + 2, 2, 0);
+
+			uint[] pixels = new uint[width * scale * 11 * scale];
+
+			for (int j = 0; j < 11 * scale; j++)
+			{
+				for (int i = 0; i < width * scale; i++)
+				{
+					pixels[(j * width * scale) + i] = BannerColour(cells[((j / scale) * width) + (i / scale)]);
+				}
+			}
+
+			return pixels;
+		}
+
+		/// <summary>
+		/// A colour of the banner, from the game's own palette (not the screen's, which may be another picture's for a
+		/// moment, as the newspaper's when the map is drawn again behind it: the banner would then be drawn black)
+		/// </summary>
+		private static uint BannerColour(byte index)
+		{
+			Avalonia.Media.Color color = GBitmapPalette.DefaultPalette[index];
+
+			return 0xff000000 | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
+		}
+
+		private static void PutText(byte[] cells, int width, GFont font, string text, int x, int y, byte colour)
+		{
+			for (int c = 0; c < text.Length; c++)
+			{
+				GFontChar ch = font.Characters.ContainsKey(text[c]) ? font.Characters.GetValueByKey(text[c]) : font.Characters.GetValueByKey('?');
+
+				for (int j = 0; j < ch.Height && y + j < 11; j++)
+				{
+					for (int i = 0; i < ch.Bitmap[j].Length; i++)
+					{
+						if (ch.Bitmap[j][i] != 0 && x + i < width - 1)
+							cells[((y + j) * width) + x + i] = colour;
+					}
+				}
+
+				x += ch.Width + font.CharacterWidthSpacing;
+			}
+		}
+
+		// the squares each city banner on the screen covers, by the city's square
+		private readonly Dictionary<GPoint, List<GPoint>> bannerSquares = new();
+
+		/// <summary>
+		/// How the new map draws the city on a square, as the original's map shows it: 0 for no city, otherwise
+		/// 1 + walls + 2 x size (1 - 3, 4 - 7, 8 - 12, 13 and more) + 8 once its owner has Industrialization
+		/// </summary>
+		public int CityLook(int x, int y)
+		{
+			x = AdjustXPosition(x);
+
+			if (y < 0 || y >= 50 || !ShownImprovements(x, y).HasFlag(TerrainImprovementFlagsEnum.City) || this.parent.Var_dcfc != 0)
+				return 0;
+
+			int cityID = GetCityByLocation(x, y);
+
+			if (cityID == -1)
+				return 0;
+
+			City city = this.parent.GameData.Cities[cityID];
+			bool known = city.PlayerID == this.parent.GameData.HumanPlayerID || this.parent.GlobalPreferences.Debug.DebugMode;
+
+			if (!known && city.VisibleSize <= 0)
+				return 0;
+
+			int size = known ? city.ActualSize : city.VisibleSize;
+			int sizeClass = (size >= 13) ? 3 : (size >= 8) ? 2 : (size >= 4) ? 1 : 0;
+			bool modern = this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(city.PlayerID, TechnologyAdvanceEnum.Industrialization);
+
+			return 1 + (city.HasImprovement(ImprovementEnum.CityWalls) ? 1 : 0) + (sizeClass * 2) + (modern ? 8 : 0);
+		}
+
+		/// <summary>
+		/// Which of the four neighbours of a land square have the same terrain (picks the terrain sheet's variant)
+		/// </summary>
+		private int SameTerrainMask(int x, int y, TerrainTypeEnum terrainType)
+		{
+			int mask = 0;
+
+			for (int i = 1; i < 9; i += 2)
+			{
+				mask >>= 1;
+
+				GPoint direction = this.parent.MoveDirections[i];
+
+				if (GetTerrainType(this.parent.MapManagement.AdjustXPosition(x + direction.X), y + direction.Y) == terrainType &&
+					ValidateMapCoordinates(0, y + direction.Y))
+				{
+					mask |= 0x8;
+				}
+			}
+
+			return mask;
+		}
+
 		public MapManagement(OpenCiv1Game parent)
 		{
 			this.parent = parent;
@@ -120,7 +408,7 @@ namespace OpenCiv1
 			if (flag)
 			{
 				// Instruction address 0x1866:0x1719, size: 5
-				this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, this.parent.MapManagement.AdjustXPosition(x - 8), y - 6);
+				this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, this.parent.MapManagement.AdjustXPosition(x - OpenCiv1Game.MapViewMiddle - 1), y - 6);
 			}
 		}
 
@@ -148,6 +436,8 @@ namespace OpenCiv1
 			int mapPlayerVisibilityMask = (0x1 << playerID);
 
 			this.VisibleCities.Clear();
+			this.bannerSquares.Clear();
+			this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID).ShowsMap = true;
 
 			// Draw Visible Map on screen
 
@@ -181,7 +471,7 @@ namespace OpenCiv1
 				//Thread.Sleep(2);
 			}//*/
 
-			for (int i = 0; i < 15; i++)
+			for (int i = 0; i < OpenCiv1Game.MapViewWidth; i++)
 			{
 				for (int j = 0; j < 12; j++)
 				{
@@ -211,9 +501,16 @@ namespace OpenCiv1
 					continue;
 				}
 
+				if (this.Renderer != null && this.Renderer.DrawsCities && CityLook(this.parent.GameData.Cities[cityInfo.CityID].Position.X,
+					this.parent.GameData.Cities[cityInfo.CityID].Position.Y) != 0)
+				{
+					DrawCityBanner(cityInfo);
+					continue;
+				}
+
 				// Instruction address 0x2aea:0x018d, size: 5
 				this.parent.DrawTools.DrawStringWithShadow(
-					this.parent.LanguageTools.F0_2f4d_04f7_TrimStringToWidth(this.parent.Actions.F0_2459_08c6_GetCityName(cityInfo.CityID), 327 - cityInfo.ScreenPos.X),
+					this.parent.LanguageTools.F0_2f4d_04f7_TrimStringToWidth(this.parent.Actions.F0_2459_08c6_GetCityName(cityInfo.CityID), OpenCiv1Game.ScreenWidth + 7 - cityInfo.ScreenPos.X),
 					this.parent.CommonTools.CheckValueRange(cityInfo.ScreenPos.X - 8, 80, 999), cityInfo.ScreenPos.Y + 16, 11);
 			}
 
@@ -312,7 +609,7 @@ namespace OpenCiv1
 			this.parent.DrawTools.DrawShadowRectangle(0, 8, 79, 49, 15, 8);
 
 			// Instruction address 0x2aea:0x03a2, size: 5
-			this.parent.DrawTools.DrawRectangle(x - xMap - 1, y - yMap + 7, 17, 10, 15);
+			this.parent.DrawTools.DrawRectangle(x - xMap - 1, y - yMap + 7, OpenCiv1Game.MapViewWidth + 2, 10, 15);
 		}
 
 		/// <summary>
@@ -323,6 +620,23 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public bool F0_2aea_03ba_DrawCell(int x, int y)
 		{
+			// drawn whole before the browser copies the screen (see F0_2aea_11d4_DrawCellWithUnit)
+			lock (OpenCiv1Game.GraphicsLock)
+			{
+				bool shown = DrawCellPieces(x, y);
+
+				// a city banner over the square goes back on top (a unit leaving the square would otherwise cut into it)
+				if (shown && this.bannerSquares.Count > 0)
+				{
+					RedrawBannersOver(x, y);
+				}
+
+				return shown;
+			}
+		}
+
+		private bool DrawCellPieces(int x, int y)
+		{
 			//this.oCPU.Log.EnterBlock($"F0_2aea_03ba({x}, {y})");
 
 			// function body
@@ -330,7 +644,7 @@ namespace OpenCiv1
 			int scrX = this.parent.MapManagement.AdjustXPosition(x - this.parent.Var_d4cc_MapViewX) * 16 + 80;
 			int scrY = (y - this.parent.Var_d75e_MapViewY) * 16 + 8;
 
-			if (scrX < 80 || scrX >= 320 || scrY < 8 || scrY > 192)
+			if (scrX < 80 || scrX >= OpenCiv1Game.ScreenWidth || scrY < 8 || scrY > 192)
 			{
 				// if cells screen coordinates are outside of actual screen
 
@@ -338,6 +652,15 @@ namespace OpenCiv1
 			}
 			else
 			{
+				// a city banner hangs over the squares below its city: when the city is gone, they are drawn again without it
+				if (this.bannerSquares.Count > 0 && CityLook(x, y) == 0 && this.bannerSquares.Remove(new GPoint(x, y), out List<GPoint>? covered))
+				{
+					foreach (GPoint square in covered)
+					{
+						F0_2aea_11d4_DrawCellWithUnit(square.X, square.Y);
+					}
+				}
+
 				TerrainTypeEnum terrainType = GetTerrainType(x, y);
 				TerrainImprovementFlagsEnum terrainImprovements = F0_2aea_15c1_GetTerrainImprovements(x, y);
 
@@ -437,6 +760,13 @@ namespace OpenCiv1
 					// Draw grassland background for land cells
 					// Instruction address 0x2aea:0x07cd, size: 5
 					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 256, 120, 16, 16, this.parent.Var_aa_Screen0_Rectangle, scrX, scrY);
+
+					if (this.Renderer != null && terrainType != TerrainTypeEnum.River)
+					{
+						// with textures (painted below), the terrain goes down first, so irrigation, rivers and roads go over it
+						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY,
+							this.parent.Array_b886[(int)terrainType, SameTerrainMask(x, y, terrainType)]);
+					}
 				}
 
 				if (terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Irrigation) && terrainType != TerrainTypeEnum.Water &&
@@ -465,12 +795,23 @@ namespace OpenCiv1
 						}
 					}
 
-					if (this.F0_2aea_1585_GetVisibleTerrainImprovements(x, y).HasFlag(TerrainImprovementFlagsEnum.Flag80))
+					if (this.AlternateRiverPieces)
+					{
+						// The two rows of replacement river pieces bend to opposite sides, so alternating them by position
+						// turns a long river into one smooth meander instead of the same curve repeated on every square
+						// (a river square without water or river next to it has no piece in either row: nothing is drawn)
+						if (((x + y) & 1) != 0 && mask != 0)
+						{
+							mask += 0x10;
+						}
+					}
+					else if (this.F0_2aea_1585_GetVisibleTerrainImprovements(x, y).HasFlag(TerrainImprovementFlagsEnum.Flag80))
 					{
 						mask += 0x10;
 					}
 
-					if (mask > 0)
+					// only with water or river next to it: the 16th piece of each row does not exist
+					if ((mask & 0xf) != 0)
 					{
 						// Instruction address 0x2aea:0x0885, size: 5
 						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY, this.parent.Array_6e00[mask - 1]);
@@ -479,24 +820,13 @@ namespace OpenCiv1
 
 				if (terrainType != TerrainTypeEnum.Water && terrainType != TerrainTypeEnum.River)
 				{
-					// Blend seas between cells with the same terrain types
-					int mask = 0;
-
-					for (int i = 1; i < 9; i += 2)
+					// Blend seas between cells with the same terrain types (with textures it is already drawn)
+					if (this.Renderer == null)
 					{
-						mask >>= 1;
-
-						GPoint direction = this.parent.MoveDirections[i];
-
-						if (GetTerrainType(this.parent.MapManagement.AdjustXPosition(x + direction.X), y + direction.Y) == terrainType &&
-							ValidateMapCoordinates(0, y + direction.Y))
-						{
-							mask |= 0x8;
-						}
+						// Instruction address 0x2aea:0x091e, size: 5
+						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY,
+							this.parent.Array_b886[(int)terrainType, SameTerrainMask(x, y, terrainType)]);
 					}
-
-					// Instruction address 0x2aea:0x091e, size: 5
-					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY, this.parent.Array_b886[(int)terrainType, mask]);
 
 					if (terrainType == TerrainTypeEnum.Grassland && (((7 * x) + (11 * y)) & 0x2) == 0)
 					{
@@ -563,6 +893,23 @@ namespace OpenCiv1
 					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY, this.parent.Array_d4ce[5]);
 				}
 
+				if (this.Renderer != null)
+				{
+					// with textures, the whole square (terrain, coast, rivers, irrigation, roads and mines) is painted at once,
+					// replacing the high resolution pictures of the pieces drawn above; pollution and the grassland shield go back on top
+					DrawRenderedSquare(x, y, scrX, scrY);
+
+					if (terrainType == TerrainTypeEnum.Grassland && (((7 * x) + (11 * y)) & 0x2) == 0)
+					{
+						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX + 4, scrY + 4, this.parent.Var_b880);
+					}
+
+					if (terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Pollution))
+					{
+						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY, this.parent.Array_d4ce[6]);
+					}
+				}
+
 				// Instruction address 0x2aea:0x0b11, size: 3
 				if (F0_2aea_1836_CellHasSpecialResource(x, y))
 				{
@@ -589,7 +936,8 @@ namespace OpenCiv1
 					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY, this.parent.Array_d4ce[30]);
 				}
 
-				if (!this.parent.GlobalPreferences.Debug.DebugMode)
+				// with textures the square fades into the unexplored land instead (DrawRenderedSquare)
+				if (!this.parent.GlobalPreferences.Debug.DebugMode && this.Renderer == null)
 				{
 					// Draw fog of war borders
 
@@ -622,7 +970,18 @@ namespace OpenCiv1
 						// Draw city white borders at the left and bottom sides
 						City city = this.parent.GameData.Cities[cityID];
 
-						if (city.PlayerID == this.parent.GameData.HumanPlayerID || city.VisibleSize > 0 || this.parent.GlobalPreferences.Debug.DebugMode)
+						if (this.Renderer != null && this.Renderer.DrawsCities && CityLook(x, y) != 0)
+						{
+							// the new map draws the city's buildings, and a banner with its size and name (see DrawCityBanner);
+							// only a city in disorder still shows the original's sign
+							if ((city.Status & CityStatusEnum.CivilDisorder) != CityStatusEnum.None)
+							{
+								this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX + 5, scrY + 2, this.parent.Array_6e96[4]);
+							}
+
+							this.VisibleCities.Add(new CityInfo(scrX, scrY, cityID));
+						}
+						else if (city.PlayerID == this.parent.GameData.HumanPlayerID || city.VisibleSize > 0 || this.parent.GlobalPreferences.Debug.DebugMode)
 						{
 							// Instruction address 0x2aea:0x0c4b, size: 5
 							this.parent.DrawTools.DrawRectangle(scrX + 1, scrY + 1, 13, 13, 15);
@@ -709,7 +1068,7 @@ namespace OpenCiv1
 			int x = this.parent.MapManagement.AdjustXPosition(unit.Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
 			int y = (unit.Position.Y - this.parent.Var_d75e_MapViewY) * 16 + 8;
 
-			if (x >= 80 && x < 320 && y >= 8 && y < 193)
+			if (x >= 80 && x < OpenCiv1Game.ScreenWidth && y >= 8 && y < 193)
 			{
 				if ((unit.Status & UnitStatusEnum.Sentry) == UnitStatusEnum.None || GetTerrainType(unit.Position.X, unit.Position.Y) != TerrainTypeEnum.Water ||
 					this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water)
@@ -820,6 +1179,16 @@ namespace OpenCiv1
 		/// <param name="y"></param>
 		public void F0_2aea_11d4_DrawCellWithUnit(int x, int y)
 		{
+			// the square is drawn in pieces (the low resolution picture first, then the painted one over it): the browser,
+			// which copies the screen under GraphicsLock, must not show it half drawn (the old pictures flash)
+			lock (OpenCiv1Game.GraphicsLock)
+			{
+				DrawCellWithUnitPieces(x, y);
+			}
+		}
+
+		private void DrawCellWithUnitPieces(int x, int y)
+		{
 			// this.oCPU.Log.EnterBlock($"F0_2aea_11d4({x}, {y})");
 
 			// function body
@@ -846,6 +1215,39 @@ namespace OpenCiv1
 						}
 					}
 				}
+			}
+
+			// the square may hold or lie under a city banner, which it has just covered: the banner goes back on top
+			if (this.bannerSquares.Count > 0)
+			{
+				RedrawBannersOver(x, y);
+			}
+		}
+
+		/// <summary>
+		/// Draws again the banners of the cities on or above the square x, y
+		/// </summary>
+		private void RedrawBannersOver(int x, int y)
+		{
+			GPoint square = new GPoint(AdjustXPosition(x), y);
+			List<GPoint> cities = new();
+
+			foreach (KeyValuePair<GPoint, List<GPoint>> banner in this.bannerSquares)
+			{
+				if (banner.Key == square || banner.Value.Contains(square))
+					cities.Add(banner.Key);
+			}
+
+			foreach (GPoint position in cities)
+			{
+				int cityID = GetCityByLocation(position.X, position.Y);
+				int screenX = (AdjustXPosition(position.X - this.parent.Var_d4cc_MapViewX) * 16) + 80;
+				int screenY = ((position.Y - this.parent.Var_d75e_MapViewY) * 16) + 8;
+
+				if (cityID == -1 || CityLook(position.X, position.Y) == 0 || screenX < 80 || screenX >= OpenCiv1Game.ScreenWidth || screenY < 8 || screenY >= 184)
+					continue;
+
+				DrawCityBanner(new CityInfo(screenX, screenY, cityID));
 			}
 		}
 

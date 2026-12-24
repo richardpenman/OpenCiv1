@@ -1,8 +1,8 @@
-﻿using System;
+﻿using IRB.Collections.Generic;
+using System;
 using System.IO;
 using System.IO.Compression;
 using System.Xml.Serialization;
-using IRB.Collections.Generic;
 
 namespace OpenCiv1.Graphics
 {
@@ -94,6 +94,41 @@ namespace OpenCiv1.Graphics
 			}
 
 			return fonts;
+		}
+
+		/// <summary>
+		/// A few letters of the original fonts have a pixel just after their width (in the column the original draws as well):
+		/// the foot of 't' in the Civilopedia's font, for one, shows at the end of a line (only there: see GBitmap.DrawString). The font data stops at the width,
+		/// so these pixels are put back: font, letter, row and the column (the letter's width).
+		/// </summary>
+		private static readonly (int Font, char Letter, int Row, int Column)[] OverhangPixels = [
+			(7, 't', 6, 3),
+			(9, 'u', 6, 6),
+			(9, '~', 6, 12),
+			(9, '~', 7, 12),
+		];
+
+		public void AddOverhangPixels()
+		{
+			foreach ((int fontID, char letter, int row, int column) in OverhangPixels)
+			{
+				if (!this.ContainsKey(fontID) || !this.GetValueByKey(fontID).Characters.ContainsKey(letter))
+					continue;
+
+				GFontChar fontChar = this.GetValueByKey(fontID).Characters.GetValueByKey(letter);
+
+				// only where the letter is as expected (its width, and nothing yet in that column)
+				if (fontChar.Width != column || row >= fontChar.Height)
+					continue;
+
+				for (int j = 0; j < fontChar.Height; j++)
+				{
+					if (fontChar.Bitmap[j].Length <= column)
+						Array.Resize(ref fontChar.Bitmap[j], column + 1);
+				}
+
+				fontChar.Bitmap[row][column] = 1;
+			}
 		}
 
 		private static ushort FontStructReadWord(byte[] fontBuffer, int position)

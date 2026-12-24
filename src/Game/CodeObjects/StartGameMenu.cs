@@ -1,3 +1,4 @@
+using OpenCiv1.Graphics;
 using OpenCiv1.UI;
 using System.Text;
 
@@ -262,6 +263,9 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x0587, size: 5
 			this.parent.DrawTools.DrawCenteredStringToScreen0(
 				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation, 46, 92, 15);
+
+			// the world may still be in the making (see MapInitAndIntro.StartNewMap)
+			this.parent.MapInitAndIntro.WaitForNewMap();
 
 			for (int i = 0; i < 8; i++)
 			{
@@ -539,8 +543,19 @@ namespace OpenCiv1
 
 						if (this.parent.GameData.TurnCount == 0 && this.parent.Var_d76a_EarthMap)
 						{
-							xStart = this.parent.Array_35da[this.parent.GameData.Players[playerID].NationalityID].X;
-							yStart = this.parent.Array_35da[this.parent.GameData.Players[playerID].NationalityID].Y;
+							GPoint[] earthStarts = CustomAssets.HasReplacement("MAP.PIC") ? this.parent.ReplacementEarthStarts : this.parent.Array_35da;
+
+							xStart = earthStarts[this.parent.GameData.Players[playerID].NationalityID].X;
+							yStart = earthStarts[this.parent.GameData.Players[playerID].NationalityID].Y;
+
+							// a safety net for other replacement maps: a start square in the sea would stop the game, so use the nearest land
+							if (this.parent.MapManagement.GetTerrainType(xStart, yStart) == TerrainTypeEnum.Water)
+							{
+								GPoint land = NearestLand(xStart, yStart);
+								xStart = land.X;
+								yStart = land.Y;
+							}
+
 							tryCount = 0;
 						}
 
@@ -741,11 +756,21 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x14f7, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "TER257.PIC", false);
 
+			// The original game uses only the first variant for Tundra, Arctic, Swamp and Jungle (rows 6 - 9).
+			// Custom terrain artwork provides all 16 neighbour variants for them as well, so they can blend.
+			bool useAllTerrainVariants = CustomAssets.HasReplacement("TER257.PIC");
+
+			// Replacement river pieces come in two halves of one long meander, alternated by map position (see MapManagement)
+			this.parent.MapManagement.AlternateRiverPieces = CustomAssets.HasReplacement("SP257.PIC");
+
+			// Custom terrain artwork with textures: the high resolution map is drawn from them (see TerrainRenderer)
+			this.parent.MapManagement.Renderer = TerrainRenderer.Load();
+
 			for (int i = 0; i < 10; i++)
 			{
 				for (int j = 0; j < 16; j++)
 				{
-					if ((i >= 6 || this.parent.Var_1a3e != 0) && j != 0)
+					if (((i >= 6 && !useAllTerrainVariants) || this.parent.Var_1a3e != 0) && j != 0)
 					{
 						this.parent.Array_b886[i, j] = this.parent.Array_b886[i, j - 1];
 					}
@@ -1002,6 +1027,32 @@ namespace OpenCiv1
 					this.parent.GameData.Players[playerID].SpaceshipData[i, j] = -1;
 				}
 			}
+		}
+
+		/// <summary>
+		/// The land square nearest to a position, searching outwards ring by ring; the position itself if there is no land near it.
+		/// </summary>
+		private GPoint NearestLand(int x, int y)
+		{
+			for (int radius = 1; radius < 20; radius++)
+			{
+				for (int dy = -radius; dy <= radius; dy++)
+				{
+					for (int dx = -radius; dx <= radius; dx++)
+					{
+						if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius)
+							continue;
+
+						int landX = this.parent.MapManagement.AdjustXPosition(x + dx);
+						int landY = y + dy;
+
+						if (landY > 1 && landY < 48 && this.parent.MapManagement.GetTerrainType(landX, landY) != TerrainTypeEnum.Water)
+							return new GPoint(landX, landY);
+					}
+				}
+			}
+
+			return new GPoint(x, y);
 		}
 	}
 }

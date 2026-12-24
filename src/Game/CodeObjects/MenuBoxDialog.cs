@@ -48,12 +48,32 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public int F0_2d05_0031_ShowMenuBox(string menuString, int x, int y, bool windowFrame, bool helpOption, bool emptyKeyboardAndMouse)
 		{
+			string outerMenu = TestProbe.Menu;
+			TestProbe.Menu = menuString;
+
+			try
+			{
+				return ShowMenuBox(menuString, x, y, windowFrame, helpOption, emptyKeyboardAndMouse);
+			}
+			finally
+			{
+				TestProbe.Menu = outerMenu;
+			}
+		}
+
+		private int ShowMenuBox(string menuString, int x, int y, bool windowFrame, bool helpOption, bool emptyKeyboardAndMouse)
+		{
 			//this.oCPU.Log.EnterBlock($"F0_2d05_0031_ShowMenuBox(0x{stringPtr:x4}, {x}, {y}, {emptyKeyboardAndMouse})");
 
 			if (windowFrame && this.parent.Var_2f9e_MessageBoxStyle != MenuBoxReportTypeEnum.None)
 			{
 				// Instruction address 0x2d05:0x0621, size: 5
 				menuString = $"{Array_2fa6[(int)this.parent.Var_2f9e_MessageBoxStyle]}\n{menuString}";
+
+				// as the original: a report's text starts near x, as any box's, with its picture to the left of it, so the box
+				// starts 42 pixels left of x and 8 pixels above y
+				x = Math.Max(0, x - 42);
+				y = Math.Max(0, y - 8);
 			}
 
 			// We want to remove empty entries, because they shouldn't be in the list
@@ -100,6 +120,8 @@ namespace OpenCiv1
 			// limit the number of available lines to window height
 			if (menuItems.Length > maxLineCount)
 			{
+				TestProbe.LayoutProblem($"lines cut off (more than {maxLineCount} fit below y {y}): '{menuItems[maxLineCount].Trim()}'");
+
 				Array.Resize(ref menuItems, maxLineCount);
 			}
 
@@ -128,6 +150,11 @@ namespace OpenCiv1
 
 					// treat this as exception for now
 					throw new Exception($"The menu items are not properly formed, the offending menu text: '{menuString}'");
+				}
+
+				if (itemWidth > maxContentWidth)
+				{
+					TestProbe.LayoutProblem($"text cut off (wider than the {maxContentWidth} pixels from x {x} to the screen edge): '{menuItem.Trim()}'");
 				}
 
 				// Trim the item to the available content size
@@ -173,13 +200,30 @@ namespace OpenCiv1
 				}
 			}
 
-			int contentLeft = x + (windowFrame ? 4 : 0) + ((windowFrame && this.parent.Var_2f9e_MessageBoxStyle != MenuBoxReportTypeEnum.None) ? 44 : 0);
-			int contentTop = y + (windowFrame ? 4 : 0);
+			bool reportStyle = windowFrame && this.parent.Var_2f9e_MessageBoxStyle != MenuBoxReportTypeEnum.None;
+
+			// as the original: the text 5 pixels in from x and y, with or without a frame (a box with an advisor's picture
+			// keeps its own layout)
+			// (a report's title is 47 pixels in and 4 down, its other lines a pixel lower, its picture 2 in and 2 down, as in
+			// the original)
+			int contentLeft = reportStyle ? x + 47 : x + 5;
+			int contentTop = reportStyle ? y + 5 : y + 5;
+			int titleRaise = reportStyle ? 1 : 0;
 			int contentWidth = maxLineWidth;
 			int contentHeight = Math.Max((menuItems.Length * lineHeight) + (helpOption && windowFrame ? 8 : 0), ((windowFrame && this.parent.Var_2f9e_MessageBoxStyle != MenuBoxReportTypeEnum.None) ? 60 : 0));
 
-			int windowWidth = contentWidth + (windowFrame ? 8 : 0) + ((windowFrame && this.parent.Var_2f9e_MessageBoxStyle != MenuBoxReportTypeEnum.None) ? 44 : 0);
-			int windowHeight = contentHeight + (windowFrame ? 8 : 0);
+			// (a report's text starts 47 pixels in, after its picture: like any box, it ends 3 pixels after the text, as the
+			// original's)
+			int windowWidth = contentWidth + (windowFrame ? 8 : 0) + ((windowFrame && this.parent.Var_2f9e_MessageBoxStyle != MenuBoxReportTypeEnum.None) ? 42 : 0);
+			// the original's frame is 6 pixels taller than the lines it holds
+			// (a report's is 1 pixel taller than its picture, as the original's)
+			int windowHeight = contentHeight + (windowFrame ? (reportStyle ? 1 : 6) : 0);
+
+			// a box that reaches one edge of the screen, with space left on the other side, looks off center
+			if (x >= 16 && x + windowWidth >= this.parent.ScreenSize.Width - 2)
+			{
+				TestProbe.LayoutProblem($"box touches the right edge of the screen but starts at x {x}: '{menuItems[0].Trim()}'");
+			}
 
 			// Adjust default selected option (if selected)
 			if (this.parent.Var_2f9a_MenuBoxDefaultOptionIndex != -1)
@@ -204,6 +248,17 @@ namespace OpenCiv1
 				highlightColor = -1;
 			}
 
+			if (!windowFrame && (optionIndexes.Count > 0 || y == 139) &&
+				!IsPlainBackground(contentLeft - 2, contentTop - 1, maxLineWidth + 5, contentHeight, backgroundColor, highlightColor))
+			{
+				// The text is drawn straight on the picture, and the selected choice is shown by recoloring the picture's plain
+				// greys behind it. A painted picture has none: the text gets a panel of its own, as other menus have
+				backgroundColor = 7;
+				highlightColor = 22;
+
+				this.parent.DrawTools.FillRectangleWithDoubleShadow(contentLeft - 5, contentTop - 4, maxLineWidth + 11, contentHeight + 6, 7);
+			}
+
 			textColor = (backgroundColor == 15) ? 3 : 15;
 
 			if (windowFrame)
@@ -221,13 +276,13 @@ namespace OpenCiv1
 					{
 						this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle,
 							40 + (40 * (int)this.parent.Var_2f9e_MessageBoxStyle), 140, 40, 60,
-							this.parent.Var_aa_Screen0_Rectangle, contentLeft - 44, contentTop);
+							this.parent.Var_aa_Screen0_Rectangle, contentLeft - 45, contentTop - 3);
 					}
 					else
 					{
 						// Instruction address 0x2d05:0x06c8, size: 5
 						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, 
-							contentLeft - 44, contentTop, this.parent.Array_df62[(int)this.parent.Var_2f9e_MessageBoxStyle]);
+							contentLeft - 45, contentTop - 2, this.parent.Array_df62[(int)this.parent.Var_2f9e_MessageBoxStyle]);
 					}
 				}
 			}
@@ -278,12 +333,12 @@ namespace OpenCiv1
 					if (lineHeight > 9)
 					{
 						// Instruction address 0x2d05:0x08c6, size: 5
-						this.parent.DrawTools.DrawStringWithShadowToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight), (byte)textColor);
+						this.parent.DrawTools.DrawStringWithShadowToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight) - ((i == 0) ? titleRaise : 0), (byte)textColor);
 					}
 					else
 					{
 						// Instruction address 0x2d05:0x08c6, size: 5
-						this.parent.DrawTools.DrawStringToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight), (byte)textColor);
+						this.parent.DrawTools.DrawStringToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight) - ((i == 0) ? titleRaise : 0), (byte)textColor);
 					}
 				}
 				else
@@ -291,14 +346,24 @@ namespace OpenCiv1
 					if ((this.parent.Var_b276_MenuBoxDisabledOptions & (0x1 << optionIndex)) != 0)
 					{
 						// Instruction address 0x2d05:0x0834, size: 5
-						this.parent.DrawTools.DrawStringToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight), 4);
+						// a disabled option is drawn in colour 3 (dark cyan), as the original's 0x2d05:0x0829 has it
+						this.parent.DrawTools.DrawStringToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight) - ((i == 0) ? titleRaise : 0), 3);
 					}
 					else
 					{
 						// Instruction address 0x2d05:0x0834, size: 5
-						this.parent.DrawTools.DrawStringToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight), 0);
+						this.parent.DrawTools.DrawStringToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight) - ((i == 0) ? titleRaise : 0), 0);
 					}
 				}
+			}
+
+			if (reportStyle && menuItems.Length > 0)
+			{
+				// as the original: a report's title is underlined in cyan, from its first pixel to two past its last
+				int titleWidth = this.parent.Graphics.GetDrawStringSize(this.parent.Var_aa_Screen0_Rectangle.FontID, menuItems[0]).Width;
+
+				this.parent.Graphics.F0_VGA_0599_DrawLine(this.parent.Var_aa_Screen0_Rectangle,
+					contentLeft, contentTop - titleRaise + 7, contentLeft + titleWidth, contentTop - titleRaise + 7, 11);
 			}
 
 			if (emptyKeyboardAndMouse)
@@ -468,13 +533,13 @@ namespace OpenCiv1
 
 							// Instruction address 0x2d05:0x027c, size: 5
 							this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-								contentLeft, contentTop + (oldLineIndex * lineHeight) - 1, maxLineWidth, lineHeight, 11, (byte)backgroundColor);
+								contentLeft - 2, contentTop + (oldLineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, 11, (byte)backgroundColor);
 
 							if (highlightColor != -1)
 							{
 								// Instruction address 0x2d05:0x02b2, size: 5
 								this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-									contentLeft, contentTop + (oldLineIndex * lineHeight) - 1, maxLineWidth, lineHeight, 3, (byte)highlightColor);
+									contentLeft - 2, contentTop + (oldLineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, 3, (byte)highlightColor);
 							}
 						}
 
@@ -482,15 +547,21 @@ namespace OpenCiv1
 						{
 							int lineIndex = optionIndexes[selectedOptionIndex];
 
+							if (TestProbe.CheckLayout &&
+								!IsPlainBackground(contentLeft - 2, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, backgroundColor, highlightColor))
+							{
+								TestProbe.LayoutProblem($"the selected choice does not stand out from the others: '{menuItems[lineIndex].Trim()}'");
+							}
+
 							// Instruction address 0x2d05:0x02ee, size: 5
 							this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-								contentLeft, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth, lineHeight, (byte)backgroundColor, 11);
+								contentLeft - 2, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, (byte)backgroundColor, 11);
 
 							if (highlightColor != -1)
 							{
 								// Instruction address 0x2d05:0x0324, size: 5
 								this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-									contentLeft, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth, lineHeight, (byte)highlightColor, 3);
+									contentLeft - 2, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, (byte)highlightColor, 3);
 							}
 						}
 
@@ -548,6 +619,31 @@ namespace OpenCiv1
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 128, 320, 72, this.parent.Var_aa_Screen0_Rectangle, 0, 128);
 
 			return selectedChoice;
+		}
+
+		/// <summary>
+		/// Is at least half of this part of the screen in one of the two colors that a selected choice recolors? If not, the
+		/// selection could not be seen there.
+		/// </summary>
+		private bool IsPlainBackground(int x, int y, int width, int height, int color, int secondColor)
+		{
+			int count = 0;
+			int total = 0;
+
+			for (int i = Math.Max(y, 0); i < Math.Min(y + height, this.parent.ScreenSize.Height); i++)
+			{
+				for (int j = Math.Max(x, 0); j < Math.Min(x + width, this.parent.ScreenSize.Width); j++)
+				{
+					int pixel = this.parent.Graphics.F0_VGA_038c_GetPixel(0, j, i);
+
+					if (pixel == color || pixel == secondColor)
+						count++;
+
+					total++;
+				}
+			}
+
+			return count * 2 >= total;
 		}
 	}
 }

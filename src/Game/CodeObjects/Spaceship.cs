@@ -201,7 +201,8 @@ namespace OpenCiv1
 
 					int xSize = (cellType < 6 && cellType != 3) ? 1 : 2;
 					int ySize = (cellType < 6) ? 1 : 2;
-					int validCellCount = (cellType > 4) ? 0 : 1;
+					// (as the original: a structure counts by itself; any other part only beside a structure)
+					int validCellCount = (cellType < 3) ? 1 : 0;
 
 					for (int j = 0; j < xSize; j++)
 					{
@@ -450,7 +451,9 @@ namespace OpenCiv1
 
 					mouseEvent = this.parent.GetMouseEvent();
 				}
-				while (this.parent.kbhit() == 0 && mouseEvent.Buttons == MouseButtonsEnum.None && (travelAnimationCount--) != 0);
+				// (as the original: the count is lowered before it is tested, so frames that run out leave 0 and no key is waited
+				// for after them; -1 plays until a key or click)
+				while (this.parent.kbhit() == 0 && (--travelAnimationCount) != 0 && mouseEvent.Buttons == MouseButtonsEnum.None);
 
 				int navKey = 0;
 
@@ -500,7 +503,8 @@ namespace OpenCiv1
 			{
 				sbyte sdata = this.parent.GameData.Players[playerID].SpaceshipData[x, y];
 
-				if (sdata == -1 || sdata > 4)
+				// (as the original: only a structure joins the parts beside it)
+				if (sdata == -1 || sdata >= 3)
 				{
 					return 0;
 				}
@@ -557,7 +561,7 @@ namespace OpenCiv1
 					this.Array_683e[i] = 1;
 
 					// Instruction address 0x0000:0x0c77, size: 5
-					this.Array_6852[i] = this.parent.GameRNG.Next(192) + 8;
+					this.Array_6852[i] = this.parent.AnimationRNG.Next(192) + 8;
 					this.Array_6866[i] = 0;
 				}
 

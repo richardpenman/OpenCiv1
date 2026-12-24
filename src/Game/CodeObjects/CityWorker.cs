@@ -219,7 +219,7 @@ namespace OpenCiv1
 
 					// Instruction address 0x1d12:0x056f, size: 5
 					this.parent.DrawTools.DrawCenteredStringToScreen0($"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} " +
-						$"(Population:{this.parent.GameEngine.PopulationValueToString(cityPopulation)})", 104, 2, 15);
+						$"(Pop:{this.parent.GameEngine.PopulationValueToString(cityPopulation)})", 104, 2, 15);
 
 					// Instruction address 0x1d12:0x0587, size: 5
 					this.parent.DrawTools.DrawRectangleAndFillWithPattern(127, 23, 208, 104, 208, 100, 16, 16);
@@ -4032,6 +4032,10 @@ namespace OpenCiv1
 
 				x += xSpacing;
 			}
+
+			// a gap after the happy citizens: the original tests a variable it never sets (a word left on the stack), which is
+			// in practice not zero, so the gap is there even without happy citizens (as its reports show)
+			x += 2;
 
 			for (i = 0; i < this.parent.GameData.Cities[cityID].ActualSize - param4 - this.parent.Var_70e2_CityHappyCitizenCount - this.parent.Var_70e4_CityUnhappyCitizenCount; i++)
 			{

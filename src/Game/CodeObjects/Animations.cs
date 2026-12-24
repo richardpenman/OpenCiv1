@@ -20,11 +20,12 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F22_0000_0967({xPos}, {yPos})");
 
 			// function body
-			// Instruction address 0x0000:0x098d, size: 5
-			byte[] palette;
 			int[] bitmaps = new int[28];
 
-			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "NUKE1.PIC", out palette);
+			// (as the original: with the picture's own colours, the white flash and the fireball; the default colours
+			// come back at the end)
+			// Instruction address 0x0000:0x098d, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "NUKE1.PIC", true);
 
 			for (int i = 0; i < 28; i++)
 			{
@@ -32,7 +33,7 @@ namespace OpenCiv1
 				bitmaps[i] = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, ((i % 7) * 45) + 1, ((i / 7) * 45) + 1, 44, 44);
 			}
 
-			x = this.parent.CommonTools.CheckValueRange(this.parent.MapManagement.AdjustXPosition(x - this.parent.Var_d4cc_MapViewX) * 16 + 66, 80, 276);
+			x = this.parent.CommonTools.CheckValueRange(this.parent.MapManagement.AdjustXPosition(x - this.parent.Var_d4cc_MapViewX) * 16 + 66, 80, OpenCiv1Game.ScreenWidth - 44);
 			y = this.parent.CommonTools.CheckValueRange((y - this.parent.Var_d75e_MapViewY) * 16 - 6, 8, 156);
 
 			// Instruction address 0x0000:0x0a41, size: 5
@@ -76,6 +77,10 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x0aeb, size: 5
 			this.parent.CommonTools.LoadAndApplyDefaultColorPalette();
 		}
+
+		// The settlers sit at heights 0, 10, 4 and 14: draw them back to front,
+		// so a settler further back never covers a wagon in front of it.
+		private static readonly int[] SettlerDrawOrder = { 0, 2, 1, 3 };
 
 		/// <summary>
 		/// Found new city animation
@@ -134,7 +139,7 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x103a, size: 5
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 40, this.parent.Var_19d4_Screen1_Rectangle, 0, 120);
 
-				for (int j = 0; j < 4; j++)
+				foreach (int j in SettlerDrawOrder)
 				{
 					// Instruction address 0x0000:0x1070, size: 5
 					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle,

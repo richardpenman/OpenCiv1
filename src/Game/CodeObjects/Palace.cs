@@ -110,7 +110,7 @@ namespace OpenCiv1
 			this.parent.Var_db38 = 1;
 
 			// Instruction address 0x0000:0x0134, size: 5
-			this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox("Which section shall we improve?", 50, 16, true, false, true);
+			this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox("Which section shall we improve?", 40, 16, true, false, true);
 
 			bool canUpgradePalace = false;
 
@@ -570,187 +570,8 @@ namespace OpenCiv1
 				this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 135, $"CBACKS{(char)('0' + player.PalaceLevels[10])}.PIC", false);
 			}
 
-			int xPosition;
-
-			LoadPalaceBitmaps();
-
-			// Determine first and last palace piece
-			int minimumIndex = 0;
-			int maximumIndex = 8;
-
-			while (player.PalaceLevels[minimumIndex] == -1)
-			{
-				minimumIndex++;
-			}
-
-			while (player.PalaceLevels[maximumIndex] == -1)
-			{
-				maximumIndex--;
-			}
-
-			int centerBitmapID = this.bitmaps[player.PalaceLevels[4], player.PalaceTypes[4], 0];
-			GBitmap centerBitmap = this.parent.Graphics.Bitmaps.GetValueByKey(centerBitmapID);
-			GRectangle centerRect = bitmapOffsets[player.PalaceLevels[4], player.PalaceTypes[4], 0];
-
-			int xMedian = 160;
-			int yMedian = 135; // 136;
-
-			// Left section, deduce center piece center width
-			xPosition = xMedian - (centerBitmap.Width + centerRect.Width) / 2;
-
-			// Draw Left section
-			bool leftTowerPerspective = false;
-
-			for (int i = 3; i > 0; i--)
-			{
-				if (i >= minimumIndex)
-				{
-					bool leftmostPiece = i == minimumIndex;
-					bool shadow = (leftmostPiece || (player.PalaceLevels[i - 1] > player.PalaceLevels[i])) && (minimumIndex != 3 || player.PalaceLevels[i] > 0);
-
-					// special case for latest element where only tower is upgraded
-					if (i != 1)
-					{
-						// grab inner piece
-						int bitmapID = this.bitmaps[player.PalaceLevels[i], player.PalaceTypes[i], (leftmostPiece && shadow) ? 1 : 2];
-						GBitmap bitmap = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID);
-						GRectangle rect = bitmapOffsets[player.PalaceLevels[i], player.PalaceTypes[i], (leftmostPiece && shadow) ? 1 : 2];
-
-						// special case for side tower
-						if ((!leftTowerPerspective && minimumIndex == 2 && i == 3) || (!leftTowerPerspective && minimumIndex == 1 && i == 2))
-						{
-							// grab tower piece
-							int bitmapID1 = this.bitmaps[player.PalaceLevels[minimumIndex], player.PalaceTypes[minimumIndex], 3];
-							GBitmap bitmap1 = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID1);
-							GRectangle rect1 = bitmapOffsets[player.PalaceLevels[minimumIndex], player.PalaceTypes[minimumIndex], 3];
-
-							int xLocation1 = xPosition - (bitmap.Width - rect.Width) - bitmap1.Width / 2;
-
-							// with y offset of -2 we want to make a distinction and an appearance of perspective
-							this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xLocation1,
-								yMedian - bitmap1.Height - 2, bitmapID1);
-
-							leftTowerPerspective = true;
-						}
-
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xPosition - bitmap.Width - rect.Right,
-							yMedian - bitmap.Height + rect.Bottom, bitmapID);
-
-						xPosition -= bitmap.Width - rect.Width;
-					}
-
-					if (i != minimumIndex)
-					{
-						if (minimumIndex == 1)
-						{
-							// we are not the latest element
-							// grab inner piece
-							int bitmapID = this.bitmaps[player.PalaceLevels[i], player.PalaceTypes[i], (shadow || i == 2) ? 1 : 2];
-							GBitmap bitmap = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID);
-							GRectangle rect = bitmapOffsets[player.PalaceLevels[i], player.PalaceTypes[i], (shadow || i == 2) ? 1 : 2];
-
-							this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xPosition - bitmap.Width - rect.Right,
-								yMedian - bitmap.Height + rect.Bottom, bitmapID);
-
-							xPosition -= bitmap.Width - rect.Width;
-						}
-					}
-					else
-					{
-						// grab tower piece
-						int bitmapID = this.bitmaps[player.PalaceLevels[i], player.PalaceTypes[i], 3];
-						GBitmap bitmap = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID);
-						GRectangle rect = bitmapOffsets[player.PalaceLevels[i], player.PalaceTypes[i], 3];
-
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xPosition - bitmap.Width - rect.Right,
-							yMedian - bitmap.Height + rect.Bottom, bitmapID);
-
-						xPosition -= bitmap.Width - rect.Width;
-					}
-				}
-			}
-
-			xPosition = xMedian - (centerBitmap.Width + centerRect.Width) / 2 + centerBitmap.Width + centerRect.Width;
-
-			// Draw Right section
-			bool rightTowerPerspective = false;
-
-			for (int i = 5; i < 8; i++)
-			{
-				if (i <= maximumIndex)
-				{
-					bool leftmostPiece = i == 5;
-					bool shadow = leftmostPiece || player.PalaceLevels[i - 1] > player.PalaceLevels[i];
-
-					// special case for latest element where only tower is upgraded
-					if (i != 7)
-					{
-						// grab inner piece
-						int bitmapID = this.bitmaps[player.PalaceLevels[i], player.PalaceTypes[i], shadow ? 1 : 2];
-						GBitmap bitmap = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID);
-						GRectangle rect = bitmapOffsets[player.PalaceLevels[i], player.PalaceTypes[i], shadow ? 1 : 2];
-
-						// special case for side tower
-						if ((!rightTowerPerspective && maximumIndex == 6 && i == 5) || (!rightTowerPerspective && maximumIndex == 7 && i == 6))
-						{
-							// grab tower piece
-							int bitmapID1 = this.bitmaps[player.PalaceLevels[maximumIndex], player.PalaceTypes[maximumIndex], 4];
-							GBitmap bitmap1 = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID1);
-							GRectangle rect1 = bitmapOffsets[player.PalaceLevels[maximumIndex], player.PalaceTypes[maximumIndex], 4];
-
-							int xLocation1 = xPosition + (bitmap.Width + rect.Width) - bitmap1.Width / 2;
-
-							// with y offset of -2 we want to make a distinction and an appearance of perspective
-							this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xLocation1,
-								yMedian - bitmap1.Height - 2, bitmapID1);
-
-							rightTowerPerspective = true;
-						}
-
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xPosition + rect.Right,
-							yMedian - bitmap.Height + rect.Bottom, bitmapID);
-
-						xPosition += bitmap.Width + rect.Width;
-					}
-
-					if (i != maximumIndex)
-					{
-						// we are the inner element
-						if (maximumIndex == 7)
-						{
-							// grab inner piece
-							int bitmapID = this.bitmaps[player.PalaceLevels[i], player.PalaceTypes[i], 2];
-							GBitmap bitmap = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID);
-							GRectangle rect = bitmapOffsets[player.PalaceLevels[i], player.PalaceTypes[i], 2];
-
-							this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xPosition + rect.Right,
-								yMedian - bitmap.Height + rect.Bottom, bitmapID);
-
-							xPosition += bitmap.Width + rect.Width;
-						}
-					}
-					else
-					{
-						// grab tower piece
-						int bitmapID = this.bitmaps[player.PalaceLevels[i], player.PalaceTypes[i], 4];
-						GBitmap bitmap = this.parent.Graphics.Bitmaps.GetValueByKey(bitmapID);
-						GRectangle rect = bitmapOffsets[player.PalaceLevels[i], player.PalaceTypes[i], 4];
-
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xPosition + rect.Right,
-							yMedian - bitmap.Height + rect.Bottom, bitmapID);
-
-						xPosition += bitmap.Width + rect.Width;
-					}
-				}
-			}
-
-			// Draw Center section
-			xPosition = xMedian - (centerBitmap.Width + centerRect.Width) / 2 - centerRect.Left;
-
-			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, xPosition,
-				yMedian - centerBitmap.Height + centerRect.Bottom + player.PalaceLevels[4], centerBitmapID);
-
-			FreePalaceBitmaps();
+			// Instruction address 0x0000:0x0915
+			DrawPalaceBuilding(player);
 
 			// Draw grass, hedge, trees or statues
 			if (player.PalaceLevels[9] != 0 || player.PalaceLevels[11] != 0)
@@ -795,6 +616,313 @@ namespace OpenCiv1
 
 				// Instruction address 0x0000:0x0ce0, size: 5
 				this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(-1, 0, 0, "SAD.PIC", true);
+			}
+		}
+
+		// The original's palace building (CIV.EXE overlay 17, 0x0915-0x0a96 and the routines at 0x0cfe, 0x0e2f and
+		// 0x0e95): each part's pieces are chosen by its neighbours, cut from CASTLE<level>.PIC whole (99 pixels high) and
+		// drawn left to right, each a fixed width on from the one before and at the height its level, style and piece give.
+
+		// the widths the drawing steps on by: the centre, a wall piece (a part between two others has two), an edge and the
+		// right edge (the original's DS:0x4adc-0x4ae4)
+		private const int CentreWidth = 48;
+		private const int InnerWidth = 24;
+		private const int EdgeWidth = 25;
+		private const int RightEdgeWidth = 25;
+
+		// the pieces' heights over 36, by level (15 a level), style (5 a style) and piece (the original's table at DS:0x4ae6;
+		// the file holds its level 0 three bytes on, as it does the widths: only the first style can be at level 0)
+		private static readonly sbyte[] PieceHeights = {
+			1, 1, 1, 1, 1, 40, 8, -78, 0, 10, 0, -80, 0, 0, 0,
+			1, 0, 0, 2, 2, 1, 0, 0, 1, 1, 1, 0, 0, 2, 2,
+			1, 0, 0, 2, 2, 1, 0, 0, 1, 1, 1, 0, 0, 2, 2,
+			1, 3, 3, 2, 2, 1, 0, 0, 1, 1, 1, 0, 0, 2, 2,
+			1, 3, 3, 2, 2, 1, 0, 0, 1, 1, 1, 0, 0, 2, 2,
+		};
+
+		// each part's two pieces (-1 none): 0 the centre, 1 and 2 walls (with and without the step down of a lower part
+		// beside), 3 a left tower, 4 a right tower
+		private readonly sbyte[,] pieceKinds = new sbyte[9, 2];
+		private readonly int[,] pieces = new int[9, 2];
+
+		private static int PartPosition(Player player, int part)
+		{
+			// 0 the left edge, 1 between two others, 2 the centre, 3 the right edge (as the original: parts 1 and 7 are
+			// always edges)
+			if (part < 4)
+				return (part == 1 || player.PalaceLevels[part - 1] == -1) ? 0 : 1;
+
+			if (part > 4)
+				return (part == 7 || player.PalaceLevels[part + 1] == -1) ? 3 : 1;
+
+			return 2;
+		}
+
+		/// <summary>
+		/// Chooses the pieces of a part of the palace (the original's 0x0cfe, with its second argument 1)
+		/// </summary>
+		private void ChoosePieces(Player player, int part)
+		{
+			short[] levels = player.PalaceLevels;
+
+			switch (PartPosition(player, part))
+			{
+				case 0:
+					this.pieceKinds[part, 0] = 3;
+
+					if (part == 3)
+					{
+						this.pieceKinds[part, 1] = (sbyte)((levels[part] != 0) ? 1 : 2);
+					}
+					break;
+
+				case 1:
+					this.pieceKinds[part, 0] = (sbyte)((levels[part - 1] > levels[part] || part == 5 || levels[part - 2] == -1) ? 1 : 2);
+					this.pieceKinds[part, 1] = 2;
+					break;
+
+				case 2:
+					this.pieceKinds[part, 0] = 0;
+					break;
+
+				case 3:
+					if (part == 5)
+					{
+						this.pieceKinds[part, 0] = 1;
+					}
+
+					this.pieceKinds[part, 1] = 4;
+					break;
+			}
+		}
+
+		/// <summary>
+		/// Cuts the palace's pieces from the castle pictures of the levels in use (the original's 0x0e95)
+		/// </summary>
+		private void CutPieces(Player player)
+		{
+			for (int level = 0; level < 5; level++)
+			{
+				if (!Enumerable.Range(0, 9).Any(i => player.PalaceLevels[i] == level))
+					continue;
+
+				GBitmap? castle = GBitmap.FromPICFile(OpenCiv1Game.ResourcePath + OpenCiv1Game.GetDOSFileName($"CASTLE{(char)('0' + level)}.PIC"), true);
+
+				if (castle == null)
+					continue;
+
+				for (int part = 1; part < 8; part++)
+				{
+					if (player.PalaceLevels[part] != level)
+						continue;
+
+					int style = player.PalaceTypes[part];
+					int x = (style & 1) * 160;
+					int y = (style & 2) * 50 + 1;
+
+					for (int piece = 0; piece < 2; piece++)
+					{
+						GRectangle rect;
+
+						switch (this.pieceKinds[part, piece])
+						{
+							case 0:
+								rect = new(x, y, 52, 99);
+								break;
+
+							case 1:
+								rect = new(x + 53, y, 24, 99);
+								break;
+
+							case 2:
+								rect = new(x + 78, y, 24, 99);
+								break;
+
+							case 3:
+								// the second style's towers stand apart, below
+								rect = (style == 1) ? new(160, 101, 35, 99) : new(x + 103, y, 28, 99);
+								break;
+
+							case 4:
+								rect = (style == 1) ? new(196, 101, 35, 99) : new(x + 132, y, 27, 99);
+								break;
+
+							default:
+								continue;
+						}
+
+						this.pieces[part, piece] = this.parent.Graphics.BitmapToBitmap(castle, rect.X, rect.Y, rect.Width, rect.Height);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Draws a piece of a part of the palace (the original's 0x0e2f)
+		/// </summary>
+		private void DrawPiece(Player player, int level, int part, int x, int y, int piece)
+		{
+			int bitmapID = this.pieces[part, piece];
+
+			if (bitmapID < 0)
+				return;
+
+			int height = PieceHeights[level * 15 + player.PalaceTypes[part] * 5 + this.pieceKinds[part, piece]];
+
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y + height + level, bitmapID);
+		}
+
+		/// <summary>
+		/// Draws the palace's building, parts 1 to 7, as the original does
+		/// </summary>
+		private void DrawPalaceBuilding(Player player)
+		{
+			short[] levels = player.PalaceLevels;
+			short[] styles = player.PalaceTypes;
+
+			for (int part = 0; part < 9; part++)
+			{
+				this.pieceKinds[part, 0] = -1;
+				this.pieceKinds[part, 1] = -1;
+				this.pieces[part, 0] = -1;
+				this.pieces[part, 1] = -1;
+			}
+
+			for (int part = 1; part < 8; part++)
+			{
+				if (levels[part] != -1)
+				{
+					ChoosePieces(player, part);
+				}
+			}
+
+			CutPieces(player);
+
+			int x = 16;
+			int y = 36;
+
+			if (levels[2] == -1)
+			{
+				x -= 24;
+			}
+
+			if (styles[4] == 1)
+			{
+				x++;
+			}
+
+			int last = 8;
+
+			while (levels[last] == -1)
+			{
+				last--;
+			}
+
+			int leftEdge = 0;
+
+			for (int part = 1; part < 8; part++)
+			{
+				int level = levels[part];
+
+				if (level == -1)
+				{
+					x += 48;
+					continue;
+				}
+
+				switch (PartPosition(player, part))
+				{
+					case 0:
+						if (part == 3)
+						{
+							DrawPiece(player, level, part, x + EdgeWidth, y, 1);
+						}
+
+						if (styles[part] != 1 || part == 3)
+						{
+							DrawPiece(player, level, part, x, y, 0);
+						}
+
+						x += EdgeWidth;
+
+						if (part == 3)
+						{
+							x += InnerWidth;
+						}
+
+						leftEdge = part;
+						break;
+
+					case 1:
+						// a tower of the same style just outside is drawn again, in front of this part's wall
+						if (leftEdge + 1 == part && styles[part] == styles[leftEdge])
+						{
+							DrawPiece(player, level, leftEdge, x + InnerWidth - 17, y - 2, 0);
+						}
+
+						if (last - 1 == part && styles[part] == styles[last])
+						{
+							DrawPiece(player, level, last, x + InnerWidth - 17, y - 2, 1);
+						}
+
+						DrawPiece(player, level, part, x, y, 0);
+						x += InnerWidth;
+						DrawPiece(player, level, part, x, y, 1);
+						x += InnerWidth;
+						break;
+
+					case 2:
+						if (styles[4] == 1)
+						{
+							x--;
+						}
+
+						DrawPiece(player, level, part, x - 2, y, 0);
+						x += CentreWidth;
+
+						if (styles[4] == 1)
+						{
+							x--;
+						}
+						break;
+
+					case 3:
+						if (part == 5)
+						{
+							DrawPiece(player, level, part, x, y, 0);
+							x += InnerWidth;
+						}
+
+						if (styles[part] == 1 && levels[part - 1] > levels[part])
+						{
+							DrawPiece(player, level, part, x - 3, y + levels[part - 1] - levels[part] + 1, 1);
+						}
+						else
+						{
+							DrawPiece(player, level, part, x - ((styles[part] == 1) ? 3 : 2), y, 1);
+						}
+
+						x += RightEdgeWidth;
+						break;
+				}
+			}
+
+			// the left edge's tower of the second style, drawn again over its neighbour
+			if (styles[leftEdge] == 1 && leftEdge != 3)
+			{
+				DrawPiece(player, levels[leftEdge], leftEdge, 48 * leftEdge - 36, y + levels[leftEdge + 1] - levels[leftEdge], 0);
+			}
+
+			for (int part = 0; part < 9; part++)
+			{
+				for (int piece = 0; piece < 2; piece++)
+				{
+					if (this.pieces[part, piece] != -1)
+					{
+						this.parent.Graphics.FreeResource(this.pieces[part, piece], "DrawPalaceBuilding");
+						this.pieces[part, piece] = -1;
+					}
+				}
 			}
 		}
 

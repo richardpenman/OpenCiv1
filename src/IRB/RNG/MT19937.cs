@@ -79,9 +79,14 @@ namespace IRB.RNG
 		/// Generates a random number on [0,0xffffffff] interval
 		/// </summary>
 		/// <returns></returns>
+		/// <summary>The numbers drawn so far (the test suites compare it between builds).</summary>
+		public long Draws { get; private set; }
+
 		private uint InternalSample()
 		{
 			uint value;
+
+			this.Draws++;
 
 			if (this._state.MatrixIndex >= matrixLength)
 			{
@@ -135,6 +140,11 @@ namespace IRB.RNG
 		/// <exception cref="ArgumentOutOfRangeException"></exception>
 		public virtual int Next(int maxValue)
 		{
+			// with no range the number is 0 (an attack at no strength: a unit with 1 or 2 thirds of a move left and an
+			// attack of 1, such as a militia, which then always loses), not a division by zero
+			if (maxValue <= 0)
+				return 0;
+
 			return (int)((this.InternalSample() >> 1) % maxValue);
 		}
 

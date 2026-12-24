@@ -28,6 +28,7 @@ namespace OpenCiv1.Graphics
 			Stream fonts1 = new GZipStream(new MemoryStream(fonts), CompressionMode.Decompress);
 			//Stream fonts1 = new MemoryStream(fonts);
 			this.fonts = GFonts.Deserialize(fonts1);
+			this.fonts.AddOverhangPixels();
 
 			fonts1.Close();
 			
@@ -297,6 +298,14 @@ namespace OpenCiv1.Graphics
 
 		public void F0_VGA_07d8_DrawImage(CRectangle srcRect, int xFrom, int yFrom, int width, int height, CRectangle dstRect, int xTo, int yTo)
 		{
+			// a whole screen copied (to keep or put back what is on it): the whole width of a wide screen, with whether it shows the map
+			bool wholeScreen = IsWholeScreen(srcRect, xFrom, yFrom, width, height) && IsWholeScreen(dstRect, xTo, yTo, width, height);
+
+			if (wholeScreen)
+			{
+				width = OpenCiv1Game.ScreenWidth;
+			}
+
 			int iXOffsetFrom = srcRect.Left + xFrom;
 			int iYOffsetFrom = srcRect.Top + yFrom;
 			int iXOffsetTo = dstRect.Left + xTo;
@@ -314,6 +323,9 @@ namespace OpenCiv1.Graphics
 						GBitmap destBitmap = this.screens.GetValueByKey(dstRect.ScreenID);
 
 						destBitmap.DrawBitmap(iXOffsetTo, iYOffsetTo, srcBitmap, new GRectangle(iXOffsetFrom, iYOffsetFrom, width, height), false);
+
+						if (wholeScreen)
+							destBitmap.ShowsMap = srcBitmap.ShowsMap;
 					}
 				}
 				else
@@ -338,7 +350,7 @@ namespace OpenCiv1.Graphics
 				GRectangle rect = new GRectangle(x, y, width, height);
 				newBitmapID = this.nextBitmapID;
 
-				bitmap.CopyPalette(newBitmap);
+				newBitmap.CopyPalette(bitmap);
 
 				newBitmap.DrawBitmap(0, 0, bitmap, rect, false);
 
@@ -364,7 +376,8 @@ namespace OpenCiv1.Graphics
 					GRectangle rect = new GRectangle(x, y, width, height);
 					newBitmapID = this.nextBitmapID;
 
-					screen.CopyPalette(bitmap);
+					// the new bitmap gets the screen's colors (the other way round, the screen lost its own)
+					bitmap.CopyPalette(screen);
 
 					bitmap.DrawBitmap(0, 0, screen, rect, false);
 
@@ -449,8 +462,15 @@ namespace OpenCiv1.Graphics
 		public int LoadIcon(string filename)
 		{
 			byte[] aTemp;
-			GBitmap? bitmap = GBitmap.FromPICFile($"{OpenCiv1Game.ResourcePath}{filename}", out aTemp, true);
 			int bitmapID = -1;
+
+			TestProbe.PictureShown(Path.GetFileName(filename));
+
+			// optional pictures may be missing, the caller gets -1
+			if (!OpenCiv1Game.ResourceExists(filename))
+				return bitmapID;
+
+			GBitmap? bitmap = GBitmap.FromPICFile($"{OpenCiv1Game.ResourcePath}{filename}", out aTemp, true);
 
 			if (bitmap != null)
 			{
@@ -525,6 +545,11 @@ namespace OpenCiv1.Graphics
 			}
 		}
 
+		private static bool IsWholeScreen(CRectangle rect, int x, int y, int width, int height)
+		{
+			return rect.Left + x == 0 && rect.Top + y == 0 && width == 320 && height == 200;
+		}
+
 		public void F0_VGA_040a_FillRectangle(int screenID, GRectangle rect, byte frontColor, byte pixelMode)
 		{
 			// function body
@@ -532,7 +557,16 @@ namespace OpenCiv1.Graphics
 			{
 				lock (OpenCiv1Game.KeyboardAndMouseLock)
 				{
-					this.screens.GetValueByKey(screenID).FillRectangle(rect, frontColor, (PixelWriteModeEnum)pixelMode);
+					GBitmap screen = this.screens.GetValueByKey(screenID);
+
+					// the whole screen cleared: the whole width of a wide screen, which no longer shows the map
+					if (rect.X == 0 && rect.Y == 0 && rect.Width == 320 && rect.Height == 200)
+					{
+						rect = new GRectangle(0, 0, screen.Width, 200);
+						screen.ShowsMap = false;
+					}
+
+					screen.FillRectangle(rect, frontColor, (PixelWriteModeEnum)pixelMode);
 				}
 			}
 			else
@@ -576,6 +610,14 @@ namespace OpenCiv1.Graphics
 			int width = GetDrawStringSize(fontID, new string(ch, 1)).Width;
 
 			return width;
+		}
+
+		/// <summary>
+		/// The font with this ID (the default font 1 if there is none)
+		/// </summary>
+		public GFont GetFont(int fontID)
+		{
+			return this.fonts.GetValueByKey(this.fonts.ContainsKey(fontID) ? fontID : 1);
 		}
 
 		public GSize GetDrawStringSize(int fontID, string text)
@@ -640,6 +682,12 @@ namespace OpenCiv1.Graphics
 					GRectangle rect1 = new GRectangle(rect.Left + x, rect.Top + y, rect.Width, rect.Height);
 
 					screen.DrawString(text, font, rect1, rect.FrontColor, rect.BackColor, (PixelWriteModeEnum)rect.PixelMode);
+
+					if (TestProbe.CheckLayout && rect.ScreenID == 0)
+					{
+						GSize size = GetDrawStringSize(rect.FontID, text);
+						TestProbe.CheckDrawnText(screen, font, text, rect1, size.Width, size.Height, rect.FrontColor, (PixelWriteModeEnum)rect.PixelMode);
+					}
 				}
 			}
 			else

@@ -70,7 +70,9 @@ namespace OpenCiv1
 			// Instruction address 0x2459:0x011f, size: 5
 			int unitID = this.parent.MapManagement.F0_2aea_1458_GetCellActiveUnitID(cityX, cityY);
 
-			if (playerID == 0 && this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].AttackStrength <= 2 && !this.parent.Var_28bc)
+			// (a revolt, Var_28bc, is checked first: a city that goes over to the barbarians has no unit in it, unitID -1)
+			if (playerID == 0 && !this.parent.Var_28bc && unitID >= 0 &&
+				this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].AttackStrength <= 2)
 			{
 				// Instruction address 0x2459:0x0155, size: 5
 				this.parent.GameEngine.F0_1ade_018e_DeleteCity(cityID, cityX, cityY);
@@ -435,7 +437,20 @@ namespace OpenCiv1
 
 			MouseEvent mouseEvent;
 
-			while ((mouseEvent = this.parent.GetMouseEvent()).Buttons == MouseButtonsEnum.None && this.parent.kbhit() == 0) { }
+			TestProbe.WaitingForKey = true;
+
+			try
+			{
+				// a short sleep while waiting, so the wait does not keep a processor busy
+				while ((mouseEvent = this.parent.GetMouseEvent()).Buttons == MouseButtonsEnum.None && this.parent.kbhit() == 0)
+				{
+					Thread.Sleep(1);
+				}
+			}
+			finally
+			{
+				TestProbe.WaitingForKey = false;
+			}
 
 			if (mouseEvent.Buttons == MouseButtonsEnum.None && this.parent.getch() == 0)
 			{

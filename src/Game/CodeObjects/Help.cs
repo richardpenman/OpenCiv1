@@ -55,7 +55,8 @@ namespace OpenCiv1
 				TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(this.parent.GameData.Players[playerID].Units[unitID].Position.X,
 					this.parent.GameData.Players[playerID].Units[unitID].Position.Y);
 
-				bool showInstantAdvice = (this.parent.GameData.Terrains[(int)terrainType].Food + this.parent.GameData.Terrains[(int)terrainType].Production > 3) ? true : false;
+				// as the original: a square with 2 or more food and shields together (grassland and plains too)
+				bool showInstantAdvice = this.parent.GameData.Terrains[(int)terrainType].Food + this.parent.GameData.Terrains[(int)terrainType].Production >= 2;
 
 				// Instruction address 0x0000:0x0120, size: 5
 				int buildScore = this.parent.MapManagement.GetBuildLocationScore(this.parent.GameData.Players[playerID].Units[unitID].Position.X,
