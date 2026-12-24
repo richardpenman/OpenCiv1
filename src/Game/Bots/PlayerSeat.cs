@@ -346,6 +346,21 @@ namespace OpenCiv1.Bots
 					break;
 				}
 
+				// as the city window's list of improvements: one a turn, for a coin a shield (Civ1 only)
+				case "sell":
+				{
+					if (action.Improvement is not (>= 1 and <= 21) || !city.HasImprovement((ImprovementEnum)action.Improvement.Value))
+						throw new InvalidOperationException("the city does not have this");
+
+					if (city.Status.HasFlag(CityStatusEnum.ImprovementSoldThisTurn))
+						throw new InvalidOperationException("one improvement a turn");
+
+					Me.Coins += (short)(10 * Data.GetImprovementType(action.Improvement.Value).Cost);
+					city.RemoveImprovement((ImprovementEnum)action.Improvement.Value);
+					city.Status |= CityStatusEnum.ImprovementSoldThisTurn;
+					break;
+				}
+
 				case "work":
 				{
 					int free = (int)(city.WorkerFlags >>> 26);

@@ -43,7 +43,7 @@ Arena --human "python3 mybot.py" --difficulty 0
 The messages are those of OpenCiv2's bot protocol, version 2 (`docs/BOTS.md` there), so its Python client and its sample bots work
 unchanged. Differences: `talk`, airlifts, paradrops, `automate`, `save`, `screenshot`, `options` and
 `specialist` do not exist here and give an error as their result; the map's x is not doubled (`directions` in `hello` tells the
-steps); and `yields`, `buy_cost` and `coastal` of a city, and `squares` of `arrange`, are additions.
+steps); and `yields`, `buy_cost` and `coastal` of a city, and `squares` of `arrange`, are additions, as is the action `sell` (`city`, `improvement`).
 
 `Arena --client strategist` is the other end: it plays the strategist over standard input and output for a game that starts it.
 
