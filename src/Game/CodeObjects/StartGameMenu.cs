@@ -220,7 +220,7 @@ namespace OpenCiv1
 				F5_0000_07c7_InitPlayerData(i);
 			}
 
-			//F5_0000_0fe6();
+			F5_0000_0fe6_CompensatePoorStarts();
 
 			this.parent.GameData.PlayerFlags = (short)(0x1 << this.parent.GameData.HumanPlayerID);
 
@@ -368,7 +368,8 @@ namespace OpenCiv1
 		/// <param name="civilizations">The number of civilizations, from 3 to 7</param>
 		/// <param name="difficulty">0 (Chieftain) to 4 (Emperor); at 3 the computer pays the same costs as a human</param>
 		/// <param name="seed">The same seed gives the same world and the same random numbers</param>
-		public void StartBotGame(int civilizations, int difficulty, int seed)
+		/// <param name="humanSeat">The civilization that has the human player's place, for <see cref="OpenCiv1Game.Seat"/>, or 0 for none</param>
+		public void StartBotGame(int civilizations, int difficulty, int seed, int humanSeat = 0)
 		{
 			for (int i = 0; i < 3; i++)
 			{
@@ -385,6 +386,7 @@ namespace OpenCiv1
 			this.parent.Var_7efa_PlanetClimate = 1;
 			this.parent.Var_7efc_PlanetAge = 1;
 			this.parent.MapInitAndIntro.MakeMap();
+			this.parent.Graphics.NoScreen = true;
 
 			this.parent.GameData.DifficultyLevel = (short)difficulty;
 			this.parent.GameData.AIOpponentCount = (short)(civilizations - 1);
@@ -395,12 +397,28 @@ namespace OpenCiv1
 			this.parent.GameData.GameSettingFlags.EnemyMoves = false;
 			this.parent.GameData.GameSettingFlags.BuildPalace = false;
 			this.parent.GameData.NextPlayerHistoryRankingTurn = short.MaxValue;
-			this.parent.GameData.HumanPlayerID = 0;
+			this.parent.GameData.HumanPlayerID = (short)humanSeat;
 			this.parent.GameData.PlayerFlags = 0;
+
+			if (humanSeat != 0)
+				this.parent.GameData.Players[humanSeat].NationalityID = (short)humanSeat;
 
 			for (int i = 0; i < 8; i++)
 			{
 				F5_0000_07c7_InitPlayerData(i);
+			}
+
+			F5_0000_0fe6_CompensatePoorStarts();
+
+			if (humanSeat != 0)
+			{
+				// (as for a human who starts a game from the menus)
+				this.parent.GameData.PlayerFlags = (short)(0x1 << humanSeat);
+				this.parent.GameData.Players[humanSeat].TaxRate = 5;
+				this.parent.GameData.Players[humanSeat].ScienceTaxRate = 5;
+
+				if (difficulty == 0)
+					this.parent.GameData.Players[humanSeat].Coins = 50;
 			}
 
 			this.parent.GameData.PlayerIdentityFlags = 0;
@@ -598,7 +616,7 @@ namespace OpenCiv1
 						{
 							// Instruction address 0x0000:0x0b54, size: 5
 							if ((12 - (tryCount / 32)) > buildScore || distance < (10 - (tryCount / 64)) ||
-								this.parent.GameData.Continents[this.parent.MapManagement.F0_2aea_1942_GetGroupID(xStart, yStart)].BuildSiteCount < (32 - (this.parent.GameData.TurnCount / 32) + (tryCount / 64)) ||
+								this.parent.GameData.Continents[this.parent.MapManagement.F0_2aea_1942_GetGroupID(xStart, yStart)].BuildSiteCount < (32 - (this.parent.GameData.TurnCount / 16) - (tryCount / 64)) ||
 								(this.parent.GameData.Year > 0 && cityCount[this.parent.MapManagement.F0_2aea_1942_GetGroupID(xStart, yStart)] != 0)) goto L0a5e;
 						}
 
@@ -790,6 +808,81 @@ namespace OpenCiv1
 					}
 
 					F5_0000_07c7_InitPlayerData(playerID);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Rates every civilization's starting place, and gives those with a much worse one than the best a second Settlers
+		/// unit and free technologies
+		/// </summary>
+		private void F5_0000_0fe6_CompensatePoorStarts()
+		{
+			GameData data = this.parent.GameData;
+			int[] ratings = new int[8];
+			int bestRating = 0;
+
+			for (int i = 1; i < 8; i++)
+			{
+				if (data.Players[i].Units[0].UnitType == UnitTypeEnum.None)
+					continue;
+
+				GPoint start = data.Players[i].Units[0].Position;
+				int groupID = this.parent.MapManagement.F0_2aea_1942_GetGroupID(start.X, start.Y);
+				int nearest = int.MaxValue;
+
+				for (int j = 1; j < 8; j++)
+				{
+					GPoint other = data.Players[j].Units[0].Position;
+
+					if (j != i && data.Players[j].Units[0].UnitType != UnitTypeEnum.None &&
+						this.parent.MapManagement.F0_2aea_1942_GetGroupID(other.X, other.Y) == groupID)
+					{
+						nearest = Math.Min(nearest, this.parent.MapManagement.GetDistance(start, other));
+					}
+				}
+
+				ratings[i] = nearest < 10 ? 0 : nearest < 20 ? 1 : nearest != int.MaxValue ? 2 : 4;
+
+				int grasslandCount = 0;
+				int riverCount = 0;
+
+				for (int j = 0; j < 9; j++)
+				{
+					int x = this.parent.MapManagement.AdjustXPosition(start.X + this.parent.MoveDirections[j].X);
+					int y = start.Y + this.parent.MoveDirections[j].Y;
+
+					if (this.parent.MapManagement.ValidateMapCoordinates(x, y))
+					{
+						TerrainTypeEnum terrain = this.parent.MapManagement.GetTerrainType(x, y);
+						grasslandCount += terrain == TerrainTypeEnum.Grassland ? 1 : 0;
+						riverCount += terrain == TerrainTypeEnum.River ? 1 : 0;
+					}
+				}
+
+				ratings[i] += riverCount > 1 ? 2 : grasslandCount >= 3 ? 1 : 0;
+
+				int size = this.parent.MapManagement.F0_2aea_195d_GetMapGroupSize(start.X, start.Y) / 50;
+				ratings[i] += size < 2 ? 0 : size < 4 ? 1 : 2;
+
+				bestRating = Math.Max(bestRating, ratings[i]);
+			}
+
+			for (int i = 1; i < 8; i++)
+			{
+				if (data.Players[i].Units[0].UnitType == UnitTypeEnum.None)
+					continue;
+
+				if (bestRating - ratings[i] > 3)
+				{
+					ratings[i] += 3;
+					this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(i, UnitTypeEnum.Settler,
+						data.Players[i].Units[0].Position.X, data.Players[i].Units[0].Position.Y);
+				}
+
+				for (int j = ratings[i]; j < bestRating; j++)
+				{
+					this.parent.GameEngine.F0_1ade_1584_SelectNextResearchField(i, 0);
 				}
 			}
 		}

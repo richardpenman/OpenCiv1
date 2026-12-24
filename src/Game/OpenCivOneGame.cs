@@ -78,6 +78,9 @@ namespace OpenCiv1
 		/// </summary>
 		public bool BotsOnly { get; set; }
 
+		/// <summary>A bot in the human player's place, or null. Only in a game without a window (<see cref="BotsOnly"/>).</summary>
+		public Bots.PlayerSeat? Seat { get; set; }
+
 		/// <summary>The player whose spaceship arrived in a game of bots alone, or -1.</summary>
 		public int BotsSpaceWinner { get; set; } = -1;
 

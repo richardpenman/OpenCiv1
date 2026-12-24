@@ -100,7 +100,7 @@ namespace OpenCiv1
 						}
 					}
 
-					MapUnitRoles[this.parent.GameData.Cities[i].Position.X / 4, this.parent.GameData.Cities[i].Position.Y / 4] |= 
+					MapUnitRoles[this.parent.GameData.Players[playerID].Units[i].Position.X / 4, this.parent.GameData.Players[playerID].Units[i].Position.Y / 4] |=
 						(0x2 << (int)this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[i].UnitType].UnitRoleType);
 				}
 			}
@@ -175,7 +175,7 @@ namespace OpenCiv1
 								int groupID = this.parent.MapManagement.F0_2aea_1942_GetGroupID(
 									this.parent.GameData.Cities[i].Position.X, this.parent.GameData.Cities[i].Position.Y);
 
-								this.parent.GameData.Players[playerID].Continents[groupID].Attack =
+								this.parent.GameData.Players[playerID].Continents[groupID].Attack +=
 									this.parent.GameData.Units[this.parent.GameData.Cities[i].FirstFortifiedCityUnits[j] & 0x3f].DefenseStrength;
 								this.parent.GameData.Players[playerID].Continents[groupID].Defense +=
 									this.parent.GameData.Units[this.parent.GameData.Cities[i].FirstFortifiedCityUnits[j] & 0x3f].AttackStrength;
@@ -301,7 +301,7 @@ namespace OpenCiv1
 				}
 
 				if (((this.parent.GameData.Players[playerID].Continents[i].Attack + playerAttackStrength) * 2 > this.parent.GameData.Continents[i].Size ||
-						(this.parent.GameData.Players[playerID].Continents[i].CityCount + playerCityCount) * 64 + 2 > this.parent.GameData.Continents[i].BuildSiteCount) &&
+						(this.parent.GameData.Players[playerID].Continents[i].CityCount + playerCityCount) * 6 + 2 > this.parent.GameData.Continents[i].BuildSiteCount) &&
 					this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Mapmaking))
 				{
 					this.parent.GameData.Players[playerID].Continents[i].Strategy = UnitStrategyTypeEnum.SeaTransport;
@@ -427,7 +427,7 @@ namespace OpenCiv1
 								{
 									distance = (unitThresholds[j] * distance) / (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy + 1);
 
-									if ((this.parent.GameData.Players[playerID].Units[i].Status & (UnitStatusEnum.Sentry | UnitStatusEnum.SettlerBuildRoadOrRail)) == UnitStatusEnum.None)
+									if ((this.parent.GameData.Players[playerID].Units[i].Status & (UnitStatusEnum.Fortifying | UnitStatusEnum.Fortified)) == UnitStatusEnum.None)
 									{
 										if (distance < minimumDistance)
 										{
@@ -459,7 +459,7 @@ namespace OpenCiv1
 										distance = (distance * 2) / (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy + 1);
 									}
 
-									if ((this.parent.GameData.Players[playerID].Units[i].Status & (UnitStatusEnum.Sentry | UnitStatusEnum.SettlerBuildRoadOrRail)) == UnitStatusEnum.None)
+									if ((this.parent.GameData.Players[playerID].Units[i].Status & (UnitStatusEnum.Fortifying | UnitStatusEnum.Fortified)) == UnitStatusEnum.None)
 									{
 										if (distance < minimumDistance)
 										{
@@ -539,7 +539,7 @@ namespace OpenCiv1
 					return 'h';
 				}
 
-				if (unit.UnitType != UnitTypeEnum.Fighter || unit.GoToDestination.X == -1)
+				if (unit.UnitType == UnitTypeEnum.Fighter && unit.GoToDestination.X == -1)
 				{
 					if ((this.parent.GameData.Units[(int)unit.UnitType].MoveCount / 2) * 3 >= unit.RemainingMoves)
 					{
@@ -699,7 +699,7 @@ namespace OpenCiv1
 
 							for (int j = 0; j < 128; j++)
 							{
-								if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[j].PlayerID == playerID ||
+								if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[j].PlayerID == playerID &&
 									this.parent.MapManagement.GetDistance(this.parent.GameData.Cities[i].Position,
 										this.parent.GameData.Cities[j].Position) < 17)
 								{
@@ -826,7 +826,7 @@ namespace OpenCiv1
 							newUnitDirection = 0;
 						}
 
-						if (ownerPlayerID > 9 && (15 - nearestCityDistance) <= ownerPlayerID && !isUnitNear)
+						if (ownerPlayerID >= 8 && (15 - nearestCityDistance) <= ownerPlayerID && !isUnitNear)
 						{
 							if (unitRoleType == UnitStrategyTypeEnum.Settle)
 							{
@@ -1282,11 +1282,11 @@ namespace OpenCiv1
 										TerrainImprovementFlagsEnum terrainImprovements = this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitX, unitY);
 
 										// Build a road on a cell that does not have one yet, when the cell is
-										// either already improved or is terrain that is cheap to build on
+										// already improved and is open terrain (as the original)
 										if ((terrainImprovements & TerrainImprovementFlagsEnum.Road) != TerrainImprovementFlagsEnum.Road &&
-											((terrainImprovements & (TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines)) != TerrainImprovementFlagsEnum.None ||
-											terrainType == TerrainTypeEnum.Invalid || terrainType == TerrainTypeEnum.Desert ||
-												terrainType == TerrainTypeEnum.Plains || terrainType == TerrainTypeEnum.Grassland))
+											((terrainImprovements & (TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines)) != TerrainImprovementFlagsEnum.None &&
+											(terrainType == TerrainTypeEnum.Invalid || terrainType == TerrainTypeEnum.Desert ||
+												terrainType == TerrainTypeEnum.Plains || terrainType == TerrainTypeEnum.Grassland)))
 										{
 											unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 
@@ -1346,8 +1346,8 @@ namespace OpenCiv1
 												this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Hills ||
 												this.parent.MapManagement.F0_2aea_1836_CellHasSpecialResource(newX, newY))
 											{
-												if (this.parent.MapManagement.GetDistance(newX - this.parent.GameData.Cities[nearestCityID].Position.X,
-													newY - this.parent.GameData.Cities[nearestCityID].Position.Y) < 3)
+												// (not the corners two squares off: a city cannot work them)
+												if (this.parent.MapManagement.IsCitySquare(this.parent.GameData.Cities[nearestCityID].Position, newX, newY))
 												{
 													unit.GoToDestination = new(newX, newY);
 
@@ -1361,7 +1361,7 @@ namespace OpenCiv1
 						}
 
 						if ((this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitX, unitY) & TerrainImprovementFlagsEnum.Road) != TerrainImprovementFlagsEnum.Road &&
-							terrainType != TerrainTypeEnum.River || this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.BridgeBuilding))
+							(terrainType != TerrainTypeEnum.River || this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.BridgeBuilding)))
 						{
 							if (((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
 							{
@@ -1422,7 +1422,8 @@ namespace OpenCiv1
 							}
 						}
 					}
-					else
+
+					// Nothing to do here: look for a place in another part of the continent, by land as at sea
 					{
 						if (unit.GoToDestination.X != -1)
 						{
@@ -2277,9 +2278,9 @@ namespace OpenCiv1
 					}
 
 					unit.GoToDestination = this.parent.GameData.Cities[cityID].Position;
-
-					return '\x0';
 				}
+
+				return '\x0';
 			}
 
 			nearestCityID = this.parent.MapManagement.FindNearestCity(unitX, unitY);
@@ -2496,7 +2497,9 @@ namespace OpenCiv1
 								attackScore += ((playerID == activeUnitPlayerID) ? 99 : -99);
 							}
 
-							attackScore += this.parent.GameData.Terrains[(int)terrainType].MovementCost + this.parent.GameRNG.Next(4) + (nearestDistance * 4);
+							attackScore += this.parent.GameData.Terrains[(int)terrainType].MovementCost + this.parent.GameRNG.Next(4) +
+								(this.parent.MapManagement.GetDistance(new GPoint(newX, newY),
+									this.parent.GameData.Cities[this.parent.MapManagement.FindNearestCity(newX, newY)].Position) * 4);
 
 							if (attackScore > bestScore)
 							{

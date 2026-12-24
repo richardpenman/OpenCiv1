@@ -70,7 +70,8 @@ namespace OpenCiv1
 			// function body
 			int cityPlayerID = this.parent.GameData.Cities[cityID].PlayerID;
 			
-			if (cityPlayerID == this.parent.GameData.HumanPlayerID)
+			// (a bot in the human's seat keeps its units: it knows them by their numbers)
+			if (cityPlayerID == this.parent.GameData.HumanPlayerID && this.parent.Seat == null)
 			{
 				bool oldValue = this.parent.Var_70d8;
 				bool skipFirstUnit = true;
@@ -270,6 +271,13 @@ namespace OpenCiv1
 					{
 						// Instruction address 0x1866:0x0635, size: 5
 						this.parent.Diplomacy.F0_2517_0737_UpdateDiplomacyStatus(playerID, activeUnitPlayerID, x, y);
+
+							// after a peace treaty the other civilization's units near the human's cities are gone: one of these two may be
+							if (this.parent.GameData.Players[playerID].Units[unitID].UnitType == UnitTypeEnum.None)
+								return;
+
+							if (this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType == UnitTypeEnum.None)
+								continue;
 
 						if (!this.parent.GameData.Players[playerID].Diplomacy[activeUnitPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
 						{
@@ -1586,9 +1594,9 @@ namespace OpenCiv1
 								this.parent.GameData.Players[playerID].Units[unitID].Position.X,
 								this.parent.GameData.Players[playerID].Units[unitID].Position.Y) & 0x7;
 
-							if (playerID1 == 0 && nearestCityDistance < 6)
+							if (playerID1 > 4)
 							{
-								// only if no player owns this land and the distance is less than 6 moves from the nearest city
+								// only on good land: land without an owner has its value for a city there, from 8 to 15
 								F0_1866_1931_TribeHutFoundAdvancedTribe(playerID, unitID);
 							}
 							else

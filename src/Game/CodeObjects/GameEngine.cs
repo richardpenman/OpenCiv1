@@ -110,12 +110,13 @@ namespace OpenCiv1
 						// Instruction address 0x1238:0x01ef, size: 3
 						F0_1238_107e_ReportHumanTaxAndPopulation();
 
-						if (((currentPlayer.CityCount == 0 && currentPlayer.SettlerCount == 0) || TestProbe.ForcedDefeat) && !this.parent.BotsOnly)
+						if (((currentPlayer.CityCount == 0 && currentPlayer.SettlerCount == 0) || TestProbe.ForcedDefeat) && (!this.parent.BotsOnly || this.parent.Seat != null))
 						{
 							TestProbe.ForcedDefeat = false;
 
 							// Human player lost the game
-							this.parent.MainIntro.F2_0000_152a_EndGame_PlayerLost();
+							if (!this.parent.BotsOnly)
+								this.parent.MainIntro.F2_0000_152a_EndGame_PlayerLost();
 
 							// Game state = player lost (-1)
 							this.parent.Var_dc48_GameEndType = -1;
@@ -471,7 +472,8 @@ namespace OpenCiv1
 					this.parent.BotsSpaceWinner = playerIDSpaceVictory;
 				}
 
-				if (playerIDSpaceVictory != -1 || this.parent.GameData.Year >= 2100)
+				if (playerIDSpaceVictory != -1 || this.parent.Var_b884 != 0 ||
+					this.parent.GameData.Year >= 2100 - (this.parent.Seat != null ? 20 * this.parent.GameData.DifficultyLevel : 0))
 				{
 					this.parent.Var_dc48_GameEndType = 1;
 				}
@@ -1472,7 +1474,7 @@ namespace OpenCiv1
 
 			for (int i = 0; i < 128; i++)
 			{
-				if (this.parent.GameData.Cities[i].Status == CityStatusEnum.Invalid || this.parent.GameData.Cities[i].PlayerID == playerID)
+				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{
 					do
 					{
@@ -1635,7 +1637,7 @@ namespace OpenCiv1
 				this.parent.UnitManagement.F0_1866_1643_DeleteNonLandUnitsInStack(playerID, activeUnitID);
 			}
 
-			for (int i = 0; i < 49; i++)
+			for (int i = 0; i < 45; i++)
 			{
 				GPoint direction = this.parent.MoveDirections[i];
 
@@ -1649,7 +1651,7 @@ namespace OpenCiv1
 					int nearestCity = this.parent.MapManagement.FindNearestCity(newX, newY);
 					int nearestCityDistance = (nearestCity >= 0) ? this.parent.MapManagement.GetDistance(newX, newY, this.parent.GameData.Cities[nearestCity].Position) : int.MaxValue;
 
-					if (i < 21 || nearestCityDistance > 5)
+					if (i < 21 || nearestCityDistance > 3)
 					{
 						// Instruction address 0x1ade:0x037d, size: 5
 						this.parent.MapManagement.SetPlayerLandOwnership(newX, newY, this.parent.MapManagement.GetBuildLocationScore(newX, newY));
@@ -1844,6 +1846,13 @@ namespace OpenCiv1
 
 						buildListCount++;
 					}
+				}
+
+				// the bot in the human's seat asks for the list and gives its orders as actions
+				if (playerID == this.parent.GameData.HumanPlayerID && this.parent.Seat != null)
+				{
+					this.parent.Seat.BuildOptions = buildIDList[1..buildListCount];
+					return this.parent.GameData.Cities[cityID].CurrentProductionID;
 				}
 
 				if (playerID == this.parent.GameData.HumanPlayerID &&
@@ -2052,7 +2061,7 @@ namespace OpenCiv1
 
 													if (this.parent.GameData.Units[buidID].UnitRoleType != UnitStrategyTypeEnum.SeaTransport || continentStrategy == UnitStrategyTypeEnum.SeaTransport)
 													{
-														if (continentStrategy == UnitStrategyTypeEnum.SeaTransport)
+														if (this.parent.GameData.Units[buidID].UnitRoleType == UnitStrategyTypeEnum.SeaTransport)
 														{
 															buildScore = (3 * buildScore) / 2;
 														}
@@ -2173,7 +2182,7 @@ namespace OpenCiv1
 								case 1:
 									if (this.parent.GameData.HumanPlayerID > 0 &&
 										!this.parent.GameData.Players[playerID].Diplomacy[this.parent.GameData.HumanPlayerID].HasFlag(DiplomacyFlagsEnum.Peace) &&
-										this.parent.GameData.Players[playerID].UnitsInProduction[(int)UnitTypeEnum.Caravan] <= 0)
+										this.parent.GameData.Players[playerID].UnitsInProduction[(int)UnitTypeEnum.Diplomat] <= 0)
 									{
 										int local_4a = this.parent.GameRNG.Next(5);
 
@@ -2784,6 +2793,13 @@ namespace OpenCiv1
 					}
 
 					// Instruction address 0x1ade:0x1c70, size: 5
+					if (this.parent.Seat != null)
+					{
+						int choice = this.parent.Seat.ChooseResearch(researchIDList[..researchFieldCount]);
+						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID = (short)researchIDList[choice];
+						break;
+					}
+
 					int newResearchSelection = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(researchList.ToString(), 80, 64, true, true, true);
 
 					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
@@ -3002,7 +3018,7 @@ namespace OpenCiv1
 						if (!F0_1ade_22b5_PlayerHasTechnology(greatLibraryPlayerID, technology))
 						{
 							// Instruction address 0x1ade:0x2265, size: 5
-							if (!this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(greatLibraryPlayerID, WonderEnum.GreatLibrary))
+							if (this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(greatLibraryPlayerID, WonderEnum.GreatLibrary))
 							{
 								int playerCount = 0;
 

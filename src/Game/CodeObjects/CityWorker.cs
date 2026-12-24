@@ -1026,7 +1026,7 @@ namespace OpenCiv1
 
 										if ((this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) == 0 && this.parent.GameData.AISpaceshipSuccessRate >= 40)
 										{
-											if (spaceshipState == 0)
+											if (spaceshipState != 0)
 											{
 												this.parent.Spaceship.F18_0000_15c3_LaunchSpaceshipDialog(this.Var_6548_PlayerID);
 											}

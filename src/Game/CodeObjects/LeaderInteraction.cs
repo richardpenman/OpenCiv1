@@ -962,7 +962,8 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F6_0000_16ac()");
 
 			// function body
-			F6_0000_233c_FreeGovernmentResources();
+			if (!this.parent.BotsOnly)
+				F6_0000_233c_FreeGovernmentResources();
 
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
 
@@ -983,8 +984,22 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public int F6_0000_16cd_MeetWithEmissary(int playerID, int x, int y)
 		{
-			if (this.parent.BotsOnly)
+			if (this.parent.BotsOnly && this.parent.Seat == null)
 				return -1;
+
+			if (this.parent.Seat != null)
+			{
+				if (this.parent.Var_d804 == 0)
+				{
+					this.parent.Var_d804 = 1;
+
+					// (a talk the bot asked for itself has begun already)
+					if (!this.parent.Seat.MeetLeader(playerID, this.parent.Var_3934 == 0))
+						this.parent.Var_3934 = -1;
+				}
+
+				return this.parent.Var_3934;
+			}
 
 			//this.CPU.Log.EnterBlock($"F6_0000_16cd({playerID}, {x}, {y})");
 

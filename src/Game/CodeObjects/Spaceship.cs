@@ -164,7 +164,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F18_0000_0259({playerID}, {param2}, {param3})");
 
 			// function body
-			bool showSpacheshipDetails = (playerID == this.parent.GameData.HumanPlayerID || this.parent.GameData.GameSettingFlags.EnemyMoves) ? true : false;
+			bool showSpacheshipDetails = !this.parent.BotsOnly && (playerID == this.parent.GameData.HumanPlayerID || this.parent.GameData.GameSettingFlags.EnemyMoves);
 
 			if (showSpacheshipDetails)
 			{
@@ -294,7 +294,7 @@ namespace OpenCiv1
 
 			yPosition += 8;
 
-			if (showSpacheshipDetails)
+			if (playerID == this.parent.GameData.HumanPlayerID || this.parent.GameData.GameSettingFlags.EnemyMoves)
 			{
 				// Instruction address 0x0000:0x06a5, size: 5
 				spaceshipSuccess = (this.parent.CommonTools.CheckValueRange(spaceshipSupport, 0, 100) * spaceshipSuccess) / 100;

@@ -210,6 +210,10 @@ namespace OpenCiv1
 						this.parent.StartGameMenu.F5_0000_1ba2_ChangeGovernment();
 					}
 				}
+				else if (this.parent.Seat != null)
+				{
+					this.parent.GameData.Players[playerID].GovernmentType = this.parent.Seat.ChooseGovernment();
+				}
 				else
 				{
 					int local_14 = 0;
@@ -366,13 +370,14 @@ namespace OpenCiv1
 					}
 				}
 
+				bool firstContact = !this.parent.GameData.Players[playerID1].Diplomacy[playerID2].HasFlag(DiplomacyFlagsEnum.Contact);
+
 				this.parent.GameData.Players[playerID1].Diplomacy[playerID2] |= DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.FormalContact;
 				this.parent.GameData.Players[playerID2].Diplomacy[playerID1] |= DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.FormalContact;
 
 				if (playerID1 != this.parent.GameData.HumanPlayerID && playerID2 != this.parent.GameData.HumanPlayerID)
 				{
-					if (((playerID1 + playerID2 + this.parent.GameData.TurnCount) & 0x3) == 0 ||
-						!this.parent.GameData.Players[playerID1].Diplomacy[playerID2].HasFlag(DiplomacyFlagsEnum.Contact))
+					if (((playerID1 + playerID2 + this.parent.GameData.TurnCount) & 0x3) == 0 || firstContact)
 					{
 						if (!this.parent.GameData.Players[playerID1].Diplomacy[playerID2].HasFlag(DiplomacyFlagsEnum.Vendetta) &&
 							!this.parent.GameData.Players[playerID2].Diplomacy[playerID1].HasFlag(DiplomacyFlagsEnum.Vendetta))
@@ -410,8 +415,7 @@ namespace OpenCiv1
 								}
 							}
 
-							if (this.parent.GameData.Players[playerID1].Diplomacy[playerID2].HasFlag(DiplomacyFlagsEnum.Peace) &&
-								this.parent.GameData.Players[playerID1].Diplomacy[playerID2].HasFlag(DiplomacyFlagsEnum.Contact))
+							if (this.parent.GameData.Players[playerID1].Diplomacy[playerID2].HasFlag(DiplomacyFlagsEnum.Peace) || firstContact)
 							{
 								if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Diplomacy[playerID1].HasFlag(DiplomacyFlagsEnum.EmbassyEstablished) ||
 									this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Diplomacy[playerID2].HasFlag(DiplomacyFlagsEnum.EmbassyEstablished))

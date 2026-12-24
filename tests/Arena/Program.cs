@@ -9,15 +9,17 @@ namespace OpenCiv1.Arena
 	/// </summary>
 	internal static class Program
 	{
-		private sealed record Seat(string Bot, int Score, int Cities, int Citizens, int Technologies, bool Alive);
+		internal sealed record Seat(string Bot, int Score, int Cities, int Citizens, int Technologies, bool Alive);
 
 		private sealed record Result(Seat[] Seats, int Winner, bool BySpaceship, int Turns, uint Fingerprint);
 
 		private static int Main(string[] args)
 		{
 			string first = "classic", second = "classic";
-			int worlds = 4, civilizations = 6, difficulty = 3, turns = 600, seed = 1;
+			int worlds = 4, civilizations = 7, difficulty = 3, turns = 600, seed = 1;
 			bool verify = false;
+			string? human = null;
+			string? log = null;
 
 			try
 			{
@@ -31,10 +33,15 @@ namespace OpenCiv1.Arena
 						case "--difficulty": difficulty = Math.Clamp(int.Parse(args[++i]), 0, 4); break;
 						case "--turns": turns = int.Parse(args[++i]); break;
 						case "--seed": seed = int.Parse(args[++i]); break;
+						case "--human": human = args[++i]; break;
+						case "--log": log = args[++i]; break;
 						case "--verify": verify = true; break;
 						default: throw new ArgumentException($"Unknown option {args[i]}");
 					}
 				}
+
+				if (human != null)
+					SeatBotList.Create(human);
 
 				BotList.Create(first);
 				BotList.Create(second);
@@ -43,6 +50,7 @@ namespace OpenCiv1.Arena
 			{
 				Console.Error.WriteLine(e.Message);
 				Console.Error.WriteLine("Arena [--bots A B] [--worlds N] [--civs 3-7] [--difficulty 0-4] [--turns N] [--seed N] [--verify]");
+				Console.Error.WriteLine("Arena --human BOT [--worlds N] [--civs 3-7] [--difficulty 0-4] [--turns N] [--seed N] [--log FILE]");
 				return 2;
 			}
 
@@ -55,6 +63,9 @@ namespace OpenCiv1.Arena
 
 			try
 			{
+				if (human != null)
+					return SeatGames.Run(human, seed, worlds, civilizations, difficulty, turns, log);
+
 				return verify ? Verify(seed, worlds, civilizations, difficulty, turns) : Compare(first, second, seed, worlds, civilizations, difficulty, turns);
 			}
 			finally
@@ -182,7 +193,7 @@ namespace OpenCiv1.Arena
 		}
 
 		/// <summary>A civilization's state, with the score by which the game itself ranks the players.</summary>
-		private static Seat Describe(OpenCiv1Game game, int playerID)
+		internal static Seat Describe(OpenCiv1Game game, int playerID)
 		{
 			GameData data = game.GameData;
 			Player player = data.Players[playerID];

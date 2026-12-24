@@ -14,6 +14,27 @@ namespace OpenCiv1
 			this.parent = parent;
 		}
 
+		// the one command to carry out for the bot in the human's seat, or no unit (-1)
+		private int seatUnitID = -1;
+		private int seatCommand = 0;
+
+		/// <summary>Carries out one command of the human player's, as if its key had been pressed, for the bot in its seat.</summary>
+		/// <param name="unitID"></param>
+		/// <param name="command">1 to 8 move, a letter is that key's command, 0 follows the unit's Go To</param>
+		public void RunCommand(int unitID, int command)
+		{
+			(this.seatUnitID, this.seatCommand) = (unitID, command);
+
+			try
+			{
+				F0_1403_000e_PlayerTurn(this.parent.GameData.HumanPlayerID);
+			}
+			finally
+			{
+				this.seatUnitID = -1;
+			}
+		}
+
 		/// <summary>
 		/// This function handles given Player turn. All unit movements, keyboard and mouse events
 		/// </summary>
@@ -45,7 +66,9 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 0; i < 128; i++)
+			bool commandOnly = this.seatUnitID != -1;
+
+			for (int i = 0; i < 128 && !commandOnly; i++)
 			{
 				if (this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.None && this.parent.Var_df60 != 1)
 				{
@@ -65,7 +88,14 @@ namespace OpenCiv1
 
 			this.parent.RefreshScreenMap = false;
 
+			if (playerID == this.parent.GameData.HumanPlayerID && this.parent.Seat != null && !commandOnly)
+			{
+				this.parent.Seat.PlayTurn();
+				return;
+			}
+
 			int command;
+			int unitMoveRetryCount = 0;
 			int maxUnitID = 127;
 			bool flag2 = true;
 			bool flag3 = false;
@@ -74,12 +104,24 @@ namespace OpenCiv1
 			bool flag6 = false;
 			bool flag7 = false;
 
-		Label17:
 			int unitID = 0;
+
+			if (commandOnly)
+			{
+				unitID = this.seatUnitID;
+				command = this.seatCommand;
+				goto Label151;
+			}
+
+		Label17:
+			unitID = 0;
 			flag2 = true;
 			goto Label19;
 
 		Label18:
+			if (commandOnly)
+				return;
+
 			unitID++;
 
 		Label19:
@@ -215,7 +257,7 @@ namespace OpenCiv1
 				this.parent.CommonTools.ClearKeyboardAndMouseEvents();
 			}*/
 
-			int unitMoveRetryCount = 0;
+			unitMoveRetryCount = 0;
 
 			if (flag3)
 			{
@@ -1102,11 +1144,9 @@ namespace OpenCiv1
 								// Instruction address 0x1403:0x14ee, size: 5
 								F0_1403_3f13_DrawVisibleCellWithUnit(playerID, unitID);
 
-								int oldSpecialMoves = unit.SpecialMoves;
-
 								unit.SpecialMoves++;
 
-								if ((((terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Road)) ? 4 : 2) * this.parent.GameData.Terrains[(int)terrainType].MovementCost) <= oldSpecialMoves)
+								if ((((terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Road)) ? 4 : 2) * this.parent.GameData.Terrains[(int)terrainType].MovementCost) <= unit.SpecialMoves)
 								{
 									// Instruction address 0x1403:0x154b, size: 5
 									this.parent.MapManagement.F0_2aea_1653_SetTerrainImprovements(
@@ -1612,7 +1652,13 @@ namespace OpenCiv1
 
 		Label722:
 			if (unitID < 128 && (unitID == -1 || this.parent.GameData.Players[playerID].Units[unitID].RemainingMoves > 0) &&
-				!flag7 && this.parent.Var_dc48_GameEndType == 0) goto Label59;
+				!flag7 && this.parent.Var_dc48_GameEndType == 0)
+			{
+				if (commandOnly)
+					return;
+
+				goto Label59;
+			}
 
 			if (unitID < 128)
 			{
@@ -2113,7 +2159,7 @@ namespace OpenCiv1
 						playerID != this.parent.GameData.HumanPlayerID && !newImprovements.HasFlag(TerrainImprovementFlagsEnum.City))
 					{
 						if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land ||
-							(this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water &&
+							(this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Air &&
 								unit.SpecialMoves != 0))
 						{
 							if (((unit.RemainingMoves != 0) ? 4 : 2) <= this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, newActiveUnitID, UnitStackValueTypeEnum.UnitCount))
@@ -2229,7 +2275,7 @@ namespace OpenCiv1
 					unit.VisibleByPlayer = 0;
 
 					if (playerID != this.parent.GameData.HumanPlayerID &&
-						this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Water)
+						this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Air)
 					{
 						unit.ClearStatusFlags(UnitStatusEnum.Sentry | UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.Fortifying |
 							 UnitStatusEnum.Fortified | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest);
@@ -2328,6 +2374,10 @@ namespace OpenCiv1
 					this.parent.MapManagement.F0_2aea_138c_SetCityOwner(newX, newY, playerID);
 					// Instruction address 0x1403:0x3079, size: 5
 					this.parent.UnitManagement.F0_1866_01dc_UpdateUnitVisibility(newX, newY, playerID, unitID, true);
+
+					// (sent away after a peace treaty)
+					if (unit.UnitType == UnitTypeEnum.None)
+						return;
 
 					if (this.parent.MapManagement.F0_2aea_1894_CellHasMinorTribeHut(newX, newY, newTerrainType))
 					{

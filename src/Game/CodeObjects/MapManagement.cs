@@ -425,6 +425,14 @@ namespace OpenCiv1
 			// function body
 			this.parent.Var_1ae0 = 0;
 
+			// nobody to draw it for
+			if (this.parent.BotsOnly)
+			{
+				this.parent.Var_d4cc_MapViewX = this.parent.MapManagement.AdjustXPosition(x);
+				this.parent.Var_d75e_MapViewY = this.parent.CommonTools.CheckValueRange(y, 0, 38);
+				return;
+			}
+
 			this.parent.Menus.F0_1238_0fea_DrawMainMenu();
 			this.parent.GameEngine.F0_1238_107e_ReportHumanTaxAndPopulation();
 
@@ -1991,6 +1999,14 @@ namespace OpenCiv1
 			}
 
 			return Math.Max(size.Width, size.Height);
+		}
+
+		/// <summary>Is the square one of the 21 a city there works?</summary>
+		public bool IsCitySquare(GPoint city, int x, int y)
+		{
+			GSize offset = GSize.Abs(new GSize(GetDistanceOffset(city, new GPoint(x, y))));
+
+			return offset.Width <= 2 && offset.Height <= 2 && offset.Width + offset.Height < 4;
 		}
 
 		public GPoint GetDistanceOffset(GPoint start, GPoint end)

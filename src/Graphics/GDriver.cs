@@ -65,6 +65,9 @@ namespace OpenCiv1.Graphics
 			}
 		}
 
+		/// <summary>True when nobody sees the screen (a game between bots): lines and rectangles are not drawn then</summary>
+		public bool NoScreen { get; set; } = false;
+
 		/// <summary>
 		/// Free resource, shows Memory error dialog if an error happens
 		/// </summary>
@@ -537,6 +540,9 @@ namespace OpenCiv1.Graphics
 		public void F0_VGA_0599_DrawLine(CRectangle rect, int x1, int y1, int x2, int y2, ushort mode)
 		{
 			// function body
+			if (this.NoScreen)
+				return;
+
 			if (this.screens.ContainsKey(rect.ScreenID))
 			{
 				lock (OpenCiv1Game.KeyboardAndMouseLock)
@@ -565,6 +571,9 @@ namespace OpenCiv1.Graphics
 		public void F0_VGA_040a_FillRectangle(int screenID, GRectangle rect, byte frontColor, byte pixelMode)
 		{
 			// function body
+			if (this.NoScreen)
+				return;
+
 			if (this.screens.ContainsKey(screenID))
 			{
 				lock (OpenCiv1Game.KeyboardAndMouseLock)

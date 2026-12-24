@@ -325,6 +325,10 @@ namespace OpenCiv1
 		/// <returns>Adjusted Language item string</returns>
 		public string F0_2f4d_044f_GetTextFromKingSection(string topic, int maxWidth)
 		{
+			// (there are no texts without the original's files; the topic tells what the dialog is about)
+			if (this.parent.BotsOnly)
+				return topic + "\n";
+
 			//this.oCPU.Log.EnterBlock($"F0_2f4d_044f(0x{stringPtr:x4})");
 
 			// function body

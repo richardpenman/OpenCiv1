@@ -87,12 +87,13 @@ namespace OpenCiv1
 		{
 			Unit unit;
 
-			if (playerID > 0 && (this.parent.GameData.ActiveCivilizations & (1 << playerID)) != 0 && unitID >= 0 && unitID < 128 &&
+			if (playerID >= 0 && (this.parent.GameData.ActiveCivilizations & (1 << playerID)) != 0 && unitID >= 0 && unitID < 128 &&
 				(unit = this.parent.GameData.Players[playerID].Units[unitID]).UnitType != UnitTypeEnum.None)
 			{
 				unit.PlayerID = (short)playerID;
 
-				return GetNextGoToMove(unit, true);
+				// (barbarians, who have explored nothing, find their way anywhere, as in the original)
+				return GetNextGoToMove(unit, playerID != 0);
 			}
 
 			return -1;
@@ -261,6 +262,45 @@ namespace OpenCiv1
 		}
 
 		#region AStar (A*) Path finding algorithm
+		// the cells of the path search, used again for every search
+		private readonly AStarCell[,] pathCells = CreatePathCells();
+
+		private static AStarCell[,] CreatePathCells()
+		{
+			AStarCell[,] cells = new AStarCell[80, 50];
+
+			for (int i = 0; i < 80; i++)
+			{
+				for (int j = 0; j < 50; j++)
+				{
+					cells[i, j] = new AStarCell(i, j);
+				}
+			}
+
+			return cells;
+		}
+
+		/// <summary>
+		/// The first cell of the open list (sorted from the highest FCost to the lowest) whose FCost is this one or lower
+		/// </summary>
+		private static int FirstNotAbove(List<AStarCell> cells, double cost)
+		{
+			int low = 0;
+			int high = cells.Count;
+
+			while (low < high)
+			{
+				int middle = (low + high) / 2;
+
+				if (cells[middle].FCost <= cost)
+					high = middle;
+				else
+					low = middle + 1;
+			}
+
+			return low;
+		}
+
 		/// <summary>
 		/// A Function to find the shortest path between tho points according to AStar (A*) Algorithm
 		/// </summary>
@@ -389,14 +429,11 @@ namespace OpenCiv1
 						((destinationGroupType != group1 || destinationGroupType != group2) ? destinationGroupType : group3);
 				}
 
-				AStarCell[,] cells = new AStarCell[80, 50];
+				AStarCell[,] cells = this.pathCells;
 
-				for (int i = 0; i < cells.GetLength(0); i++)
+				foreach (AStarCell oldCell in cells)
 				{
-					for (int j = 0; j < cells.GetLength(1); j++)
-					{
-						cells[i, j] = new AStarCell(i, j);
-					}
+					oldCell.Reset();
 				}
 
 				// Create a sorted open list in descending order (sorted from higher to lower value)
@@ -420,6 +457,10 @@ namespace OpenCiv1
 					GPoint pos = cell.Position;
 
 					openCells.RemoveAt(openCells.Count - 1);
+
+					// (a blocked cell can be on the list more than once)
+					if (cell.IsCellClosed)
+						continue;
 
 					// Mark this cell as closed
 					cell.IsCellClosed = true;
@@ -460,7 +501,10 @@ namespace OpenCiv1
 									if (!newCell.IsCellClosed &&
 										(!testVisibility || (this.gameData.MapVisibility[newPos.X, newPos.Y] & (1 << unit.PlayerID)) != 0))
 									{
-										double newGCost = cell.GCost + VisibleMovementCost(unit.PlayerID, newPos.X, newPos.Y);
+										if (newCell.MovementCost < 0.0)
+											newCell.MovementCost = VisibleMovementCost(unit.PlayerID, newPos.X, newPos.Y);
+
+										double newGCost = cell.GCost + newCell.MovementCost;
 										double newHCost = map.GetDistance(newPos, unit.GoToDestination);
 										double newFCost = newGCost + newHCost;
 
@@ -474,28 +518,13 @@ namespace OpenCiv1
 											newCell.FCost = newFCost;
 											newCell.ParentPos = pos;
 
-											bool bAdded = false;
-
-											for (int k = 0; k < openCells.Count; k++)
-											{
-												if (openCells[k].FCost.CompareTo(newCell.FCost) <= 0)
-												{
-													openCells.Insert(k, newCell);
-													bAdded = true;
-													break;
-												}
-											}
-
-											if (!bAdded)
-											{
-												openCells.Add(newCell);
-											}
+											openCells.Insert(FirstNotAbove(openCells, newCell.FCost), newCell);
 										}
 										else if (newCell.FCost > newFCost)
 										{
 											// We have found a more favorable path
 											// First, remove existing cell from open cell list to avoid duplicates
-											for (int k = 0; k < openCells.Count; k++)
+											for (int k = FirstNotAbove(openCells, newCell.FCost); k < openCells.Count; k++)
 											{
 												if (openCells[k].Position == newPos)
 												{
@@ -510,22 +539,7 @@ namespace OpenCiv1
 											newCell.FCost = newFCost;
 											newCell.ParentPos = pos;
 
-											bool bAdded = false;
-
-											for (int k = 0; k < openCells.Count; k++)
-											{
-												if (openCells[k].FCost.CompareTo(newCell.FCost) <= 0)
-												{
-													openCells.Insert(k, newCell);
-													bAdded = true;
-													break;
-												}
-											}
-
-											if (!bAdded)
-											{
-												openCells.Add(newCell);
-											}
+											openCells.Insert(FirstNotAbove(openCells, newCell.FCost), newCell);
 										}
 									}
 								}
@@ -608,11 +622,22 @@ namespace OpenCiv1
 			public double GCost = double.MaxValue;
 			public double HCost = double.MaxValue;
 			public double FCost = double.MaxValue; // FCost = GCost + HCost
+			public double MovementCost = -1.0; // cost of entering the cell, when known
 			public bool IsCellClosed = false;
 
 			public AStarCell(int x, int y)
 			{
 				this.Position = new GPoint(x, y);
+			}
+
+			public void Reset()
+			{
+				this.ParentPos = new GPoint(-1);
+				this.GCost = double.MaxValue;
+				this.HCost = double.MaxValue;
+				this.FCost = double.MaxValue;
+				this.MovementCost = -1.0;
+				this.IsCellClosed = false;
 			}
 		}
 		#endregion
