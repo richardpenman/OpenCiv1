@@ -145,6 +145,7 @@ namespace OpenCiv1.Bots.Protocol
 			foreach (CityState city in this.turn.Cities.ToArray())
 				Content(city);
 
+			PlanCapital();
 			PlanShip();
 			SellForShip();
 
@@ -162,6 +163,9 @@ namespace OpenCiv1.Bots.Protocol
 
 			Buy();
 			Spaceship();
+
+			if (Environment.GetEnvironmentVariable("TRR") != null)
+				Log?.Invoke($"RES {this.turn.Civ.Researching} {this.turn.Civ.ResearchProgress}/{this.turn.Civ.ResearchCost} gold {this.turn.Civ.Gold} rates {this.turn.Civ.Tax}/{this.turn.Civ.Science}/{this.turn.Civ.Luxury} trade {this.turn.Cities.Sum(c => c.Trade)} science {this.turn.Cities.Sum(c => c.Science)} tax {this.turn.Cities.Sum(c => c.Tax)} upkeep {Upkeep()} lost {this.turn.Cities.Sum(Lost):0} palace {this.turn.Cities.Find(c => HasImprovement(c, "Palace"))?.Name ?? "NONE"} courts {this.turn.Cities.Count(c => HasImprovement(c, "Courthouse"))}");
 		}
 
 		private void Update(Turn now)
@@ -1155,6 +1159,9 @@ namespace OpenCiv1.Bots.Protocol
 			if (guard != null && ((guards == 0 && (this.turn.Number > GuardsFrom || this.explorers.Count > 0)) || ((threatened || Unready(city)) && guards < WantedGuards(city))))
 				return (guard.Id, null, "guard");
 
+			if (city.Index == this.palaceCity && city.CanBuild.Improvements.Contains(ImprovementID("Palace")))
+				return (null, ImprovementID("Palace"), "a new capital");
+
 			if (this.shipWork.TryGetValue(city.Index, out int work))
 				return (null, work, "ship");
 
@@ -1297,7 +1304,7 @@ namespace OpenCiv1.Bots.Protocol
 		}
 
 		// what lets a city grow and brings science
-		private static readonly string[] Basics = ["temple", "library", "marketplace", "aqueduct", "colosseum", "university", "bank", "factory", "citywalls"];
+		private static readonly string[] Basics = ["temple", "courthouse", "library", "marketplace", "aqueduct", "colosseum", "university", "bank", "factory", "citywalls"];
 		private static readonly int BasicsFrom = int.Parse(Environment.GetEnvironmentVariable("BAS") ?? "120");
 		private static readonly int UnitShields = int.Parse(Environment.GetEnvironmentVariable("USH") ?? "-99");
 
@@ -1417,6 +1424,49 @@ namespace OpenCiv1.Bots.Protocol
 
 		private static bool SiteCount => Environment.GetEnvironmentVariable("SCT") != "0";
 
+		private static readonly bool NewCapital = Environment.GetEnvironmentVariable("PAL") != "0";
+		private int palaceCity = -1;
+
+		/// <summary>
+		/// Without a capital most of the trade goes to corruption: a city in the middle of the others, that can build it soon and is
+		/// not at the border, gets a new palace.
+		/// </summary>
+		private void PlanCapital()
+		{
+			if (!NewCapital || this.turn.Cities.Count < 2 || this.turn.Cities.Exists(c => HasImprovement(c, "Palace")))
+			{
+				this.palaceCity = -1;
+				return;
+			}
+
+			if (this.turn.Cities.Exists(c => c.Index == this.palaceCity))
+				return;
+
+			int cost = this.hello.Improvements.First(i => i.Id == ImprovementID("Palace")).Cost;
+
+			double Rank(CityState city)
+			{
+				Dictionary<int, int> steps = this.world.Around(Place(city), 40).ToDictionary(a => a.At, a => a.Steps);
+
+				return this.turn.Cities.Average(c => Math.Min(steps.GetValueOrDefault(Place(c), 40), 40)) * 2 + Math.Min(120, Math.Max(0, cost - city.ShieldBox) / Math.Max(1.0, city.Shields)) +
+					(IsBorder(city) ? 10 : 0);
+			}
+
+			this.palaceCity = this.turn.Cities.MinBy(Rank)!.Index;
+			Log?.Invoke($"palace: a new capital at {this.turn.Cities.Find(c => c.Index == this.palaceCity)!.Name}");
+		}
+
+		private static readonly bool Courts = Environment.GetEnvironmentVariable("COU") != "0";
+
+		/// <summary>The trade of a city that goes to corruption, about</summary>
+		private double Lost(CityState city)
+		{
+			double earned = (city.Tax / (HasImprovement(city, "MarketPlace") ? 1.5 : 1) + city.Science / (HasImprovement(city, "Library") ? 1.5 : 1)) *
+				10 / Math.Max(1, this.turn.Civ.Tax + this.turn.Civ.Science);
+
+			return Math.Max(0, city.Trade - earned);
+		}
+
 		private double Worth(CityState city, Improvement improvement)
 		{
 			string name = Key(improvement.Name);
@@ -1438,7 +1488,7 @@ namespace OpenCiv1.Bots.Protocol
 				"bank" => trade * money * 0.5,
 				"granary" => city.Size < 8 && city.Food >= 2 ? 1.8 : 0,
 				"aqueduct" => city.Size >= 10 && city.Food > 0 ? 12 : 0,
-				"courthouse" => 0,
+				"courthouse" => Courts ? Lost(city) * 0.5 : 0,
 				"citywalls" => threatened ? 16 : IsBorder(city) && this.turn.Number > 60 ? StrongBorders ? WallsWorth : 6 : 0,
 				"colosseum" => unhappy && city.Size >= 5 ? citizen * 3 : 0,
 				"cathedral" => unhappy && city.Size >= 5 ? citizen * 3.5 : 0,
@@ -1652,6 +1702,9 @@ namespace OpenCiv1.Bots.Protocol
 			if (civ.Government < Republic && this.turn.Number < EarlyTaxUntil)
 				wantedIncome = Math.Max(wantedIncome, trade * EarlyTax);
 
+			if (this.turn.Cities.Exists(c => c.Index == this.palaceCity && Builds(c, "Palace")))
+				wantedIncome = Math.Max(wantedIncome, trade * 0.8);
+
 			if (this.turn.Number is > 165 and < 300 && this.turn.Cities.Exists(Unready))
 				wantedIncome = Math.Max(wantedIncome, trade * MobilizeTax);
 
@@ -1681,14 +1734,29 @@ namespace OpenCiv1.Bots.Protocol
 			int science = Math.Min(civ.MaxRate, 10 - luxury - tax);
 			tax = Math.Min(civ.MaxRate, 10 - luxury - science);
 
+			// small cities lose what doesn't divide: all of their trade for gold, then all of it for science
+			if (OneAtATime && luxury == 0 && this.turn.Cities.Sum(c => c.Trade) < this.turn.Cities.Count * SmallTrade && civ.MaxRate == 10 && tax > 0 && science > 0)
+			{
+this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
+				(tax, science) = this.collecting ? (10, 0) : (0, 10);
+			}
+
 			if (tax != civ.Tax || science != civ.Science)
 				Do(new BotAction { Action = "rates", Tax = tax, Science = science });
 		}
+
+		private static readonly bool OneAtATime = Environment.GetEnvironmentVariable("ONE") != "0";
+		private static readonly double SmallTrade = double.Parse(Environment.GetEnvironmentVariable("SMT") ?? "6");
+		private bool collecting = false;
 
 		/// <summary>Spends the gold above the reserve on what is most urgent.</summary>
 		private void Buy()
 		{
 			int reserve = Math.Min(Upkeep() * 2, 100) + SavingFor();
+
+			// (nothing is worth as much as a capital)
+			if (this.turn.Cities.Find(c => c.Index == this.palaceCity && Builds(c, "Palace")) is CityState seat && seat.ShieldBox > 0 && seat.BuyCost > this.turn.Civ.Gold)
+				reserve = 9999;
 
 			foreach (CityState city in this.turn.Cities.OrderBy(BuyRank).ToArray())
 			{
@@ -1698,7 +1766,7 @@ namespace OpenCiv1.Bots.Protocol
 				bool isGuard = city.Building.UnitType is int g && this.hello.UnitTypes[g] is { Domain: 0, Role: 1 };
 				bool empty = isGuard && this.turn.Number > 40 && !this.turn.Units.Exists(u => IsGuard(u) && Place(u) == Place(city));
 				bool urgent = empty || (isGuard && (this.danger[Place(city)] > 0 || Unready(city)) && Garrison(Place(city)) < WantedGuards(city));
-				int available = this.turn.Civ.Gold - (urgent ? 0 : reserve);
+				int available = this.turn.Civ.Gold - (urgent || Builds(city, "Palace") ? 0 : reserve);
 				int cost = city.Building.UnitType is int u ? this.hello.UnitTypes[u].Cost :
 					this.hello.Improvements.First(i => i.Id == city.Building.Improvement).Cost;
 				int left = cost - city.ShieldBox;
@@ -1839,6 +1907,9 @@ namespace OpenCiv1.Bots.Protocol
 				part == ImprovementID("SS Component") || part == ImprovementID("SS Module"));
 			bool boat = Colonies && city.Building.UnitType is int b && this.hello.UnitTypes[b] is { Domain: 2, Hold: > 0 };
 
+			if (Builds(city, "Palace"))
+				return -200;
+
 			return (guard && Garrison(Place(city)) == 0 ? -100 : this.danger[Place(city)] > 0 && guard ? 0 : ship ? 50 : boat ? 60 : settlers ? 100 : guard ? 200 : 300) + city.BuyCost * 0.2;
 		}
 
@@ -1904,7 +1975,7 @@ namespace OpenCiv1.Bots.Protocol
 		{
 			IEnumerable<string> plan = Colonies && Tactic == "D" ? ColonyPlan.Concat(this.neighbours ? WarPlan : []).Concat(ResearchPlan) : Tactic == "C" ? ConquestPlan.Concat(ResearchPlan) : Tactic is "W" or "D" && this.neighbours ? WarPlan.Concat(ResearchPlan) : this.neighbours && WarFrom < 600 ? ResearchPlan.Take(9).Concat(WarPlan).Concat(ResearchPlan) : Tactic == "M" ? ResearchPlan.Take(4).Append("Monarchy").Concat(ResearchPlan) : ResearchPlan;
 
-			if (RepublicFirst)
+			if (RepublicFirst || (OneAtATime && this.turn.Number >= 60 && this.turn.Cities.Sum(c => c.Trade) < 1.3 * this.turn.Cities.Sum(c => c.Size)))
 				plan = (this.neighbours ? new[] { "Alphabet", "Bronze Working", "Code of Laws", "Writing", "Literacy", "The Republic" } : ["Alphabet", "Code of Laws", "Writing", "Literacy", "The Republic"]).Concat(plan);
 
 			foreach (string goal in Direct && (this.known.Count >= DirectFrom || AdvancesToShip() <= DirectLeft) ? ShipPlanAdvances.Concat(plan) : plan)
