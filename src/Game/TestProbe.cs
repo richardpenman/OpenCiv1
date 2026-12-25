@@ -477,14 +477,15 @@ namespace OpenCiv1
 
 			static string Text(string value) => "\"" + System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(value) + "\"";
 
-			int keys;
+			int keys, clicks;
 
 			lock (OpenCiv1Game.KeyboardAndMouseLock)
 			{
 				keys = game.Keys.Count;
+				clicks = game.MouseEvents.Count(e => e.Buttons != MouseButtonsEnum.None);
 			}
 
-			json.Append($"{{\"running\":{(running ? "true" : "false")},\"changes\":{changes},\"keys\":{keys}");
+			json.Append($"{{\"running\":{(running ? "true" : "false")},\"changes\":{changes},\"keys\":{keys},\"clicks\":{clicks}");
 			json.Append($",\"menu\":{Text(Menu)},\"textBox\":{Text(TextBox)},\"waitingForKey\":{(WaitingForKey ? "true" : "false")},\"orders\":{(WaitingForOrders ? "true" : "false")},\"active\":{Text(ActiveUnit)}");
 			json.Append($",\"error\":{Text(error?.ToString() ?? "")}");
 			json.Append($",\"idleMs\":{Math.Min(IdleMilliseconds, 999999)}");

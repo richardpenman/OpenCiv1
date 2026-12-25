@@ -166,6 +166,11 @@ class Game:
 		it waits, such as the map's water). Without that signal (an older build) only the screen counts."""
 		self.wait('the game to take the keys', lambda s: s.get('keys', 1) == 0, 30)
 		start = time.time()
+		# a click it has not taken yet: on a busy machine the picture would show the screen before it (a screen that takes
+		# only keys leaves the click waiting, so this is no error)
+		while self.state().get('clicks', 0) > 0 and time.time() - start < 5:
+			time.sleep(0.05)
+		start = time.time()
 		last, since, idle_since = None, time.time(), None
 		while time.time() - start < limit:
 			self.check()
