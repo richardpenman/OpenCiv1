@@ -2032,7 +2032,7 @@ namespace OpenCiv1
 			int selectedDirection = 0;
 
 			// Instruction address 0x1866:0x244c, size: 5
-			minDistance = this.parent.MapManagement.GetDistance(
+			minDistance = this.parent.MapManagement.GetFineDistance(
 				this.parent.GameData.Players[playerID].Units[unitID].Position.X - x,
 				this.parent.GameData.Players[playerID].Units[unitID].Position.Y - y);
 
@@ -2056,7 +2056,7 @@ namespace OpenCiv1
 							this.parent.MapManagement.F0_2aea_1369_GetCityOwner(newX, newY) == playerID)
 						{
 							// Instruction address 0x1866:0x24da, size: 5
-							distance = this.parent.MapManagement.GetDistance(newX - x, newY - y);
+							distance = this.parent.MapManagement.GetFineDistance(newX - x, newY - y);
 
 							if (distance < minDistance)
 							{

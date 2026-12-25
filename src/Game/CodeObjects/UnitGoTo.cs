@@ -396,7 +396,7 @@ namespace OpenCiv1
 				int destinationUnitID = map.F0_2aea_1458_GetCellActiveUnitID(unit.GoToDestination.X, unit.GoToDestination.Y);
 				bool destinationIsTransportUnit = (destinationPlayerID >= 0 && destinationUnitID >= 0 && 
 					this.parent.UnitManagement.F0_1866_1380_GetStackUnitCount(destinationPlayerID, destinationUnitID, UnitStrategyTypeEnum.SeaTransport) > 0);
-				int goToDistance = map.GetDistance(unit.Position, unit.GoToDestination);
+				int goToDistance = map.GetMoveCount(unit.Position, unit.GoToDestination);
 
 				int startCityID = this.parent.MapManagement.GetCityByLocation(unit.Position.X, unit.Position.Y);
 				int destinationCityID = this.parent.MapManagement.GetCityByLocation(unit.GoToDestination.X, unit.GoToDestination.Y);
@@ -505,7 +505,7 @@ namespace OpenCiv1
 											newCell.MovementCost = VisibleMovementCost(unit.PlayerID, newPos.X, newPos.Y);
 
 										double newGCost = cell.GCost + newCell.MovementCost;
-										double newHCost = map.GetDistance(newPos, unit.GoToDestination);
+										double newHCost = map.GetMoveCount(newPos, unit.GoToDestination);
 										double newFCost = newGCost + newHCost;
 
 										// Make current cell the parent of the new successor cell

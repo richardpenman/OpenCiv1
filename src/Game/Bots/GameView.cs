@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenCiv1.Graphics;
 
 namespace OpenCiv1.Bots
 {
@@ -60,7 +61,7 @@ namespace OpenCiv1.Bots
 		public int CitySiteScore(int x, int y) =>
 			IsKnown(x, y) ? this.game.MapManagement.GetBuildLocationScore(WrapX(x), y) : -1;
 
-		public int Distance(int x, int y, int x1, int y1) => this.game.MapManagement.GetDistance(WrapX(x), y, WrapX(x1), y1);
+		public int Distance(int x, int y, int x1, int y1) => this.game.MapManagement.GetMoveCount(new GPoint(WrapX(x), y), new GPoint(WrapX(x1), y1));
 
 		/// <summary>The step of a direction from 1 to 8 (1 up, then clockwise).</summary>
 		public (int X, int Y) Step(int direction) => (this.game.MoveDirections[direction].X, this.game.MoveDirections[direction].Y);

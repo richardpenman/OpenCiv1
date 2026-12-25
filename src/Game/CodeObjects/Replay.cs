@@ -469,7 +469,7 @@ namespace OpenCiv1
 				if (this.playerIDs[i] != -1)
 				{
 					// Instruction address 0x0000:0x0a97, size: 5
-					int newDistance = GetReplayDistance(x - this.playerPositions[i].X, y - this.playerPositions[i].Y);
+					int newDistance = this.parent.MapManagement.GetDistance(x - this.playerPositions[i].X, y - this.playerPositions[i].Y);
 
 					if (newDistance < distance)
 					{
@@ -480,24 +480,6 @@ namespace OpenCiv1
 			}
 
 			return playerPositionIndex;
-		}
-
-		/// <summary>
-		/// The original's distance (the longer side and half the shorter, across the map's east-west seam), which the
-		/// replay keeps to colour each civilization's land: with the game's newer distance (the longer side alone) its
-		/// lands came out as squares cut off by straight lines.
-		/// </summary>
-		private static int GetReplayDistance(int width, int height)
-		{
-			width = Math.Abs(width);
-			height = Math.Abs(height);
-
-			if (width > MapManagement.XMedian)
-			{
-				width = MapManagement.MapSize.Width - width;
-			}
-
-			return (width > height) ? (height / 2) + width : (width / 2) + height;
 		}
 
 		/// <summary>

@@ -1919,86 +1919,121 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// Calculate the shortest map distance (number of moves) between two points in a two dimensional space (Chebyshev distance)
-		/// Before there was Euclidean distance also used, but we are in chessboard map so this is a better distance function to calculate distance between objects
+		/// The original game's map distance between two points: the longer side and half the shorter (rounded down).
+		/// This is not the number of moves, see GetMoveCount.
 		/// </summary>
 		/// <param name="pt1">The position of the source point</param>
 		/// <param name="x1">The position of the destination X coordinate</param>
 		/// <param name="y1">The position of the destination Y coordinate</param>
-		/// <returns>The shortest distance (number of moves in a two dimensional space)</returns>
+		/// <returns>The distance</returns>
 		public int GetDistance(GPoint pt1, int x1, int y1)
 		{
 			return GetDistance(pt1, new GPoint(x1, y1));
 		}
 
 		/// <summary>
-		/// Calculate the shortest map distance (number of moves) between two points in a two dimensional space (Chebyshev distance)
-		/// Before there was Euclidean distance also used, but we are in chessboard map so this is a better distance function to calculate distance between objects
+		/// The original game's map distance between two points: the longer side and half the shorter (rounded down).
+		/// This is not the number of moves, see GetMoveCount.
 		/// </summary>
 		/// <param name="x">The position of the start X coordinate</param>
 		/// <param name="y">The position of the start Y coordinate</param>
 		/// <param name="pt2">The position of the destination point</param>
-		/// <returns>The shortest distance (number of moves in a two dimensional space)</returns>
+		/// <returns>The distance</returns>
 		public int GetDistance(int x, int y, GPoint pt2)
 		{
 			return GetDistance(new GPoint(x, y), pt2);
 		}
 
 		/// <summary>
-		/// Calculate the shortest map distance (number of moves) between two points in a two dimensional space (Chebyshev distance)
-		/// Before there was Euclidean distance also used, but we are in chessboard map so this is a better distance function to calculate distance between objects
+		/// The original game's map distance between two points: the longer side and half the shorter (rounded down).
+		/// This is not the number of moves, see GetMoveCount.
 		/// </summary>
 		/// <param name="x">The position of the start X coordinate</param>
 		/// <param name="y">The position of the start Y coordinate</param>
 		/// <param name="x1">The position of the destination X coordinate</param>
 		/// <param name="y1">The position of the destination Y coordinate</param>
-		/// <returns>The shortest distance (number of moves in a two dimensional space)</returns>
+		/// <returns>The distance</returns>
 		public int GetDistance(int x, int y, int x1, int y1)
 		{
 			return GetDistance(new GPoint(x, y), new GPoint(x1, y1));
 		}
 
 		/// <summary>
-		/// Calculate the shortest map distance (number of moves) between two points in a two dimensional space (Chebyshev distance)
-		/// Before there was Euclidean distance also used, but we are in chessboard map so this is a better distance function to calculate distance between objects
+		/// The original game's map distance between two points: the longer side and half the shorter (rounded down).
+		/// This is not the number of moves, see GetMoveCount.
 		/// </summary>
 		/// <param name="pt1">The position of the start point</param>
 		/// <param name="pt2">The position of the destination point</param>
-		/// <returns>The shortest distance (number of moves in a two dimensional space)</returns>
+		/// <returns>The distance</returns>
 		public int GetDistance(GPoint pt1, GPoint pt2)
 		{
 			return GetDistance(new GSize(GetDistanceOffset(pt1, pt2)));
 		}
 
 		/// <summary>
-		/// Calculate the shortest map distance (number of moves) between two points in a two dimensional space (Chebyshev distance)
-		/// Before there was Euclidean distance also used, but we are in chessboard map so this is a better distance function to calculate distance between objects
+		/// The original game's map distance between two points: the longer side and half the shorter (rounded down).
+		/// This is not the number of moves, see GetMoveCount.
 		/// </summary>
 		/// <param name="width">The width (number of cells between two points in X coordinate)</param>
 		/// <param name="height">The width (number of cells between two points in Y coordinate)</param>
-		/// <returns>The shortest distance (number of moves in a two dimensional space)</returns>
+		/// <returns>The distance</returns>
 		public int GetDistance(int width, int height)
 		{
 			return GetDistance(new GSize(width, height));
 		}
 
 		/// <summary>
-		/// Calculate the shortest map distance (number of moves) between two points in a two dimensional space (Chebyshev distance)
-		/// Before there was Euclidean distance also used, but we are in chessboard map so this is a better distance function to calculate distance between objects
+		/// The original game's map distance between two points: the longer side and half the shorter (rounded down).
+		/// This is not the number of moves, see GetMoveCount.
 		/// </summary>
 		/// <param name="size">The size (number of cells between two points in 2d space)</param>
-		/// <returns>The shortest distance (number of moves in a two dimensional space)</returns>
+		/// <returns>The distance</returns>
 		public int GetDistance(GSize size)
+		{
+			size = AcrossTheSeam(size);
+
+			return Math.Max(size.Width, size.Height) + Math.Min(size.Width, size.Height) / 2;
+		}
+
+		/// <summary>
+		/// The original game's finer distance (0x2dc4:0x0243), twice the usual one without its rounding: it tells apart
+		/// neighbouring squares that are about as far away
+		/// </summary>
+		/// <param name="width">The number of squares between two points in X coordinate</param>
+		/// <param name="height">The number of squares between two points in Y coordinate</param>
+		/// <returns>The distance in half squares</returns>
+		public int GetFineDistance(int width, int height)
+		{
+			GSize size = AcrossTheSeam(new GSize(width, height));
+
+			return Math.Max(size.Width, size.Height) * 2 + Math.Min(size.Width, size.Height);
+		}
+
+		/// <summary>
+		/// The least number of moves between two points on an open map (Chebyshev distance), for finding paths: an estimate
+		/// must not be longer than the path itself, or the shortest path can be missed
+		/// </summary>
+		/// <param name="pt1">The position of the start point</param>
+		/// <param name="pt2">The position of the destination point</param>
+		/// <returns>The number of moves</returns>
+		public int GetMoveCount(GPoint pt1, GPoint pt2)
+		{
+			GSize size = AcrossTheSeam(new GSize(GetDistanceOffset(pt1, pt2)));
+
+			return Math.Max(size.Width, size.Height);
+		}
+
+		/// <summary>The sides without their signs, the shorter way round the world</summary>
+		private static GSize AcrossTheSeam(GSize size)
 		{
 			size = GSize.Abs(size);
 
-			// Fix the Equator Line if required
 			if (size.Width > MapManagement.XMedian)
 			{
 				size.Width = MapManagement.MapSize.Width - size.Width;
 			}
 
-			return Math.Max(size.Width, size.Height);
+			return size;
 		}
 
 		/// <summary>Is the square one of the 21 a city there works?</summary>
