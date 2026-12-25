@@ -582,13 +582,8 @@ namespace OpenCiv1
 
 				// Instruction address 0x0000:0x0f3d, size: 5
 				this.parent.CommonTools.WaitTimer(60);
-
-				// the picture is up and waits for the player (for tests)
-				TestProbe.WaitingForKey = true;
 			}
 			while (this.parent.kbhit() == 0 && this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None);
-
-			TestProbe.WaitingForKey = false;
 
 			if (wonderID == -2)
 			{
