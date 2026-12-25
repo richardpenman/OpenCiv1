@@ -61,7 +61,7 @@ namespace OpenCiv1.Browser
 		private static OpenCiv1Game? game;
 		private static Exception? gameException;
 		private static readonly Dictionary<string, (long Length, DateTime Time)> storedFiles = new();
-		private static int checkCounter = 0;
+		private static long lastFileCheck = 0;
 		private static MouseEvent lastMouseEvent = new MouseEvent(new GPoint(0, 0), MouseButtonsEnum.None);
 
 		public static async Task Main(string[] args)
@@ -99,8 +99,10 @@ namespace OpenCiv1.Browser
 			{
 				ReadInput(PollInput());
 
-				if (++checkCounter % 60 == 0)
+				// by the clock, not by frames: a slow page shows only a few a second, and a saved game must not wait for them
+				if (Environment.TickCount64 - lastFileCheck >= 1000)
 				{
+					lastFileCheck = Environment.TickCount64;
 					CheckForChangedFiles(true);
 				}
 
