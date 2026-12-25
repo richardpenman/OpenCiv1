@@ -1,5 +1,5 @@
-using System.Collections.Generic;
 using OpenCiv1.Graphics;
+using System.Collections.Generic;
 
 namespace OpenCiv1.Bots
 {
