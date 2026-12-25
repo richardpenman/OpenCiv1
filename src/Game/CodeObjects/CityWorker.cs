@@ -3766,7 +3766,10 @@ namespace OpenCiv1
 					resourceCount += resourceCount / 2;
 				}
 
-				if (resourceCount > 2 && (this.parent.GameData.Cities[cityID].Status & CityStatusEnum.Celebrating) == CityStatusEnum.None)
+				// (settlers whose home city is lost ask for no city, -1: nobody celebrates there)
+				bool celebrating = cityID >= 0 && (this.parent.GameData.Cities[cityID].Status & CityStatusEnum.Celebrating) != CityStatusEnum.None;
+
+				if (resourceCount > 2 && !celebrating)
 				{
 					if (this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Anarchy ||
 						this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Despotism)
@@ -3787,7 +3790,7 @@ namespace OpenCiv1
 						this.parent.Var_db42++;
 					}
 
-					if ((this.parent.GameData.Cities[cityID].Status & CityStatusEnum.Celebrating) != CityStatusEnum.None)
+					if (celebrating)
 					{
 						if (this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Monarchy ||
 							this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Communist ||

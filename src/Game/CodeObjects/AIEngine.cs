@@ -1443,7 +1443,7 @@ namespace OpenCiv1
 
 							if ((GetMapUnitRoles(newX, newY) & 0x3) == 0)
 							{
-								unit.GoToDestination = new(unit.Position.X + (direction.X * 4), unit.Position.Y + (direction.Y * 4));
+								unit.GoToDestination = new(this.parent.MapManagement.AdjustXPosition(unit.Position.X + (direction.X * 4)), unit.Position.Y + (direction.Y * 4));
 
 								if (this.parent.MapManagement.ValidateMapCoordinates(unit.GoToDestination.X, unit.GoToDestination.Y) &&
 									this.parent.GameData.Terrains[(int)this.parent.MapManagement.GetTerrainType(unit.GoToDestination.X, unit.GoToDestination.Y)].Production != 0 &&

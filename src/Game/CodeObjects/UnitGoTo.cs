@@ -106,6 +106,10 @@ namespace OpenCiv1
 		{
 			int direction = -1;
 
+			// (a destination across the east-west seam is a column on its other side)
+			if (unit.GoToDestination != OpenCiv1Game.InvalidPosition)
+				unit.GoToDestination = new(this.parent.MapManagement.AdjustXPosition(unit.GoToDestination.X), unit.GoToDestination.Y);
+
 			if (this.parent.MapManagement.ValidateMapCoordinates(unit.GoToDestination) && unit.Position != unit.GoToDestination)
 			{
 				GPoint? newPos = (unit.GoToPath.Count == 0) ? null : unit.GoToPath.Pop();
