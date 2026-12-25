@@ -444,6 +444,9 @@ namespace OpenCiv1
 				int x = this.parent.MapManagement.AdjustXPosition(startX + direction.X);
 				int y = startY + direction.Y;
 
+				if (!this.parent.MapManagement.ValidateMapCoordinates(x, y))
+					continue;
+
 				TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(x, y);
 				string adviceText = "";
 

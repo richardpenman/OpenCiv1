@@ -3448,7 +3448,8 @@ namespace OpenCiv1
 							int newY = this.parent.CityOffsets[cityOffsetIndex].Y + cityY;
 
 							// Instruction address 0x1d12:0x6581, size: 5
-							if (!this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.Pollution) &&
+							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
+								!this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.Pollution) &&
 								this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water &&
 								!this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.City))
 							{

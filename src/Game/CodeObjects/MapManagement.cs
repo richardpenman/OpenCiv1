@@ -1424,6 +1424,8 @@ namespace OpenCiv1
 		/// <returns>ID of a player that owns the city</returns>
 		public int F0_2aea_1369_GetCityOwner(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			// function body
 			return (this.gameData.Map.GetPixel(x + 160, y) & 0x7);
 		}
@@ -1436,6 +1438,8 @@ namespace OpenCiv1
 		/// <param name="playerID"></param>
 		public void F0_2aea_138c_SetCityOwner(int x, int y, int playerID)
 		{
+			x = AdjustXPosition(x);
+
 			// function body
 			// Instruction address 0x2aea:0x13a2, size: 5
 			ushort oldValue = this.gameData.Map.GetPixel(x + 160, y);
@@ -1453,6 +1457,8 @@ namespace OpenCiv1
 		/// <param name="unitID"></param>
 		public void F0_2aea_13cb_SetCellPlayerID(int x, int y, int playerID, int unitID)
 		{
+			x = AdjustXPosition(x);
+
 			//this.oCPU.Log.EnterBlock($"F0_2aea_13cb({playerID}, {unitID}, {xPos}, {yPos})");
 
 			// function body
@@ -1478,6 +1484,8 @@ namespace OpenCiv1
 		/// <param name="unitID"></param>
 		public void F0_2aea_1412_SetCellActivePlayerID(int x, int y, int playerID, int unitID)
 		{
+			x = AdjustXPosition(x);
+
 			//this.CPU.Log.EnterBlock($"F0_2aea_1412({playerID}, {unitID}, {x}, {y})");
 
 			// function body			
@@ -1501,6 +1509,8 @@ namespace OpenCiv1
 		/// <returns>Unit ID if the unit is present, otherwise -1</returns>
 		public int F0_2aea_1458_GetCellActiveUnitID(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			//this.oCPU.Log.EnterBlock($"F0_2aea_1458_GetCellActiveUnitID({x}, {y})");
 
 			// function body
@@ -1534,6 +1544,8 @@ namespace OpenCiv1
 		/// <returns>Player ID of the active unit present, otherwise -1</returns>
 		public int F0_2aea_14e0_GetCellActiveUnitPlayerID(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			// function body
 			// Instruction address 0x2aea:0x14f4, size: 5
 			int value = this.gameData.Map.GetPixel(x + 160, y);
@@ -1583,6 +1595,8 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public bool CanIrrigateCell(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			// function body
 			if (this.parent.MapManagement.GetTerrainType(x, y) != TerrainTypeEnum.River)
 			{
@@ -1618,6 +1632,8 @@ namespace OpenCiv1
 		/// <returns>Terrain improvements flags</returns>
 		public TerrainImprovementFlagsEnum F0_2aea_1585_GetVisibleTerrainImprovements(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			// function body
 			return (TerrainImprovementFlagsEnum)(this.gameData.Map.GetPixel(x, y + 100) |
 				(this.gameData.Map.GetPixel(x, y + 150) << 4));
@@ -1631,6 +1647,8 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public TerrainImprovementFlagsEnum F0_2aea_15c1_GetTerrainImprovements(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			// function body			
 			return (TerrainImprovementFlagsEnum)(this.gameData.Map.GetPixel(x + 80, y + 100) |
 				(this.gameData.Map.GetPixel(x + 80, y + 150) << 4));
@@ -1643,6 +1661,8 @@ namespace OpenCiv1
 		/// <param name="y"></param>
 		public void F0_2aea_1601_UpdateVisibleCellStatus(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			// function body			
 			// Instruction address 0x2aea:0x1627, size: 3
 			this.gameData.Map.SetPixel(x + 80, y + 100, (byte)this.gameData.Map.GetPixel(x, y + 100), 0);
@@ -1659,6 +1679,8 @@ namespace OpenCiv1
 		/// <param name="improvements"></param>
 		public void F0_2aea_1653_SetTerrainImprovements(int x, int y, TerrainImprovementFlagsEnum improvements)
 		{
+			x = AdjustXPosition(x);
+
 			//this.oCPU.Log.EnterBlock($"F0_2aea_1653({improvements}, {xPos}, {yPos})");
 
 			// function body
@@ -1702,6 +1724,8 @@ namespace OpenCiv1
 		/// <param name="improvements"></param>
 		public void F0_2aea_16ee_ClearTerrainImprovements(int x, int y, TerrainImprovementFlagsEnum improvements)
 		{
+			x = AdjustXPosition(x);
+
 			// function body
 			if (((int)improvements & 0xf) != 0)
 			{
@@ -1785,6 +1809,8 @@ namespace OpenCiv1
 		/// <param name="terrainType"></param>
 		public bool F0_2aea_1894_CellHasMinorTribeHut(int x, int y, TerrainTypeEnum terrainType)
 		{
+			x = AdjustXPosition(x);
+
 			//this.oCPU.Log.EnterBlock($"F0_2aea_1894({terrainType}, {x}, {y})");
 			// function body
 			// When 'Minor Tribe Hut' is explored the (this.oParent.GameData.MapVisibility[x, y] & 0x1) != 0
@@ -1819,6 +1845,8 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public int F0_2aea_1942_GetGroupID(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			// Instruction address 0x2aea:0x1953, size: 5
 			return this.gameData.Map.GetPixel(x, y + 50);
 		}
@@ -1831,6 +1859,8 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public void SetGroupID(int x, int y, int groupID)
 		{
+			x = AdjustXPosition(x);
+
 			this.gameData.Map.SetPixel(x, y + 50, (byte)groupID);
 		}
 
@@ -1860,6 +1890,8 @@ namespace OpenCiv1
 
 		public int GetBuildLocationScore(int x, int y)
 		{
+			x = AdjustXPosition(x);
+
 			return this.gameData.Map.GetPixel(x + 80, y + 50);
 		}
 

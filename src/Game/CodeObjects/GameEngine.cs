@@ -3249,6 +3249,9 @@ namespace OpenCiv1
 				{
 					GPoint direction = this.parent.MoveDirections[i];
 
+					if (!this.parent.MapManagement.ValidateMapCoordinates(x + direction.X, y + direction.Y))
+						continue;
+
 					// Instruction address 0x0000:0x0307, size: 5
 					TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(x + direction.X, y + direction.Y);
 

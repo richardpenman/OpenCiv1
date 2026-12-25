@@ -460,6 +460,9 @@ namespace OpenCiv1
 							int newX = this.parent.GameData.Players[playerID2].Units[unitID2].Position.X + direction.X;
 							int newY = this.parent.GameData.Players[playerID2].Units[unitID2].Position.Y + direction.Y;
 
+							if (!this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+								continue;
+
 							// Instruction address 0x29f3:0x0a7f, size: 5
 							int activeUnitID = this.parent.MapManagement.F0_2aea_1458_GetCellActiveUnitID(newX, newY);
 							int activeUnitPlayerID = this.parent.MapManagement.F0_2aea_14e0_GetCellActiveUnitPlayerID(newX, newY);
