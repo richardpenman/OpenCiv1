@@ -745,7 +745,7 @@ namespace OpenCiv1.Bots.Protocol
 					if (square == at)
 						continue;
 
-					int price = this.world.Hut[square] ? cost - 12 : this.world.Near[square].Any(n => this.world.Terrain[n] < 0) ? cost : int.MaxValue;
+					int price = this.world.Hut[square] ? cost - HutPull : this.world.Near[square].Any(n => this.world.Terrain[n] < 0) ? cost : int.MaxValue;
 
 					if (price < bestCost)
 						(goal, bestCost) = (square, price);
@@ -754,8 +754,18 @@ namespace OpenCiv1.Bots.Protocol
 				if (goal < 0)
 					return i > 0;
 
-				if (!Order(scout, "move", World.FirstStep(ways, at, goal)).Ok)
+				int step = World.FirstStep(ways, at, goal);
+				bool hut = this.world.Hut[step];
+				int techs = this.turn.Civ.Advances.Length, cities = this.turn.Cities.Count, gold = this.turn.Civ.Gold;
+
+				if (!Order(scout, "move", step).Ok)
 					return i > 0;
+
+				if (hut && Log != null)
+				{
+					Turn after = this.game.State();
+					Log.Invoke($"HUT {(after.Civ.Advances.Length > techs ? "advance" : after.Cities.Count > cities ? "city" : after.Civ.Gold > gold ? "gold" : after.Units.Exists(u => u.Id == unit.Id) ? "soldiers" : "lost")}, {this.world.Hut.Count(h => h) - 1} more known");
+				}
 			}
 
 			return true;
@@ -1666,7 +1676,10 @@ namespace OpenCiv1.Bots.Protocol
 		private int democracySince = -99;
 		private static readonly int WarUntil = int.Parse(Environment.GetEnvironmentVariable("WUN") ?? "140");
 		private static readonly int ScoutsWanted = int.Parse(Environment.GetEnvironmentVariable("SCO") ?? "1");
-		private int Scouts => this.turn.Number < 80 ? ScoutsWanted : 1;
+		private static readonly int HutPull = int.Parse(Environment.GetEnvironmentVariable("HUT") ?? "12");
+		private static readonly int ScoutsFrom = int.Parse(Environment.GetEnvironmentVariable("SCF") ?? "0");
+		private static readonly int ScoutsUntil = int.Parse(Environment.GetEnvironmentVariable("SCL") ?? "80");
+		private int Scouts => this.turn.Number >= ScoutsFrom && this.turn.Number < ScoutsUntil ? ScoutsWanted : 1;
 		private static readonly int GuardsFrom = int.Parse(Environment.GetEnvironmentVariable("GUA") ?? "12");
 		private static readonly int DiplomatsFrom = int.Parse(Environment.GetEnvironmentVariable("DIP") ?? "40");
 		private static readonly int EarlyFood = int.Parse(Environment.GetEnvironmentVariable("SUR") ?? "2");
