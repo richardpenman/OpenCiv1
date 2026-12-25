@@ -267,7 +267,10 @@ namespace OpenCiv1.Bots.Protocol
 
 			for (int i = 0; i < 12 && Find(index) is UnitState at && at.MovesLeft > 0 && Place(at) != to; i++)
 			{
-				var ways = this.world.Walk(Place(at), 400, s => s != to && Blocked(s, careful));
+				var ways = this.world.Walk(Place(at), 400, s => s != to && Blocked(s, careful), closed: TypeOf(at).Role is 6 or 7 ? null : Closed());
+
+				if (MindsZones && !ways.ContainsKey(to))
+					ways = this.world.Walk(Place(at), 400, s => s != to && Blocked(s, careful));
 
 				if (!ways.ContainsKey(to))
 					return;
@@ -281,6 +284,18 @@ namespace OpenCiv1.Bots.Protocol
 		}
 
 		private bool Blocked(int at, bool careful) => (careful && this.danger[at] > 0 && !IsOwnCity(at)) || IsForeign(at);
+
+		private static readonly bool MindsZones = Environment.GetEnvironmentVariable("ZOC") != "0";
+
+		/// <summary>The steps no unit can make: from a square beside foreign units to another one, unless somebody of one's own is there</summary>
+		private Func<int, int, bool>? Closed()
+		{
+			if (!MindsZones || this.turn.SeenUnits.Count == 0)
+				return null;
+
+			bool[] zones = Zones();
+			return (from, to) => zones[from] && zones[to] && !HasOwn(to);
+		}
 
 		private bool IsOwnCity(int at) => this.turn.Cities.Exists(c => Place(c) == at);
 
@@ -307,7 +322,7 @@ namespace OpenCiv1.Bots.Protocol
 			for (int i = 0; i < 6 && Find(index) is UnitState settler && settler.MovesLeft > 0; i++)
 			{
 				int at = Place(settler);
-				var ways = this.world.Walk(at, 60, s => Blocked(s, true));
+				var ways = this.world.Walk(at, 60, s => Blocked(s, true), closed: Closed());
 				int site = this.jobs.ContainsKey(settler.Id) || IsWorker(settler) ? -1 : BestSite(settler, ways);
 
 				if (site >= 0)
@@ -658,7 +673,7 @@ namespace OpenCiv1.Bots.Protocol
 				}
 
 				// a city that lacks a guard
-				var ways = this.world.Walk(at, 60, s => Blocked(s, false));
+				var ways = this.world.Walk(at, 60, s => Blocked(s, false), closed: Closed());
 				CityState? need = this.turn.Cities
 					.Where(c => ways.ContainsKey(Place(c)) && Garrison(Place(c)) + this.guards.Count(g => g.Value == Place(c) && g.Key != unit.Id &&
 						Find(g.Key) is UnitState u && Place(u) != g.Value) < WantedGuards(c))
@@ -737,7 +752,7 @@ namespace OpenCiv1.Bots.Protocol
 			for (int i = 0; i < 9 && Find(index) is UnitState scout && scout.MovesLeft > 0; i++)
 			{
 				int at = Place(scout);
-				var ways = this.world.Walk(at, 75, s => Blocked(s, true));
+				var ways = this.world.Walk(at, 75, s => Blocked(s, true), closed: Closed());
 				int goal = -1, bestCost = int.MaxValue;
 
 				foreach ((int square, (int cost, int _)) in ways)
@@ -1428,7 +1443,7 @@ namespace OpenCiv1.Bots.Protocol
 		/// <summary>There is a site for one more settler, after those on their way and those the other cities build.</summary>
 		private bool HasSite(CityState city, int coming)
 		{
-			var ways = this.world.Walk(Place(city), 45, s => Blocked(s, true));
+			var ways = this.world.Walk(Place(city), 45, s => Blocked(s, true), closed: Closed());
 			int waiting = SiteCount ? coming + this.turn.Units.Count(u => TypeOf(u).Role == 5 && !this.sites.ContainsKey(u.Id) && !this.workers.Contains(u.Id) && !this.seaBound.Contains(u.Id)) : 0;
 			List<int> given = new();
 
