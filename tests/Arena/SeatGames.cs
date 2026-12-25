@@ -58,7 +58,7 @@ namespace OpenCiv1.Arena
 				{
 					if (city.Status != CityStatusEnum.Invalid && city.PlayerID == SeatID)
 					{
-						own[city.ID] = $"size {city.ActualSize}, {(city.HasImprovement(ImprovementEnum.CityWalls) ? "walls, " : "")}" +
+						own[city.ID] = $"size {city.ActualSize}, food {city.FoodCount}, builds {city.CurrentProductionID}, enemies {data.Players.Where((_, i) => i != SeatID).Sum(p => p.Units.Count(u => u.UnitType != UnitTypeEnum.None && Math.Abs(u.Position.X - city.Position.X) <= 2 && Math.Abs(u.Position.Y - city.Position.Y) <= 2))}, {(city.HasImprovement(ImprovementEnum.CityWalls) ? "walls, " : "")}" +
 							string.Join(" ", data.Players[SeatID].Units.Where(u => u.UnitType != UnitTypeEnum.None && u.Position == city.Position).Select(u => u.UnitType));
 					}
 					else if (own.Remove(city.ID, out string? was))

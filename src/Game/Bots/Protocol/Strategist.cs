@@ -434,7 +434,7 @@ namespace OpenCiv1.Bots.Protocol
 			return best;
 		}
 
-		private static readonly int CitySpace = int.Parse(Environment.GetEnvironmentVariable("SPA") ?? "2");
+		private static readonly int CitySpace = int.Parse(Environment.GetEnvironmentVariable("SPA") ?? "1");
 		private static readonly double Workers = double.Parse(Environment.GetEnvironmentVariable("WOR") ?? "0.5");
 		private static readonly double SiteLimit = double.Parse(Environment.GetEnvironmentVariable("SIT") ?? "20");
 
@@ -1242,7 +1242,7 @@ namespace OpenCiv1.Bots.Protocol
 				if (travelling + settlersComing < Math.Max(3, this.turn.Cities.Count))
 				{
 					// a city of one citizen would be given up: its shields wait
-					if (city.Size > 1 || city.ShieldBox + city.Shields < settlers.Cost)
+					if (city.Size > 1 || city.ShieldBox + city.Shields + 4 < settlers.Cost)
 						return (settlers.Id, null, "settlers");
 
 					Improvement? wait = city.CanBuild.Improvements.Select(id => this.hello.Improvements.First(i => i.Id == id))
@@ -1250,6 +1250,9 @@ namespace OpenCiv1.Bots.Protocol
 
 					if (wait != null)
 						return (null, wait.Id, "waiting");
+
+					if (guard != null)
+						return (guard.Id, null, "guard instead of settlers");
 				}
 			}
 
@@ -1400,6 +1403,10 @@ namespace OpenCiv1.Bots.Protocol
 				return this.target < 0;
 
 			if (this.danger[Place(home)] > 0 || (HostileLand(Place(home)) && (!LateBurdens || this.turn.Number < 100)))
+				return false;
+
+			// (one more than this city needs is about to leave for a city that has none)
+			if (this.turn.Number >= 100 && IsGuard(unit) && !IsOld(unit) && this.turn.Cities.Exists(c => this.world.Region[Place(c)] == this.world.Region[at] && Garrison(Place(c)) == 0))
 				return false;
 
 			if (this.turn.Cities.Find(c => Place(c) == at) is CityState city)
@@ -1687,6 +1694,7 @@ namespace OpenCiv1.Bots.Protocol
 		private static readonly int Investing = int.Parse(Environment.GetEnvironmentVariable("INVT") ?? "250");
 		private static readonly double InvestShare = double.Parse(Environment.GetEnvironmentVariable("INVS") ?? "0.3");
 
+
 		private static readonly double ConquestTax = double.Parse(Environment.GetEnvironmentVariable("CTX") ?? "0.5");
 		private static readonly double EarlyTax = double.Parse(Environment.GetEnvironmentVariable("ETX") ?? "1");
 		private static readonly int EarlyTaxUntil = int.Parse(Environment.GetEnvironmentVariable("ETT") ?? "85");
@@ -1774,6 +1782,10 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 			foreach (CityState city in this.turn.Cities.OrderBy(BuyRank).ToArray())
 			{
 				if (EarlyApollo && city.Building.Improvement is int part && IsShipWork(part) && !this.shipWork.ContainsKey(city.Index))
+					continue;
+
+				// the settlers of a city of one citizen are its end
+				if (city.Size < 2 && city.Building.UnitType is int last && this.hello.UnitTypes[last].Role == 5)
 					continue;
 
 				bool isGuard = city.Building.UnitType is int g && this.hello.UnitTypes[g] is { Domain: 0, Role: 1 };
