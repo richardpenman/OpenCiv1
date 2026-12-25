@@ -240,6 +240,10 @@ class Game:
 		"""Saves the step's picture; when comparing, also compares the game's screen with the desktop's at this step."""
 		number = len(self.steps) + 1
 		file = f'{self.name}-{number:02d}-{label}.png'
+		state = self.state()
+		if animated and not (state.get('menu') or state.get('dialog') or state.get('textBox') or state.get('waitingForKey') or state.get('orders')):
+			# (the game asks for nothing: half a map, or an animation between two screens, that the other build may not show)
+			self.passing = getattr(self, 'passing', []) + [label]
 		self.picture(os.path.join(self.out, file))
 		# the random numbers the game has drawn by this step: where two builds part, the first step they differ at
 		with open(os.path.join(self.out, f'{self.name}-draws.txt'), 'a') as f:
@@ -2213,9 +2217,18 @@ def main():
 					ok, message = False, f'in the browser: {message_browser}'
 				elif failures:
 					ok, message = False, 'the browser draws differently from the desktop:\n' + '\n'.join(failures)
-				if len(reference_game.steps) != len(game.steps):
+				# every screen that asked for something must have come in both
+				passing = getattr(reference_game, 'passing', []) + getattr(game, 'passing', [])
+				shown = [[label for label, _, _, _ in g.steps if label not in passing] for g in (reference_game, game)]
+				if sorted(shown[0]) != sorted(shown[1]):
 					ok = False
-					message = (message + '\n' if message else '') + f'the desktop took {len(reference_game.steps)} steps, the browser {len(game.steps)}'
+					only = [[label for label in shown[i] if label not in shown[1 - i]] for i in (0, 1)]
+					message = (message + '\n' if message else '') + (f'the desktop took {len(reference_game.steps)} steps, the browser {len(game.steps)}: '
+						f'only on the desktop {only[0]}, only in the browser {only[1]}')
+				elif len(reference_game.steps) != len(game.steps):
+					taken = [[label for label, _, _, _ in g.steps] for g in (reference_game, game)]
+					extra = [label for i in (0, 1) for label in taken[i] if taken[i].count(label) != taken[1 - i].count(label)]
+					print(f'  {name}: between two screens, not in both builds: {sorted(set(extra))}', flush=True)
 			results.append((name, test, ok, message, seconds, game.steps, game.missing))
 			print(f'{"PASSED" if ok else "FAILED"} {name} ({seconds:.0f} s){": " + message.splitlines()[0] if message else ""}', flush=True)
 			report(out, mode, results, time.time() - began)
