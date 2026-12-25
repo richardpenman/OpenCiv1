@@ -1150,11 +1150,17 @@ namespace OpenCiv1.Bots.Protocol
 			}
 		}
 
+		private static readonly bool OnlySupported = Environment.GetEnvironmentVariable("SUP") != "0";
+
+		/// <summary>The city has a shield to spare for one more unit: without it the unit is disbanded on the next turn, and what it cost is lost</summary>
+		private bool Supports(CityState city) => !OnlySupported || city.Shields >= 1 || (this.turn.Civ.Government <= Despotism &&
+			this.turn.Units.Count(u => u.HomeCity == city.Index && TypeOf(u).Role is not (6 or 7)) < city.Size);
+
 		private (int? Unit, int? Improvement, string Why) Choose(CityState city)
 		{
 			int at = Place(city);
 			int guards = Garrison(at);
-			UnitType[] units = city.CanBuild.Units.Select(u => this.hello.UnitTypes[u]).ToArray();
+			UnitType[] units = city.CanBuild.Units.Select(u => this.hello.UnitTypes[u]).Where(u => u.Role is 6 or 7 || Supports(city)).ToArray();
 			bool threatened = this.danger[at] > 0;
 
 			// while nobody threatens, the cheapest will do
@@ -1771,9 +1777,23 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 		private bool collecting = false;
 
 		/// <summary>Spends the gold above the reserve on what is most urgent.</summary>
+		private void Purchase(CityState city)
+		{
+			int gold = this.turn.Civ.Gold;
+			Result result = Do(new BotAction { Action = "buy", City = city.Index });
+
+			if (ShipTime)
+				Log?.Invoke($"bought in {city.Name}: {(result.City?.Building.UnitType is int u ? this.hello.UnitTypes[u].Name : this.hello.Improvements.FirstOrDefault(i => i.Id == result.City?.Building.Improvement)?.Name)} for {gold - this.turn.Civ.Gold}, {this.turn.Civ.Gold} left");
+		}
+
+		private CityState? Find2(int city) => this.turn.Cities.Find(c => c.Index == city);
+
 		private void Buy()
 		{
 			int reserve = Math.Min(Upkeep() * 2, 100) + SavingFor();
+
+			if (ShipTime && this.turn.Number % 5 == 0)
+				Log?.Invoke($"ship money: gold {this.turn.Civ.Gold} trade {this.turn.Cities.Sum(c => c.Trade)} shields {this.turn.Cities.Sum(c => c.Shields)} upkeep {Upkeep()} tax {this.turn.Civ.Tax} science {this.turn.Civ.Science} riots {this.turn.Cities.Count(c => c.Disorder)} idle {this.turn.Cities.Sum(c => c.Specialists)}; parts {string.Join("/", this.turn.Civ.Spaceship.Parts)}; work {string.Join(", ", this.shipWork.Select(w => this.hello.Improvements.First(i => i.Id == w.Value).Name + " " + (Find2(w.Key)?.ShieldBox ?? -1) + "+" + (Find2(w.Key)?.Shields ?? 0)))}");
 
 			// (nothing is worth as much as a capital)
 			if (this.turn.Cities.Find(c => c.Index == this.palaceCity && Builds(c, "Palace")) is CityState seat && seat.ShieldBox > 0 && seat.BuyCost > this.turn.Civ.Gold)
@@ -1782,6 +1802,9 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 			foreach (CityState city in this.turn.Cities.OrderBy(BuyRank).ToArray())
 			{
 				if (EarlyApollo && city.Building.Improvement is int part && IsShipWork(part) && !this.shipWork.ContainsKey(city.Index))
+					continue;
+
+				if (city.Building.UnitType is int unit && this.hello.UnitTypes[unit].Role is not (6 or 7) && !Supports(city))
 					continue;
 
 				// the settlers of a city of one citizen are its end
@@ -1810,7 +1833,7 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 						Result start = Do(new BotAction { Action = "build", City = city.Index, Improvement = plain.Id });
 
 						if (start.City != null && start.City.BuyCost > 0 && start.City.BuyCost <= available && start.City.BuyCost < city.BuyCost)
-							Do(new BotAction { Action = "buy", City = city.Index });
+							Purchase(city);
 
 						Do(new BotAction { Action = "build", City = city.Index, UnitType = wantedUnit });
 						continue;
@@ -1835,7 +1858,7 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 				bool wonder = city.Building.Improvement is int id && this.hello.Improvements.First(i => i.Id == id).Wonder;
 
 				if (urgent || !wonder || city.Building.Improvement == ImprovementID("Apollo Program"))
-					Do(new BotAction { Action = "buy", City = city.Index });
+					Purchase(city);
 			}
 		}
 
@@ -1898,7 +1921,7 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 			if (first == null)
 			{
 				if (city.BuyCost <= available)
-					Do(new BotAction { Action = "buy", City = city.Index });
+					Purchase(city);
 
 				return;
 			}
@@ -1906,7 +1929,7 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 			Result start = Do(new BotAction { Action = "build", City = city.Index, Improvement = first.Id });
 
 			if (start.City != null && start.City.BuyCost > 0 && start.City.BuyCost <= available)
-				Do(new BotAction { Action = "buy", City = city.Index });
+				Purchase(city);
 
 			Do(new BotAction { Action = "build", City = city.Index, Improvement = wanted });
 		}
