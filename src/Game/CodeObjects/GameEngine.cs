@@ -655,14 +655,15 @@ namespace OpenCiv1
 
 					for (retryCount = 0; retryCount < 99; retryCount++)
 					{
-						x = this.parent.GameData.Cities[selectedCityID].Position.X + this.parent.GameRNG.Next(13) - 6;
+						// (across the map's east-west seam; a square beyond the poles is refused below)
+						x = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Cities[selectedCityID].Position.X + this.parent.GameRNG.Next(13) - 6);
 						y = this.parent.GameData.Cities[selectedCityID].Position.Y + this.parent.GameRNG.Next(13) - 6;
 
 						selectedCityID = this.parent.MapManagement.FindNearestCity(x, y);
 
 						int distance = this.parent.MapManagement.GetDistance(x, y, this.parent.GameData.Cities[selectedCityID].Position);
 
-						if (distance >= 6)
+						if (distance >= 6 && this.parent.MapManagement.ValidateMapCoordinates(x, y))
 						{
 							if (!this.parent.UnitManagement.F0_1866_1750_IsUnitOrCityNear(0, x, y) &&
 								this.parent.MapManagement.GetTerrainType(x, y) != TerrainTypeEnum.Water &&
