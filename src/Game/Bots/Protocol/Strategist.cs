@@ -139,6 +139,7 @@ namespace OpenCiv1.Bots.Protocol
 
 			Update(this.game.State());
 
+			PlanFestival();
 			Rates();
 
 			foreach (CityState city in this.turn.Cities.ToArray())
@@ -382,7 +383,7 @@ namespace OpenCiv1.Bots.Protocol
 		/// <summary>Settlers without work cost food and shields; as citizens they earn them.</summary>
 		private void JoinCity(UnitState settler, Dictionary<int, (int Cost, int From)> ways)
 		{
-			if (this.workers.Contains(settler.Id) || this.turn.Number < 150 || this.overseas.Exists(o => o.Role == "settle"))
+			if ((this.workers.Contains(settler.Id) && this.turn.Number < PeaceFrom) || this.turn.Number < 150 || (this.overseas.Exists(o => o.Role == "settle") && this.turn.Number < PeaceFrom))
 				return;
 
 			CityState? city = this.turn.Cities.Where(c => c.Size < 9 && c.Food >= 1 && ways.ContainsKey(Place(c))).MinBy(c => ways[Place(c)].Cost + c.Size * 3);
@@ -542,10 +543,16 @@ namespace OpenCiv1.Bots.Protocol
 		/// <summary>Beside the land of others, where an attack can come any day</summary>
 		private bool IsFrontier(int at) => this.turn.Cities.Find(c => Place(c) == at) is CityState city && city.Shields >= 3 && IsBorder(city);
 
+		private static readonly bool Mobilizes = Environment.GetEnvironmentVariable("MOB") == "1";
+		private static readonly double MobilizeTax = double.Parse(Environment.GetEnvironmentVariable("MOT") ?? "0.6");
+
+		/// <summary>A city at the border that is not ready for the wars after turn 200</summary>
+		private bool Unready(CityState city) => Mobilizes && StrongBorders && Knows("Gunpowder") && IsBorder(city) && Garrison(Place(city)) < 2;
+
 		private int WantedGuards(CityState city)
 		{
 			int at = Place(city);
-			int wanted = this.turn.Number > 110 && ((IsBorder(city) && !HasImprovement(city, "City Walls")) || HasImprovement(city, "Palace")) ? 2 : 1;
+			int wanted = this.turn.Number > 110 && ((IsBorder(city) && (Mobilizes && StrongBorders || !HasImprovement(city, "City Walls"))) || HasImprovement(city, "Palace")) ? 2 : 1;
 
 			if (this.danger[at] > 0)
 				wanted++;
@@ -925,6 +932,9 @@ namespace OpenCiv1.Bots.Protocol
 		/// <summary>Puts the citizens to work, with as many entertainers as keep the city content.</summary>
 		private void Content(CityState city)
 		{
+			if (this.festival && city.Size >= 3 && Celebrate(city))
+				return;
+
 			int working = System.Numerics.BitOperations.PopCount(city.Worked & 0xfffff);
 			bool wrong = city.Unhappy + Growing(city) > city.Happy || city.Specialists > 0 || city.Food < 0 || working != city.Size;
 
@@ -945,6 +955,56 @@ namespace OpenCiv1.Bots.Protocol
 			}
 		}
 
+		private bool festival = false;
+		private int festivalSince = -999, festivalPeople = 0;
+		private static readonly int FestivalsFrom = int.Parse(Environment.GetEnvironmentVariable("FEF") ?? "999");
+		private static readonly int FestivalsEvery = int.Parse(Environment.GetEnvironmentVariable("FEI") ?? "40");
+		private static readonly double FestivalSize = double.Parse(Environment.GetEnvironmentVariable("FES") ?? "6");
+
+		/// <summary>
+		/// In a republic a city that celebrates grows by a citizen every turn it has food to spare: now and then all the trade goes
+		/// into luxuries, as long as the cities grow by it.
+		/// </summary>
+		private void PlanFestival()
+		{
+			int people = this.turn.Cities.Sum(c => c.Size), cities = this.turn.Cities.Count, since = this.turn.Number - this.festivalSince;
+
+			if (this.festival)
+			{
+				// (the first turn begins the celebration, the next ones bring the citizens)
+				if (this.turn.Civ.Government < Republic || this.turn.Civ.Gold < Upkeep() || since > 15 || (since > 2 && people - this.festivalPeople < Math.Max(1, cities / 5)))
+				{
+					this.festival = false;
+					Log?.Invoke($"festival: over after {since} turns, {people} citizens");
+				}
+			}
+			else if (this.turn.Civ.Government >= Republic && this.turn.Number >= FestivalsFrom && since >= FestivalsEvery && cities >= 3 && !ShipTime &&
+				people < cities * FestivalSize && this.turn.Civ.Gold >= Upkeep() * 4)
+			{
+				(this.festival, this.festivalSince) = (true, this.turn.Number);
+				Log?.Invoke($"festival: begins with {people} citizens in {cities} cities");
+			}
+
+			this.festivalPeople = people;
+		}
+
+		/// <summary>As many entertainers as it takes for half of the citizens to be happy and none unhappy, with food left over</summary>
+		private bool Celebrate(CityState city)
+		{
+			for (int entertainers = 0; entertainers <= city.Size / 2; entertainers++)
+			{
+				if (Do(new BotAction { Action = "arrange", City = city.Index, Index = entertainers, Squares = BestSquares(city, city.Size - entertainers) }).City is not CityState now)
+					return false;
+
+				if (now.Unhappy == 0 && now.Happy >= (now.Size + 1) / 2 && now.Food >= 1)
+					return true;
+
+				city = now;
+			}
+
+			return false;
+		}
+
 		/// <summary>The squares that give a city the most, with food enough for it to grow while it is small.</summary>
 		private uint? BestSquares(CityState city, int citizens)
 		{
@@ -957,6 +1017,9 @@ namespace OpenCiv1.Bots.Protocol
 			// one more citizen would only be one more entertainer
 			if (city.Size >= 4 && (city.Specialists > 0 || (city.Unhappy > 0 && city.Unhappy >= city.Happy)))
 				surplus = 0;
+
+			if (this.festival)
+				surplus = 1;
 
 			if (Balance && this.turn.Civ.Government > Despotism)
 				return BalancedSquares(city, yields, citizens, eaten, surplus);
@@ -1061,7 +1124,7 @@ namespace OpenCiv1.Bots.Protocol
 			if (city.Building.UnitType != unit || city.Building.Improvement != improvement)
 				Do(new BotAction { Action = "build", City = city.Index, UnitType = unit, Improvement = improvement });
 
-			if (improvement is int wonder && this.hello.Improvements.FirstOrDefault(i => i.Id == wonder)?.Wonder == true)
+			if (improvement is int wonder && this.hello.Improvements.FirstOrDefault(i => i.Id == wonder)?.Wonder == true && !this.shipWork.ContainsValue(ImprovementID("Apollo Program")))
 				this.wonderCity = city.Index;
 
 			Reason = why;
@@ -1089,7 +1152,7 @@ namespace OpenCiv1.Bots.Protocol
 			if (guard != null && guards == 0 && FastGuards && guard.Cost - city.ShieldBox > city.Shields * 4)
 				guard = units.Where(u => u is { Domain: 0, Role: 1 } && u.Defense * 2 >= Math.Min(this.bestDefense, 4)).MinBy(u => u.Cost) ?? guard;
 
-			if (guard != null && ((guards == 0 && (this.turn.Number > GuardsFrom || this.explorers.Count > 0)) || (threatened && guards < WantedGuards(city))))
+			if (guard != null && ((guards == 0 && (this.turn.Number > GuardsFrom || this.explorers.Count > 0)) || ((threatened || Unready(city)) && guards < WantedGuards(city))))
 				return (guard.Id, null, "guard");
 
 			if (this.shipWork.TryGetValue(city.Index, out int work))
@@ -1126,9 +1189,19 @@ namespace OpenCiv1.Bots.Protocol
 			if (settlers != null && city.Size >= 2 && city.Food >= 1 && this.workers.Count + settlersComing < WorkersWanted)
 				return (settlers.Id, null, "land workers");
 
-			if (Hoarding && guards >= WantedGuards(city))
+			if (EarlyApollo && Knows("Space Flight") && !this.turn.Civ.Spaceship.Launched && city.Shields >= 1 &&
+				this.shipWork.FirstOrDefault(w => w.Value == ImprovementID("Apollo Program")) is { Value: > 0 } apollo &&
+				units.FirstOrDefault(u => u.Role == 7) is UnitType caravans && this.turn.Cities.Find(c => c.Index == apollo.Key) is CityState builder &&
+				this.world.Region[Place(builder)] == this.world.Region[at] && builder.ShieldBox + 50 * (this.turn.Units.Count(u => TypeOf(u).Role == 7) +
+				this.turn.Cities.Count(c => c.Index != city.Index && c.Building.UnitType == caravans.Id)) < 600)
 			{
-				Improvement? store = city.CanBuild.Improvements.Select(id => this.hello.Improvements.First(i => i.Id == id)).Where(i => i.Cost > city.ShieldBox + city.Shields)
+				return (caravans.Id, null, "caravan for the wonder");
+			}
+
+			if ((Hoarding || (EarlyApollo && ShipTime && !this.turn.Civ.Spaceship.Launched)) && guards >= Math.Min(WantedGuards(city), ShipTime ? 2 : 9))
+			{
+				Improvement? store = city.CanBuild.Improvements.Select(id => this.hello.Improvements.First(i => i.Id == id))
+					.Where(i => i.Cost > city.ShieldBox + city.Shields && Key(i.Name) is not ("ssstructural" or "sscomponent" or "ssmodule"))
 					.MaxBy(i => (HasImprovement(city, "Palace") && Key(i.Name) == "citywalls" ? 5000 : 0) + i.Cost);
 
 				if (store != null)
@@ -1140,7 +1213,7 @@ namespace OpenCiv1.Bots.Protocol
 
 			// (half of the cities go on settling)
 			bool affords = this.turn.Number < 150 || city.Shields >= UnitShields;
-			int? soldier = affords ? ForTheArmy(city, units) : null;
+			int? soldier = affords && this.turn.Number < PeaceFrom ? ForTheArmy(city, units) : null;
 
 			if (soldier != null && city.Index % 2 == 0)
 				return (soldier, null, "army");
@@ -1173,7 +1246,7 @@ namespace OpenCiv1.Bots.Protocol
 				return (settlers.Id, null, "workers");
 
 			// the land here is full, but not the world
-			if (Colonies && affords && settlers != null && city.Size >= 3 && city.Food >= 0 && this.port >= 0 && this.world.Region[at] == this.world.Region[this.port] && Ships > 0 &&
+			if (Colonies && affords && settlers != null && this.turn.Number < PeaceFrom && city.Size >= 3 && city.Food >= 0 && this.port >= 0 && this.world.Region[at] == this.world.Region[this.port] && Ships > 0 &&
 				Math.Min(this.overseas.Count(o => o.Role == "settle") / 2, Ships * 3) > SeaBound(5) + settlersComing)
 			{
 				return (settlers.Id, null, "colonists");
@@ -1301,6 +1374,9 @@ namespace OpenCiv1.Bots.Protocol
 		private bool IsBurden(UnitState unit, CityState home)
 		{
 			int at = Place(unit);
+
+			if (this.turn.Number >= PeaceFrom && IsSoldier(unit))
+				return true;
 
 			// attackers wait for the next campaign only while there is one
 			if (LateBurdens && IsSoldier(unit) && this.turn.Civ.Government > Despotism)
@@ -1576,6 +1652,9 @@ namespace OpenCiv1.Bots.Protocol
 			if (civ.Government < Republic && this.turn.Number < EarlyTaxUntil)
 				wantedIncome = Math.Max(wantedIncome, trade * EarlyTax);
 
+			if (this.turn.Number is > 165 and < 300 && this.turn.Cities.Exists(Unready))
+				wantedIncome = Math.Max(wantedIncome, trade * MobilizeTax);
+
 			// rivals' cities are cheaper than settlers of one's own
 			if (SavingFor() is > 0 and int price && civ.Gold < price * 1.2)
 				wantedIncome = Math.Max(wantedIncome, trade * 0.6);
@@ -1592,7 +1671,7 @@ namespace OpenCiv1.Bots.Protocol
 			else if (idle * 25 < citizens && this.luxury > 0 && this.turn.Number - this.luxuryTurn >= 12)
 				(this.luxury, this.luxuryTurn) = (this.luxury - 1, this.turn.Number);
 
-			int luxury = this.luxury;
+			int luxury = this.festival ? civ.MaxRate : this.luxury;
 			int tax = Math.Clamp((int)Math.Ceiling(wantedIncome / trade * 10), 0, civ.MaxRate);
 
 			if (civ.Gold < 20 && upkeep > 0)
@@ -1613,9 +1692,12 @@ namespace OpenCiv1.Bots.Protocol
 
 			foreach (CityState city in this.turn.Cities.OrderBy(BuyRank).ToArray())
 			{
+				if (EarlyApollo && city.Building.Improvement is int part && IsShipWork(part) && !this.shipWork.ContainsKey(city.Index))
+					continue;
+
 				bool isGuard = city.Building.UnitType is int g && this.hello.UnitTypes[g] is { Domain: 0, Role: 1 };
 				bool empty = isGuard && this.turn.Number > 40 && !this.turn.Units.Exists(u => IsGuard(u) && Place(u) == Place(city));
-				bool urgent = empty || (isGuard && this.danger[Place(city)] > 0 && Garrison(Place(city)) < WantedGuards(city));
+				bool urgent = empty || (isGuard && (this.danger[Place(city)] > 0 || Unready(city)) && Garrison(Place(city)) < WantedGuards(city));
 				int available = this.turn.Civ.Gold - (urgent ? 0 : reserve);
 				int cost = city.Building.UnitType is int u ? this.hello.UnitTypes[u].Cost :
 					this.hello.Improvements.First(i => i.Id == city.Building.Improvement).Cost;
@@ -1646,7 +1728,7 @@ namespace OpenCiv1.Bots.Protocol
 					continue;
 
 				// everything for the ship
-				if (ShipTime && !this.turn.Civ.Spaceship.Launched && !urgent && !(dearly && IsShipWork(city.Building.Improvement!.Value)))
+				if (ShipTime && !this.turn.Civ.Spaceship.Launched && !urgent && !(dearly && IsShipWork(city.Building.Improvement!.Value)) && !(EarlyApollo && city.Building.UnitType is int carrier && this.hello.UnitTypes[carrier].Role == 7))
 					continue;
 
 				if (city.Building.Improvement is int dear && IsDear(dear))
@@ -1664,6 +1746,9 @@ namespace OpenCiv1.Bots.Protocol
 			}
 		}
 
+		private static readonly bool EarlyApollo = Environment.GetEnvironmentVariable("APO") != "0";
+		private static readonly int PeaceFrom = int.Parse(Environment.GetEnvironmentVariable("PEA") ?? "330");
+
 		// what each city does for the ship, by city, planned once a turn
 		private readonly Dictionary<int, int> shipWork = new();
 
@@ -1672,7 +1757,7 @@ namespace OpenCiv1.Bots.Protocol
 		{
 			this.shipWork.Clear();
 
-			if (!ShipTime || this.turn.Civ.Spaceship.Launched)
+			if (!(ShipTime || (EarlyApollo && Knows("Space Flight"))) || this.turn.Civ.Spaceship.Launched)
 				return;
 
 			CityState[] cities = this.turn.Cities.Where(c => c.ShieldBox > 0 || c.Shields > 0)
@@ -1680,7 +1765,13 @@ namespace OpenCiv1.Bots.Protocol
 			int apollo = ImprovementID("Apollo Program");
 
 			if (cities.FirstOrDefault(c => c.CanBuild.Improvements.Contains(apollo)) is CityState builder)
+			{
 				this.shipWork[builder.Index] = apollo;
+				this.wonderCity = builder.Index;
+			}
+
+			if (!ShipTime)
+				return;
 
 			foreach ((string name, int from, int to) in new[] { ("SS Module", 3, 5), ("SS Component", 1, 2), ("SS Structural", 0, 0) })
 			{
@@ -1807,9 +1898,14 @@ namespace OpenCiv1.Bots.Protocol
 			}
 		}
 
+		private static readonly bool RepublicFirst = Environment.GetEnvironmentVariable("REP") == "1";
+
 		private int ChooseAdvance(Question question)
 		{
 			IEnumerable<string> plan = Colonies && Tactic == "D" ? ColonyPlan.Concat(this.neighbours ? WarPlan : []).Concat(ResearchPlan) : Tactic == "C" ? ConquestPlan.Concat(ResearchPlan) : Tactic is "W" or "D" && this.neighbours ? WarPlan.Concat(ResearchPlan) : this.neighbours && WarFrom < 600 ? ResearchPlan.Take(9).Concat(WarPlan).Concat(ResearchPlan) : Tactic == "M" ? ResearchPlan.Take(4).Append("Monarchy").Concat(ResearchPlan) : ResearchPlan;
+
+			if (RepublicFirst)
+				plan = (this.neighbours ? new[] { "Alphabet", "Bronze Working", "Code of Laws", "Writing", "Literacy", "The Republic" } : ["Alphabet", "Code of Laws", "Writing", "Literacy", "The Republic"]).Concat(plan);
 
 			foreach (string goal in Direct && (this.known.Count >= DirectFrom || AdvancesToShip() <= DirectLeft) ? ShipPlanAdvances.Concat(plan) : plan)
 			{
