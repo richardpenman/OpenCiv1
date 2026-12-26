@@ -703,7 +703,7 @@ namespace OpenCiv1
 						}
 					
 						// 99 units? Isn't that a little too big, the city would actually be the size of 198 to reach that count. Is that even possible?
-						int barbarianUnitCount = this.parent.CommonTools.CheckValueRange(this.parent.GameRNG.Next(this.parent.GameData.Cities[selectedCityID].ActualSize / 2), 2, 99);
+						int barbarianUnitCount = this.parent.CommonTools.CheckValueRange(this.parent.GameRNG.Next(Math.Max(this.parent.GameData.Cities[selectedCityID].ActualSize / 2, 1)), 2, 99);
 
 						for (int i = 0; i <= barbarianUnitCount; i++)
 						{

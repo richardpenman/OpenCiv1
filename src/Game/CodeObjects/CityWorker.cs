@@ -1599,7 +1599,7 @@ namespace OpenCiv1
 				else
 				{
 					// Instruction address 0x1d12:0x3090, size: 5
-					int wonderCount = F0_1d12_6c97_PlayerHasWonder(this.Var_6548_PlayerID, WonderEnum.WomensSuffrage) ? 1 : 0;
+					int wonderCount = F0_1d12_6c97_PlayerHasWonder(this.Var_6548_PlayerID, WonderEnum.WomensSuffrage) ? 0 : 1;
 
 					if (this.parent.GameData.Players[this.Var_6548_PlayerID].GovernmentType == GovernmentTypeEnum.Democracy)
 					{
@@ -1843,7 +1843,7 @@ namespace OpenCiv1
 								else
 								{
 									// Instruction address 0x1d12:0x3732, size: 5
-									int womensSuffrageEffectScore = F0_1d12_6c97_PlayerHasWonder(this.Var_6548_PlayerID, WonderEnum.WomensSuffrage) ? 1 : 0;
+									int womensSuffrageEffectScore = F0_1d12_6c97_PlayerHasWonder(this.Var_6548_PlayerID, WonderEnum.WomensSuffrage) ? 0 : 1;
 
 									if (this.parent.GameData.Players[this.Var_6548_PlayerID].GovernmentType == GovernmentTypeEnum.Democracy)
 									{
