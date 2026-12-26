@@ -172,7 +172,9 @@ class Game:
 			time.sleep(0.05)
 		start = time.time()
 		last, since, idle_since = None, time.time(), None
-		while time.time() - start < limit:
+		# (a game still busy, as with drawing the palace, which takes the browser half a minute on a busy machine, has
+		# not shown yet what the picture is for)
+		while time.time() - start < limit or (self.state().get('idleMs', 0) >= 500 and time.time() - start < 60):
 			self.check()
 			state = self.state()
 			now = time.time()
@@ -1189,7 +1191,19 @@ def walk_screens(game, label, done=None, limit=30):
 		for key in ('Enter', 'Space', '4', '1', 'Escape'):
 			game.key(key)
 			game.settle(limit=6)
-			if game.screen() != before or game.state().get('orders') or not game.state().get('running', True):
+			# (a second key pressed before the game has taken the first would close the next screen unseen: the next key
+			# only once the game has read this one and has looked for another in vain for 3 s, however busy the machine)
+			start = idle = time.time()
+			while True:
+				state = game.state()
+				answered = game.screen() != before or state.get('orders') or not state.get('running', True)
+				now = time.time()
+				if state.get('keys', 0) or state.get('idleMs', 0) >= 500:
+					idle = now
+				if answered or now - idle >= 3 or now - start >= 60:
+					break
+				time.sleep(0.2)
+			if answered:
 				break
 		if game.state().get('running', True):
 			game.check()

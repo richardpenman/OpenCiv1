@@ -204,6 +204,11 @@ namespace OpenCiv1.Graphics
 			if (replacementPath == null)
 				return null;
 
+			GBitmap? earlier = LoadFinished(replacementPath);
+
+			if (earlier != null)
+				return earlier;
+
 			using SKCodec? codec = SKCodec.Create(replacementPath);
 
 			if (codec == null)
@@ -215,9 +220,68 @@ namespace OpenCiv1.Graphics
 			if (width < 1 || height < 1)
 				return null;
 
-			GBitmap bitmap = new GBitmap(width, height);
+			GBitmap? bitmap = Apply(picPath, new GBitmap(width, height), true);
 
-			return Apply(picPath, bitmap, true);
+			if (bitmap != null)
+				KeepFinished(replacementPath, bitmap);
+
+			return bitmap;
+		}
+
+		private const int MaximumFinishedBytes = 40_000_000;
+
+		private sealed record FinishedPicture(string Path, bool HiRes, int Width, int Height, byte[] Pixels, uint[]? HiPixels, bool[]? HiValid)
+		{
+			public int Bytes => this.Pixels.Length + ((this.HiPixels?.Length ?? 0) * 4) + (this.HiValid?.Length ?? 0);
+		}
+
+		// the pictures made last from artwork alone, the latest at the end: making one takes seconds in the browser,
+		// and some screens (the palace, a city) need the same ones each time they open
+		private static readonly List<FinishedPicture> finished = new();
+
+		private static void KeepFinished(string path, GBitmap bitmap)
+		{
+			FinishedPicture picture = new(path, _hiResEnabled, bitmap.Width, bitmap.Height, (byte[])bitmap.Pixels.Clone(),
+				(uint[]?)bitmap.HiPixels?.Clone(), (bool[]?)bitmap.HiValid?.Clone());
+
+			lock (finished)
+			{
+				finished.RemoveAll(p => p.Path == path);
+				finished.Add(picture);
+
+				while (finished.Count > 0 && finished.Sum(p => p.Bytes) > MaximumFinishedBytes)
+				{
+					finished.RemoveAt(0);
+				}
+			}
+		}
+
+		/// <summary>A copy of a picture made before (its user may draw on it), or null</summary>
+		private static GBitmap? LoadFinished(string path)
+		{
+			FinishedPicture? picture;
+
+			lock (finished)
+			{
+				picture = finished.Find(p => p.Path == path && p.HiRes == _hiResEnabled);
+
+				if (picture == null)
+					return null;
+
+				finished.Remove(picture);
+				finished.Add(picture);
+			}
+
+			GBitmap bitmap = new GBitmap(picture.Width, picture.Height);
+			picture.Pixels.CopyTo(bitmap.Pixels, 0);
+
+			if (picture.HiPixels != null && picture.HiValid != null)
+			{
+				bitmap.SetHiResPixels((uint[])picture.HiPixels.Clone());
+				picture.HiValid.CopyTo(bitmap.HiValid!, 0);
+			}
+
+			return bitmap;
 		}
 
 		/// <summary>
