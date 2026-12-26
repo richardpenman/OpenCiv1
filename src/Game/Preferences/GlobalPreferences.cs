@@ -25,6 +25,12 @@ namespace OpenCiv1
 		/// </summary>
 		public bool WideMap { get; set; } = false;
 
+		/// <summary>
+		/// The painted map shows the explored land that none of the player's units and cities sees now darker (an addition: the
+		/// original shows all explored land alike, as the map with the original graphics still does)
+		/// </summary>
+		public bool DimUnseenLand { get; set; } = true;
+
 		[XmlIgnore]
 		[JsonIgnore]
 		public bool SaveGameWarning { get => this._saveGameWarning; set => this._saveGameWarning = value; }

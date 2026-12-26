@@ -114,6 +114,43 @@ namespace OpenCiv1.Graphics
 		}
 
 		/// <summary>
+		/// Darkens the high resolution blocks of a rectangle (in low resolution pixels): light holds the light on each
+		/// high resolution pixel (see TerrainRenderer.LightOf)
+		/// </summary>
+		public void DimHiResRegion(int x, int y, int width, int height, float[] light)
+		{
+			if (this.aHiPixels == null || this.aHiValid == null)
+				return;
+
+			int hiWidth = this.HiWidth;
+			int regionHiWidth = width * HiResScale;
+
+			for (int j = 0; j < height * HiResScale; j++)
+			{
+				int ly = y + (j / HiResScale);
+
+				if (ly < 0 || ly >= this.iHeight)
+					continue;
+
+				for (int i = 0; i < regionHiWidth; i++)
+				{
+					int lx = x + (i / HiResScale);
+
+					if (lx < 0 || lx >= this.iWidth || !this.aHiValid[(ly * this.iWidth) + lx])
+						continue;
+
+					int to = (((y * HiResScale) + j) * hiWidth) + (x * HiResScale) + i;
+					uint wet = this.aHiWet?[to] ?? (byte)0;
+					uint dimmed = TerrainRenderer.Dim(((255 - wet) << 24) | (this.aHiPixels[to] & 0xffffff), light[(j * regionHiWidth) + i]);
+					this.aHiPixels[to] = dimmed | 0xff000000;
+					SetWet(to, 255 - (dimmed >> 24));
+				}
+			}
+
+			this.bModified = true;
+		}
+
+		/// <summary>
 		/// Puts new pixels where the old ones still show: a pixel drawn over since (a unit, a city, a window), or a block
 		/// the palette screen has taken back, is left as it is
 		/// </summary>

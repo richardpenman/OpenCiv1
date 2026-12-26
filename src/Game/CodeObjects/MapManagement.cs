@@ -74,7 +74,122 @@ namespace OpenCiv1
 
 			// painted roughly for now: swapped for the finished picture in a moment
 			if (quick)
-				this.Renderer.Shown(x, y, screen, scrX, scrY, pixels, unexplored);
+			{
+				float[]? light = LightOn(x, y);
+				this.Renderer.Shown(x, y, screen, scrX, scrY, TerrainRenderer.Dim(pixels, light), unexplored, light);
+			}
+		}
+
+		// the squares the human player's units and cities see now
+		private bool[,] sight = new bool[80, 50];
+
+		/// <summary>
+		/// True if explored land that nobody sees now is shown darker: with the painted map only, and not on the city screen
+		/// </summary>
+		private bool DimsUnseenLand => this.Renderer != null && this.parent.GlobalPreferences.DimUnseenLand &&
+			!this.parent.GlobalPreferences.Debug.DebugMode && !this.HidesBanners;
+
+		/// <summary>
+		/// The light on a square of the painted map (null for full light): low where nobody sees it now
+		/// </summary>
+		private float[]? LightOn(int x, int y)
+		{
+			if (!DimsUnseenLand)
+				return null;
+
+			x = AdjustXPosition(x);
+
+			if (!this.sight[x, y])
+				return TerrainRenderer.LightOf(false, 0);
+
+			int unseen = 0;
+
+			for (int i = 0; i < 8; i++)
+			{
+				// MoveDirections 1 - 8 go clockwise from north
+				GPoint direction = this.parent.MoveDirections[i + 1];
+				int newY = y + direction.Y;
+
+				if (newY >= 0 && newY < 50 && !this.sight[AdjustXPosition(x + direction.X), newY])
+					unseen |= 1 << i;
+			}
+
+			return TerrainRenderer.LightOf(true, unseen);
+		}
+
+		/// <summary>
+		/// Finds what the human player's units and cities see now, by the rules that explore the map (F0_1866_01dc): the squares
+		/// around a unit, and the ring beyond for those that see further (ships only the water there); cities see both rings.
+		/// </summary>
+		/// <param name="redraw">Draw the squares again whose light changed</param>
+		public void UpdateSight(bool redraw)
+		{
+			if (this.parent.BotsOnly || !DimsUnseenLand)
+				return;
+
+			bool[,] seen = new bool[80, 50];
+			int playerID = this.parent.GameData.HumanPlayerID;
+
+			foreach (Unit unit in this.parent.GameData.Players[playerID].Units)
+			{
+				if (unit.UnitType == UnitTypeEnum.None)
+					continue;
+
+				UnitDefinition definition = this.parent.GameData.Units[(int)unit.UnitType];
+				See(seen, unit.Position, (definition.SightRange & 0x2) != 0, definition.MovementType == UnitMovementTypeEnum.Water);
+			}
+
+			foreach (City city in this.parent.GameData.Cities)
+			{
+				if (city.Status != CityStatusEnum.Invalid && city.PlayerID == playerID)
+					See(seen, city.Position, true, false);
+			}
+
+			bool[,] before = this.sight;
+			this.sight = seen;
+
+			if (!redraw)
+				return;
+
+			for (int i = 0; i < OpenCiv1Game.MapViewWidth; i++)
+			{
+				for (int j = 0; j < 12; j++)
+				{
+					int x = AdjustXPosition(this.parent.Var_d4cc_MapViewX + i);
+					int y = this.parent.Var_d75e_MapViewY + j;
+
+					if (y >= 50 || (this.parent.GameData.MapVisibility[x, y] & (0x1 << playerID)) == 0)
+						continue;
+
+					// a square's light depends on itself and its neighbours
+					for (int k = 0; k < 9; k++)
+					{
+						int newX = AdjustXPosition(x + this.parent.MoveDirections[k].X);
+						int newY = y + this.parent.MoveDirections[k].Y;
+
+						if (newY >= 0 && newY < 50 && before[newX, newY] != seen[newX, newY])
+						{
+							F0_2aea_11d4_DrawCellWithUnit(x, y);
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Marks what is seen from a square: the 8 squares around it, and with far also the ring beyond (its water only with waterOnly)
+		/// </summary>
+		private void See(bool[,] seen, GPoint position, bool far, bool waterOnly)
+		{
+			for (int i = 0; i < (far ? 25 : 9); i++)
+			{
+				int x = AdjustXPosition(position.X + this.parent.MoveDirections[i].X);
+				int y = position.Y + this.parent.MoveDirections[i].Y;
+
+				if (ValidateMapCoordinates(x, y) && (i < 9 || !waterOnly || GetTerrainType(x, y) == TerrainTypeEnum.Water))
+					seen[x, y] = true;
+			}
 		}
 
 		/// <summary>
@@ -511,6 +626,7 @@ namespace OpenCiv1
 			// Visibility Mask and that conflicts with other code which expects playerID.
 			int mapPlayerVisibilityMask = (0x1 << playerID);
 
+			UpdateSight(false);
 			this.VisibleCities.Clear();
 			this.bannerSquares.Clear();
 			this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID).ShowsMap = true;
@@ -706,6 +822,12 @@ namespace OpenCiv1
 			lock (OpenCiv1Game.GraphicsLock)
 			{
 				bool shown = DrawCellPieces(x, y);
+
+				if (shown && LightOn(x, y) is float[] light)
+				{
+					this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID).DimHiResRegion(
+						(AdjustXPosition(x - this.parent.Var_d4cc_MapViewX) * 16) + 80, ((y - this.parent.Var_d75e_MapViewY) * 16) + 8, 16, 16, light);
+				}
 
 				// a city banner over the square goes back on top (a unit leaving the square would otherwise cut into it)
 				if (shown && this.bannerSquares.Count > 0 && !this.HidesBanners)

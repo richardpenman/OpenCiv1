@@ -54,7 +54,7 @@ namespace OpenCiv1
 		private readonly AutoResetEvent wake = new(false);
 
 		// roughly painted squares on the screen (where, and with which pixels), to be replaced by their finished pictures
-		private sealed record ShownSquare(int X, int Y, GBitmap Screen, int ScreenX, int ScreenY, uint[] Pixels, int Unexplored);
+		private sealed record ShownSquare(int X, int Y, GBitmap Screen, int ScreenX, int ScreenY, uint[] Pixels, int Unexplored, float[]? Light);
 
 		private readonly List<ShownSquare> shown = new();
 
@@ -301,26 +301,12 @@ namespace OpenCiv1
 				return pixels;
 
 			uint[] faded = new uint[pixels.Length];
-			float half = Size / 2f;
 
 			for (int py = 0; py < Size; py++)
 			{
 				for (int px = 0; px < Size; px++)
 				{
-					float fx = px + 0.5f, fy = py + 0.5f;
-					// how far the pixel is from each side, in half squares (0 at the side, 1 at the middle)
-					float north = fy / half, south = (Size - fy) / half, west = fx / half, east = (Size - fx) / half;
-					float near = 1f;
-
-					if ((unexplored & 0x01) != 0) near = Math.Min(near, north);
-					if ((unexplored & 0x04) != 0) near = Math.Min(near, east);
-					if ((unexplored & 0x10) != 0) near = Math.Min(near, south);
-					if ((unexplored & 0x40) != 0) near = Math.Min(near, west);
-					if ((unexplored & 0x02) != 0) near = Math.Min(near, MathF.Sqrt((north * north) + (east * east)));
-					if ((unexplored & 0x08) != 0) near = Math.Min(near, MathF.Sqrt((south * south) + (east * east)));
-					if ((unexplored & 0x20) != 0) near = Math.Min(near, MathF.Sqrt((south * south) + (west * west)));
-					if ((unexplored & 0x80) != 0) near = Math.Min(near, MathF.Sqrt((north * north) + (west * west)));
-
+					float near = DistanceTo(unexplored, px, py);
 					uint pixel = pixels[(py * Size) + px];
 
 					if (near >= 1f)
@@ -336,6 +322,89 @@ namespace OpenCiv1
 			}
 
 			return faded;
+		}
+
+		/// <summary>
+		/// How far a pixel of a square is from the sides and corners it shares with the given neighbours (a bit each, see
+		/// FadeToUnexplored), in half squares: 0 at the side, 1 from the middle on
+		/// </summary>
+		private static float DistanceTo(int neighbours, int px, int py)
+		{
+			const float half = Size / 2f;
+			float fx = px + 0.5f, fy = py + 0.5f;
+			float north = fy / half, south = (Size - fy) / half, west = fx / half, east = (Size - fx) / half;
+			float near = 1f;
+
+			if ((neighbours & 0x01) != 0) near = Math.Min(near, north);
+			if ((neighbours & 0x04) != 0) near = Math.Min(near, east);
+			if ((neighbours & 0x10) != 0) near = Math.Min(near, south);
+			if ((neighbours & 0x40) != 0) near = Math.Min(near, west);
+			if ((neighbours & 0x02) != 0) near = Math.Min(near, MathF.Sqrt((north * north) + (east * east)));
+			if ((neighbours & 0x08) != 0) near = Math.Min(near, MathF.Sqrt((south * south) + (east * east)));
+			if ((neighbours & 0x20) != 0) near = Math.Min(near, MathF.Sqrt((south * south) + (west * west)));
+			if ((neighbours & 0x80) != 0) near = Math.Min(near, MathF.Sqrt((north * north) + (west * west)));
+
+			return near;
+		}
+
+		// the light on explored land that nobody sees now
+		private const float UnseenLight = 0.55f;
+		private static readonly float[]?[] lights = new float[]?[257];
+
+		/// <summary>
+		/// The light on each pixel of a square: null for full light everywhere, the same low light everywhere for a square not
+		/// seen now, and otherwise sinking to it towards the neighbours not seen now (a bit each, see FadeToUnexplored)
+		/// </summary>
+		public static float[]? LightOf(bool seen, int unseen)
+		{
+			if (seen && unseen == 0)
+				return null;
+
+			int index = seen ? unseen : 256;
+			float[]? light = lights[index];
+
+			if (light == null)
+			{
+				light = new float[Size * Size];
+
+				for (int i = 0; i < light.Length; i++)
+				{
+					float near = seen ? DistanceTo(unseen, i % Size, i / Size) : 0f;
+					light[i] = UnseenLight + ((1f - UnseenLight) * near * near * (3f - (2f * near)));
+				}
+
+				lights[index] = light;
+			}
+
+			return light;
+		}
+
+		/// <summary>
+		/// A pixel in less light, a little bluer, and its water (the alpha byte, see Wet) calmer
+		/// </summary>
+		public static uint Dim(uint pixel, float light)
+		{
+			uint r = (uint)(((pixel >> 16) & 0xff) * light);
+			uint g = (uint)(((pixel >> 8) & 0xff) * light);
+			uint b = (uint)((pixel & 0xff) * (1f - ((1f - light) * 0.85f)));
+
+			return (FadeWater(pixel >> 24, light) << 24) | (r << 16) | (g << 8) | b;
+		}
+
+		/// <summary>
+		/// A square's pixels in the given light (see LightOf)
+		/// </summary>
+		public static uint[] Dim(uint[] pixels, float[]? light)
+		{
+			if (light == null)
+				return pixels;
+
+			uint[] dimmed = new uint[pixels.Length];
+
+			for (int i = 0; i < pixels.Length; i++)
+				dimmed[i] = Dim(pixels[i], light[i]);
+
+			return dimmed;
 		}
 
 		/// <summary>
@@ -359,12 +428,12 @@ namespace OpenCiv1
 		/// <summary>
 		/// A roughly painted square has been put on the screen: the painter finishes it first and swaps it in
 		/// </summary>
-		public void Shown(int x, int y, GBitmap screen, int screenX, int screenY, uint[] pixels, int unexplored)
+		public void Shown(int x, int y, GBitmap screen, int screenX, int screenY, uint[] pixels, int unexplored, float[]? light)
 		{
 			lock (this.shown)
 			{
 				this.shown.RemoveAll(item => item.Screen == screen && item.ScreenX == screenX && item.ScreenY == screenY);
-				this.shown.Add(new ShownSquare(x, y, screen, screenX, screenY, pixels, unexplored));
+				this.shown.Add(new ShownSquare(x, y, screen, screenX, screenY, pixels, unexplored, light));
 			}
 
 			this.wake.Set();
@@ -462,7 +531,7 @@ namespace OpenCiv1
 
 						lock (OpenCiv1Game.GraphicsLock)
 						{
-							next.Screen.ReplaceHiResRegion(next.ScreenX, next.ScreenY, 16, 16, next.Pixels, FadeToUnexplored(pixels, next.Unexplored));
+							next.Screen.ReplaceHiResRegion(next.ScreenX, next.ScreenY, 16, 16, next.Pixels, Dim(FadeToUnexplored(pixels, next.Unexplored), next.Light));
 						}
 
 						continue;

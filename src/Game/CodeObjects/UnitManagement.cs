@@ -453,6 +453,8 @@ namespace OpenCiv1
 
 			if (flag && playerID == this.parent.GameData.HumanPlayerID)
 			{
+				this.parent.MapManagement.UpdateSight(true);
+
 				// Instruction address 0x1866:0x0a59, size: 5
 				this.parent.MapManagement.F0_2aea_11d4_DrawCellWithUnit(x, y);
 
@@ -511,6 +513,10 @@ namespace OpenCiv1
 			int newY = (unitID < 127) ? (this.parent.GameData.Players[playerID].Units[unitID].Position.Y - local_e + local_a) : (-1 - local_e + local_a);
 
 			//MouseEvent mouseState;
+
+			// units may have been lost, disbanded or built since the last look
+			this.parent.MapManagement.UpdateSight(true);
+			this.parent.MapFocus = (unitID < 128) ? this.parent.GameData.Players[playerID].Units[unitID].Position : OpenCiv1Game.InvalidPosition;
 
 			// the map waits for the player's orders, to this unit (for tests)
 			TestProbe.ActiveUnit = (unitID < 128) ? this.parent.GameData.Players[playerID].Units[unitID].UnitType.ToString() : "";

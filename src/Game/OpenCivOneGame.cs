@@ -12,6 +12,11 @@ namespace OpenCiv1
 	{
 		public static readonly GPoint InvalidPosition = new GPoint(-1);
 
+		/// <summary>
+		/// The map square of the unit that waits for the player's orders, or InvalidPosition (the zoomed map follows it)
+		/// </summary>
+		public GPoint MapFocus { get; set; } = new GPoint(-1);
+
 		//private static bool enableLog = false;
 
 		private Window mainWindow;
