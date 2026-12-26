@@ -172,6 +172,7 @@ namespace OpenCiv1.Bots
 
 				if (unit.UnitType != UnitTypeEnum.None)
 				{
+					NoteUnits();
 					result.Unit = Describe(unit);
 					around = (unit.Position.X, unit.Position.Y);
 				}
@@ -746,6 +747,8 @@ namespace OpenCiv1.Bots
 				}
 			}
 
+			NoteUnits();
+
 			foreach (Unit unit in Me.Units.Take(128))
 			{
 				if (unit.UnitType != UnitTypeEnum.None)
@@ -817,9 +820,27 @@ namespace OpenCiv1.Bots
 			return seen;
 		}
 
-		private static UnitState Describe(Unit unit) => new()
+		// the game gives the number of a lost unit to the next new one: what was in each place last, and how many units it has had
+		private readonly UnitTypeEnum[] lastUnits = Enumerable.Repeat(UnitTypeEnum.None, 128).ToArray();
+		private readonly int[] unitsBefore = new int[128];
+
+		/// <summary>Notes which places of the player's units are empty or hold another unit than before.</summary>
+		private void NoteUnits()
 		{
-			Index = unit.ID, Id = unit.ID, Type = (int)unit.UnitType, X = unit.Position.X, Y = unit.Position.Y, MovesLeft = unit.RemainingMoves, Hp = 10,
+			for (int i = 0; i < this.lastUnits.Length && i < Me.Units.Length; i++)
+			{
+				UnitTypeEnum now = Me.Units[i].UnitType;
+
+				if (now != this.lastUnits[i] && this.lastUnits[i] != UnitTypeEnum.None)
+					this.unitsBefore[i]++;
+
+				this.lastUnits[i] = now;
+			}
+		}
+
+		private UnitState Describe(Unit unit) => new()
+		{
+			Index = unit.ID, Id = unit.ID + 128 * this.unitsBefore[unit.ID], Type = (int)unit.UnitType, X = unit.Position.X, Y = unit.Position.Y, MovesLeft = unit.RemainingMoves, Hp = 10,
 			Veteran = unit.Status.HasFlag(UnitStatusEnum.Veteran), HomeCity = unit.HomeCityID,
 			Goto = unit.GoToDestination.X == -1 ? null : [unit.GoToDestination.X, unit.GoToDestination.Y],
 			Orders = unit.GoToDestination.X != -1 ? 11 : unit.Status.HasFlag(UnitStatusEnum.Fortified) ? 2 :
