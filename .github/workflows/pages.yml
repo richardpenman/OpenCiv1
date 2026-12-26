@@ -1,5 +1,5 @@
 # Publishes the browser version to GitHub Pages (https://richardpenman.github.io/OpenCiv1/) when CI (ci.yml)
-# calls it, after its checks have passed for a push to master or bots: browser/build-site.sh with the replacement pictures (art/).
+# calls it, after its checks have passed for a push to master: browser/build-site.sh with the replacement pictures (art/).
 # GitHub Pages sends no cross-origin isolation headers: browser/wwwroot/isolation.js adds them with a service worker.
 name: Browser version on GitHub Pages
 

@@ -1,6 +1,6 @@
 # The checks on every push and pull request. They need no original game files: none may be in the repository,
 # a cache or an artifact. The downloads (release.yml) are made only after these have passed for a
-# commit on master, and the browser version is published (pages.yml) after they have for one on master or bots.
+# commit on master, and the browser version is published (pages.yml) after they have for one on master.
 #  - build: the game built on Windows, Linux and macOS with the code analysis rules, and the unit tests
 #    (tests/OpenCiv1.Tests)
 #  - style: dotnet format, as the original project's CI checks it
@@ -118,10 +118,7 @@ jobs:
   pages:
     name: Publish the browser version
     needs: [build, style, browser, game-suite]
-    # (on bots the browser and game-suite jobs are skipped, which is no failure)
-    if: >-
-      !cancelled() && !failure() && github.event_name == 'push' &&
-      (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/bots')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     permissions:
       contents: read
       pages: write
