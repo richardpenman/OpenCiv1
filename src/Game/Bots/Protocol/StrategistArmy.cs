@@ -42,6 +42,108 @@ namespace OpenCiv1.Bots.Protocol
 		private UnitType? BestSoldier(IEnumerable<UnitType> units) =>
 			units.Where(u => u is { Domain: 0, Role: 0, Attack: >= 4 }).OrderByDescending(u => u.Attack * 10 - u.Cost / 10).FirstOrDefault();
 
+		#region Statecraft
+
+		// peace with who is stronger, war against who is weaker, one at a time
+		private static readonly bool Statecraft = Environment.GetEnvironmentVariable("DPL") != "0";
+		private readonly Dictionary<int, int> lostTo = new();
+
+		/// <summary>Remembers who took a city of this civilization</summary>
+		private void NoteLosses(Turn now)
+		{
+			foreach (CityState city in this.turn.Cities.Where(c => !now.Cities.Exists(n => n.X == c.X && n.Y == c.Y)))
+			{
+				int taker = now.SeenCities.Find(c => c.X == city.X && c.Y == city.Y)?.Owner ??
+					now.SeenUnits.Where(u => Math.Abs(u.X - city.X) <= 1 && Math.Abs(u.Y - city.Y) <= 1).Select(u => u.Owner).FirstOrDefault(-1);
+
+				if (taker > 0)
+					this.lostTo[taker] = now.Number;
+			}
+		}
+
+		private bool LosingTo(int civ)
+		{
+			if (this.lostTo.TryGetValue(civ, out int lost) && this.turn.Number - lost < 20)
+				return true;
+
+			// its attackers before the gates against the guards there
+			int attack = 0, defense = 0;
+
+			foreach (CityState city in this.turn.Cities)
+			{
+				int near = this.turn.SeenUnits.Where(u => u.Owner == civ && Math.Abs(u.Y - city.Y) <= 2 && Math.Abs(u.X - city.X) <= 2).Sum(u => this.hello.UnitTypes[u.Type].Attack);
+
+				if (near > 0)
+				{
+					attack += near;
+					defense += this.turn.Units.Where(u => Place(u) == Place(city)).Sum(u => TypeOf(u).Defense) * (HasImprovement(city, "City Walls") ? 3 : 1);
+				}
+			}
+
+			return attack > defense * 1.5;
+		}
+
+		private readonly Dictionary<int, int> spokeOn = new();
+
+		/// <summary>
+		/// Asks who is winning for peace: a land unit that comes to stand beside one of theirs meets their leader, who
+		/// talks again 16 turns after the last time. A city's only guards stay where they are.
+		/// </summary>
+		private bool Parley(UnitState unit)
+		{
+			int at = Place(unit);
+
+			if (unit.MovesLeft <= 0 || IsSea(at) || this.turn.Cities.Find(c => Place(c) == at) is CityState here && Garrison(at) <= Math.Max(1, WantedGuards(here) - 1))
+				return false;
+
+			foreach (SeenUnit other in this.turn.SeenUnits.Where(u => u.Owner > 0 && this.hello.UnitTypes[u.Type].Domain == 0))
+			{
+				int there = this.world.At(other.X, other.Y);
+
+				if (AtPeace(other.Owner) || this.turn.Number - this.spokeOn.GetValueOrDefault(other.Owner, -99) < 16 || IsSea(there) || !LosingTo(other.Owner))
+					continue;
+
+				int[] beside = this.world.Near[there];
+
+				if (beside.Contains(at))
+					continue;
+
+				foreach (int square in this.world.Near[at])
+				{
+					if (!beside.Contains(square) || IsSea(square) || Blocked(square, false))
+						continue;
+
+					bool moved = Order(unit, "move", square).Ok;
+					Log?.Invoke($"parley: {TypeOf(unit).Name} beside {TypeName(other)} of {other.Owner}: {(this.spokeOn.GetValueOrDefault(other.Owner, -99) == this.turn.Number ? "talked" : moved ? "no talk" : "no way")}");
+					return moved;
+				}
+			}
+
+			return false;
+		}
+
+		private string TypeName(SeenUnit unit) => this.hello.UnitTypes[unit.Type].Name;
+
+		private int DefendersOf(int city) => Math.Max(1, this.turn.SeenUnits.Count(u => this.world.At(u.X, u.Y) == city));
+
+		private int GroupFor(int city) => Math.Clamp(DefendersOf(city) * 2 + 2, 4, 10);
+
+		private int OwnerOf(int city) => this.turn.SeenCities.Find(c => this.world.At(c.X, c.Y) == city)?.Owner ?? -1;
+
+		/// <summary>The army is large enough to take the city it is meant for, and nobody takes this civilization's</summary>
+		private bool Winning(int civ) => this.target >= 0 && OwnerOf(this.target) == civ && Soldiers >= GroupFor(this.target) && !LosingTo(civ);
+
+		/// <summary>How much less inviting a rival's city is: the weakest first, and no second war</summary>
+		private double Reluctance(SeenCity city, int before)
+		{
+			int enemy = OwnerOf(before);
+
+			return DefendersOf(this.world.At(city.X, city.Y)) * 4 + this.turn.SeenCities.Count(c => c.Owner == city.Owner) * 2 + (enemy > 0 && enemy != city.Owner ? 25 : 0) +
+				(AtPeace(city.Owner) && this.turn.SeenCities.Exists(c => c.Owner > 0 && !AtPeace(c.Owner)) ? 15 : 0);
+		}
+
+		#endregion
+
 		/// <summary>Chooses the city to take next, when the best attackers are strong enough for the defenders seen.</summary>
 		private void PlanWar()
 		{
@@ -79,7 +181,7 @@ namespace OpenCiv1.Bots.Protocol
 			// a group large enough leaves together, with somebody who can defend it
 			UnitState[] ready = this.turn.Units.Where(u => IsSoldier(u) && Place(u) == this.rally && !this.marching.Contains(u.Id)).ToArray();
 
-			if (ready.Length >= (this.marching.Count > 0 ? 2 : Rushing ? FirstWave : 4))
+			if (ready.Length >= (this.marching.Count > 0 ? 2 : Statecraft ? GroupFor(this.target) : Rushing ? FirstWave : 4))
 			{
 				foreach (UnitState soldier in ready)
 					this.marching.Add(soldier.Id);
@@ -116,6 +218,9 @@ namespace OpenCiv1.Bots.Protocol
 					continue;
 
 				double value = ways[from].Cost + (AtPeace(rival.Owner) ? senate ? 200 : 9 : 0) - (at == before ? 15 : 0) + (this.refused.TryGetValue(at, out int no) && this.turn.Number - no < 20 ? 100 : 0);
+
+				if (Statecraft && value < 150)
+					value = Math.Min(149, value + Reluctance(rival, before));
 
 				if (value < bestValue)
 					(bestValue, this.target, this.rally) = (value, at, from);

@@ -38,7 +38,8 @@ namespace OpenCiv1.Bots.Protocol
 
 			CityState? now = this.turn.Cities.Find(c => Place(c) == this.port);
 
-			if (now == null || this.turn.Number % 40 == 0)
+			// (the port stays where an army waits for its ships)
+			if (now == null || (this.turn.Number % 40 == 0 && !ArmyWaits))
 			{
 				this.port = this.turn.Cities.Where(c => IsPort(Place(c))).OrderByDescending(c => c.Shields * 2 + c.Size + (c == now ? 4 : 0)).Select(Place).FirstOrDefault(-1);
 			}
@@ -91,7 +92,7 @@ namespace OpenCiv1.Bots.Protocol
 					{
 						SeenCity rival = rivals[city];
 						role = Mission(rival.Owner, city, rival.Size);
-						value = role switch { "steal" => 100, "incite" => 70, "meet" => Envoys ? 130 : 50, _ => 0 } - cost / 6.0 - (near && !AtPeace(rival.Owner) ? 30 : 0);
+						value = role switch { "sue" => 150, "steal" => 100, "incite" => 70, "meet" => Envoys ? 130 : 50, _ => 0 } - cost / 6.0 - (near && !AtPeace(rival.Owner) ? 30 : 0);
 
 						if (role != "" && value > 0 && !IsForeignUnit(land, true) && (!best.TryGetValue(city, out var other) || other.Value < value))
 							best[city] = (land, sea, role, value);
@@ -235,6 +236,10 @@ namespace OpenCiv1.Bots.Protocol
 					continue;
 
 				if (ship.MovesLeft <= 0)
+					return;
+
+				// (the settlers take the next one)
+				if (ArmyWaits && at == this.port && TypeOf(ship).Hold >= 3 && !aboard.Any(IsWarCargo) && ship.Id != this.scoutShip)
 					return;
 
 				if (at == this.port && aboard.Length > 0 && aboard.Length < Math.Min(TypeOf(ship).Hold, 2) && aboard.All(u => TypeOf(u).Role == 6) &&

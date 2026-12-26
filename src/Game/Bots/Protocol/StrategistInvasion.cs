@@ -17,7 +17,7 @@ namespace OpenCiv1.Bots.Protocol
 		private bool bySea = false;
 		private readonly List<(int Sea, int Land)> landings = new();
 
-		private static readonly bool NoTreaties = Environment.GetEnvironmentVariable("NOT") != "0";
+		private static readonly bool NoTreaties = Environment.GetEnvironmentVariable("NOT") == "1";
 
 		/// <summary>The civilization whose city the attackers are to take</summary>
 		private bool IsEnemy(int? civ) => (NoFriends && CanInvade && civ != null && !AtPeace(civ.Value)) || IsTargetOwner(civ);
@@ -58,7 +58,7 @@ namespace OpenCiv1.Bots.Protocol
 				if (cost == int.MaxValue || strength < DefenseOf(at) * 2)
 					continue;
 
-				double value = cost + (friend ? 30 : 0) - (at == before ? 25 : 0) - rival.Size;
+				double value = cost + (friend ? 30 : 0) - (at == before ? 25 : 0) - rival.Size + (Statecraft ? Reluctance(rival, before) : 0);
 
 				if (value < bestValue)
 					(bestValue, this.target, this.rally) = (value, at, this.port);
@@ -180,9 +180,37 @@ namespace OpenCiv1.Bots.Protocol
 			return false;
 		}
 
+		private static readonly bool Ferries = Environment.GetEnvironmentVariable("FER") != "0";
+
+		/// <summary>Enough attackers for a landing stand at the port</summary>
+		private bool ArmyWaits => Ferries && this.bySea && this.turn.Units.Count(u => IsSoldier(u) && Place(u) == this.port) >= GroupSize;
+
+		/// <summary>A ship for the attackers from any city on the port's sea, and a defender from the port to go with them.</summary>
+		private int? ForTheFerries(CityState city, UnitType[] units)
+		{
+			int waiting = this.turn.Units.Count(u => IsSoldier(u) && Place(u) == this.port), at = Place(city);
+			int hold = this.turn.Units.Where(u => IsShip(u) && TypeOf(u).Hold >= 3 && u.Id != this.scoutShip &&
+				!this.turn.Units.Exists(p => Place(p) == Place(u) && this.seaBound.Contains(p.Id) && !IsWarCargo(p))).Sum(u => TypeOf(u).Hold);
+			hold += this.turn.Cities.Where(c => c.Index != city.Index && c.Building.UnitType is int t && this.hello.UnitTypes[t] is { Domain: 2, Hold: >= 3 })
+				.Sum(c => this.hello.UnitTypes[c.Building.UnitType!.Value].Hold);
+
+			UnitType? ship = units.Where(u => u is { Domain: 2, Hold: >= 3 }).OrderByDescending(u => u.Hold * 100 / u.Cost).FirstOrDefault();
+
+			if (ship != null && city.Shields >= 4 && (at == this.port || SharesSea(at)) && hold < Math.Min(waiting + 2, 16))
+				return ship.Id;
+
+			if (at == this.port && this.turn.Units.Count(u => IsGuard(u) && Place(u) == this.port) < WantedGuards(city) + 1 + waiting / 5)
+				return units.Where(u => u is { Domain: 0, Role: 1 }).OrderByDescending(u => u.Defense * 100 - u.Cost).FirstOrDefault()?.Id;
+
+			return null;
+		}
+
 		/// <summary>A ship for the attackers, or a defender to go with them.</summary>
 		private int? ForTheInvasion(CityState city, UnitType[] units)
 		{
+			if (ArmyWaits)
+				return ForTheFerries(city, units);
+
 			if (!this.bySea || Place(city) != this.port || city.Shields < 2)
 				return null;
 

@@ -175,6 +175,7 @@ namespace OpenCiv1.Bots.Protocol
 
 		private void Update(Turn now)
 		{
+			NoteLosses(now);
 			this.turn = now;
 			this.known = now.Civ.Advances.ToHashSet();
 			this.world.Learn(now.Squares);
@@ -380,9 +381,9 @@ namespace OpenCiv1.Bots.Protocol
 		// the settlers that improve the land and found no cities
 		private readonly HashSet<int> workers = new();
 		private static readonly double HungryWater = double.Parse(Environment.GetEnvironmentVariable("HUW") ?? "1");
-		private static double WorkerShare => double.Parse(Environment.GetEnvironmentVariable("WSH") ?? "0.3");
+		private static double WorkerShare => double.Parse(Environment.GetEnvironmentVariable("WSH") ?? "0.2");
 
-		private static int WorkersFrom => int.Parse(Environment.GetEnvironmentVariable("WFR") ?? "180");
+		private static int WorkersFrom => int.Parse(Environment.GetEnvironmentVariable("WFR") ?? "80");
 
 		private static readonly int PoorFrom = int.Parse(Environment.GetEnvironmentVariable("POF") ?? "50");
 		private static readonly double PoorTrade = double.Parse(Environment.GetEnvironmentVariable("POT") ?? "1.1");
@@ -457,6 +458,7 @@ namespace OpenCiv1.Bots.Protocol
 
 		private static readonly int CitySpace = int.Parse(Environment.GetEnvironmentVariable("SPA") ?? "1");
 		private static readonly double Workers = double.Parse(Environment.GetEnvironmentVariable("WOR") ?? "0.5");
+		private static readonly bool Forests = Environment.GetEnvironmentVariable("FOR") != "0";
 		private static readonly double SiteLimit = double.Parse(Environment.GetEnvironmentVariable("SIT") ?? "20");
 
 		/// <summary>The best work on the land of the cities within reach.</summary>
@@ -473,10 +475,21 @@ namespace OpenCiv1.Bots.Protocol
 			foreach (CityState city in this.turn.Cities)
 			{
 				int[] squares = this.world.CitySquares[Place(city)];
+				bool barren = Forests && city.Yields is int[]?[] land && land.Sum(y => y?[1] ?? 0) < 4 + city.Size / 2;
 
 				for (int i = 0; i < squares.Length; i++)
 				{
 					int at = squares[i];
+
+					// a forest where nothing else makes shields
+					if (barren && i < 20 && at >= 0 && this.world.Terrain[at] == 2 && city.Yields![i] is int[] bare && bare[1] == 0 && !taken.Contains(at) &&
+						ways.TryGetValue(at, out var there) && !this.world.Has(at, SquareFlags.City) && !this.world.Has(at, SquareFlags.Irrigation) && !this.badJobs.Contains((at, "mine")))
+					{
+						double worth = 14 / (10 + there.Cost / 3.0 + 1);
+
+						if (worth > bestValue)
+							(best, bestValue) = ((at, "mine"), worth);
+					}
 
 					if (at < 0 || !this.world.IsLand(at) || taken.Contains(at) || !ways.TryGetValue(at, out var way) || at == Place(city))
 						continue;
@@ -591,7 +604,7 @@ namespace OpenCiv1.Bots.Protocol
 			return this.alarms.TryGetValue(city.Index, out var alarm) && this.turn.Number - alarm.Turn <= AlarmTurns ? Math.Max(wanted, alarm.Guards) : wanted;
 		}
 
-		private static readonly int SharedLandGuards = int.Parse(Environment.GetEnvironmentVariable("SLG") ?? "0");
+		private static readonly int SharedLandGuards = int.Parse(Environment.GetEnvironmentVariable("SLG") ?? "80");
 		private static readonly int SharedLandReach = int.Parse(Environment.GetEnvironmentVariable("SLR") ?? "15");
 
 		private int WantedGuards(CityState city)
@@ -666,6 +679,9 @@ namespace OpenCiv1.Bots.Protocol
 				MoveDiplomat(unit);
 				return;
 			}
+
+			if (Statecraft && Parley(unit))
+				return;
 
 			if (IsSoldier(unit) || this.marching.Contains(unit.Id))
 			{
@@ -843,7 +859,7 @@ namespace OpenCiv1.Bots.Protocol
 			{
 				int at = this.world.At(c.X, c.Y);
 				string role = Mission(c.Owner, at, c.Size);
-				double value = role switch { "steal" => 100, "meet" => Envoys ? 130 : 80, "incite" => 60, _ => 0 } - ways[at].Cost / 3.0;
+				double value = role switch { "sue" => 200, "steal" => 100, "meet" => Envoys ? 130 : 80, "incite" => 60, _ => 0 } - ways[at].Cost / 3.0;
 				return (at, role, value);
 			}).Where(m => m.role != "").OrderByDescending(m => m.value).Select(m => (m.at, m.role));
 		}
@@ -863,7 +879,7 @@ namespace OpenCiv1.Bots.Protocol
 				return null;
 
 			int region = this.world.Region[Place(city)];
-			int byLand = this.targets.Count(t => t.Role == "steal" && this.world.Region[t.City] == region);
+			int byLand = this.targets.Count(t => t.Role is "steal" or "sue" && this.world.Region[t.City] == region);
 			int bySea = Ships > 0 && this.port >= 0 && this.world.Region[this.port] == region ? this.overseas.Count(o => o.Role == "steal") : 0;
 			int coming = this.turn.Units.Count(u => TypeOf(u).Role == 6) + this.turn.Cities.Count(c => c.Index != city.Index && c.Building.UnitType == diplomat.Id);
 
@@ -874,6 +890,10 @@ namespace OpenCiv1.Bots.Protocol
 		{
 			bool peace = CivOf(owner)?.Peace ?? false;
 			bool republic = this.turn.Civ.Government >= Republic;
+
+			// (peace with who takes this civilization's cities is worth more than an advance)
+			if (Statecraft && !peace && LosingTo(owner) && this.turn.Number - this.metOn.GetValueOrDefault(owner, -99) >= 8)
+				return "sue";
 
 			// (a leader who knows no more than this civilization exchanges one advance after another)
 			if (Envoys && MeetingDue(owner))
@@ -930,6 +950,9 @@ namespace OpenCiv1.Bots.Protocol
 			string role = city == null ? "embassy" : Mission(city.Owner, this.missionCity, city.Size);
 
 			if (++this.missionTries > 1 && role == "steal")
+				role = "meet";
+
+			if (role == "sue")
 				role = "meet";
 
 			if (role == "steal")
@@ -1281,6 +1304,10 @@ namespace OpenCiv1.Bots.Protocol
 
 			if (AllIn && Fighting && this.turn.Cities.Count >= AllInCities && (guards > 0 || city.Shields >= 4) && ForTheArmy(city, units) is int first1)
 				return (first1, null, "army first");
+
+			// (an army without a ship is of no use, and the port would go on with soldiers)
+			if (ArmyWaits && guards > 0 && ForTheInvasion(city, units) is int ferry)
+				return (ferry, null, "ship for the army");
 
 			if (ForTheGreatWork(city, units) is { } great)
 				return great;
@@ -1797,7 +1824,7 @@ namespace OpenCiv1.Bots.Protocol
 		private static int Give => int.Parse(Environment.GetEnvironmentVariable("GIV") ?? "1");
 		private static bool UseDemocracy => Environment.GetEnvironmentVariable("DEM") == "1";
 		private int democracySince = -99;
-		private static readonly int WarUntil = int.Parse(Environment.GetEnvironmentVariable("WUN") ?? "140");
+		private static readonly int WarUntil = int.Parse(Environment.GetEnvironmentVariable("WUN") ?? "400");
 		private static readonly int ScoutsWanted = int.Parse(Environment.GetEnvironmentVariable("SCO") ?? "1");
 		private static readonly int HutPull = int.Parse(Environment.GetEnvironmentVariable("HUT") ?? "12");
 		private static readonly int ScoutsFrom = int.Parse(Environment.GetEnvironmentVariable("SCF") ?? "0");
@@ -1900,6 +1927,8 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 		private static readonly double SmallTrade = double.Parse(Environment.GetEnvironmentVariable("SMT") ?? "6");
 		private bool collecting = false;
 
+		private static readonly bool Pays = Environment.GetEnvironmentVariable("PAY") != "0";
+
 		/// <summary>Spends the gold above the reserve on what is most urgent.</summary>
 		private void Purchase(CityState city)
 		{
@@ -1987,7 +2016,7 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 		}
 
 		private static readonly bool EarlyApollo = Environment.GetEnvironmentVariable("APO") != "0";
-		private static readonly int PeaceFrom = int.Parse(Environment.GetEnvironmentVariable("PEA") ?? "330");
+		private static readonly int PeaceFrom = int.Parse(Environment.GetEnvironmentVariable("PEA") ?? "999");
 
 		// what each city does for the ship, by city, planned once a turn
 		private readonly Dictionary<int, int> shipWork = new();
@@ -2105,13 +2134,19 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 
 		public int Answer(Question question)
 		{
+			// (a leader who has just been met has nothing more to say for a while)
+			if (Statecraft && question.Civ is int speaker)
+				this.spokeOn[speaker] = this.turn.Number;
+
 			switch (question.Ask)
 			{
 				// (a treaty would stop the attack, and the senate signs every one)
 				case "audience": return question.WithRole(IsEnemy(question.Civ) ? "dismiss" : "grant");
-								case "tribute": return question.WithRole((question.Gold ?? 0) <= this.turn.Civ.Gold ? "pay" : "refuse");
+				// (the leader asks only for what is there, and who is not paid ends the treaty)
+				case "tribute": return question.WithRole(Pays || (question.Gold ?? 0) <= this.turn.Civ.Gold ? "pay" : "refuse");
 				case "diplomat_action": return AnswerDiplomat(question);
 				case "incite": return AnswerIncite(question);
+				case "peace" when Statecraft: return question.WithRole(question.Civ is int asks && Winning(asks) ? "refuse" : "accept");
 				case "peace" when IsEnemy(question.Civ): return question.WithRole("refuse");
 				case "demand_advance" when IsEnemy(question.Civ): return question.WithRole("refuse");
 				case "peace": case "ceasefire_for_advance": case "peace_for_gold": case "surrender":
