@@ -40,4 +40,24 @@
 		<PackageReference Include="Avalonia" Version="12.1.6" />
 	</ItemGroup>
 
+	<!-- the prebuilt runtime with two deadlocks repaired that now and then froze the page as the game started (fix-runtime.py);
+	     as a WasmNativeAsset it takes the place of the runtime pack's file, in the page's list of files and hashes too -->
+	<Target Name="FixRuntime" BeforeTargets="_ResolveWasmOutputs" DependsOnTargets="ResolveReferences">
+		<ItemGroup>
+			<_PrebuiltRuntime Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'dotnet.native.wasm'" />
+		</ItemGroup>
+		<PropertyGroup>
+			<_PrebuiltRuntimeFile>@(_PrebuiltRuntime->'%(FullPath)')</_PrebuiltRuntimeFile>
+			<_PrebuiltRuntimeSymbols>@(_PrebuiltRuntime->'%(RootDir)%(Directory)dotnet.native.js.symbols')</_PrebuiltRuntimeSymbols>
+			<_FixedRuntimeFile>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)fixed-runtime/dotnet.native.wasm</_FixedRuntimeFile>
+			<_Python Condition="'$(OS)' == 'Windows_NT'">python</_Python>
+			<_Python Condition="'$(OS)' != 'Windows_NT'">python3</_Python>
+		</PropertyGroup>
+		<MakeDir Directories="$(MSBuildProjectDirectory)/$(IntermediateOutputPath)fixed-runtime" />
+		<Exec Command="$(_Python) &quot;$(MSBuildProjectDirectory)/fix-runtime.py&quot; &quot;$(_PrebuiltRuntimeFile)&quot; &quot;$(_PrebuiltRuntimeSymbols)&quot; &quot;$(_FixedRuntimeFile)&quot;" />
+		<ItemGroup>
+			<WasmNativeAsset Include="$(_FixedRuntimeFile)" />
+		</ItemGroup>
+	</Target>
+
 </Project>

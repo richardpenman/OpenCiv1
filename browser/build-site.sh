@@ -10,6 +10,7 @@ DOTNET=${DOTNET:-$DOTNET_ROOT/dotnet}
 
 mkdir -p "$HERE/bin"
 if [ "$CONFIG" = Release ]; then
+	rm -rf "$HERE/bin/site-publish" # (files of an earlier build stay there otherwise)
 	"$DOTNET" publish "$HERE/OpenCiv1.Browser.csproj" -c Release --disable-build-servers -o "$HERE/bin/site-publish" ${PUBLISH_PROPS:-} > "$HERE/bin/build-site.log"
 	BUILT="$HERE/bin/site-publish/wwwroot"
 else
