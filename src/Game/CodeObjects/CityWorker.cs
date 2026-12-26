@@ -228,6 +228,8 @@ namespace OpenCiv1
 					// Instruction address 0x1d12:0x0587, size: 5
 					this.parent.DrawTools.DrawRectangleAndFillWithPattern(127, 23, 208, 104, 208, 100, 16, 16);
 
+					// (the names on the map don't belong on the city's own land)
+					this.parent.MapManagement.HidesBanners = true;
 					this.parent.Var_d4cc_MapViewX = city.Position.X - 5;
 					this.parent.Var_d75e_MapViewY = city.Position.Y - 3;
 
@@ -3148,6 +3150,7 @@ namespace OpenCiv1
 					this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
 
 				L5cc2:
+					this.parent.MapManagement.HidesBanners = false;
 					this.parent.Var_d4cc_MapViewX = mapViewX;
 					this.parent.Var_d75e_MapViewY = mapViewY;
 				}

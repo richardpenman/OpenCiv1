@@ -123,6 +123,9 @@ namespace OpenCiv1
 				TerrainImprovementFlagsEnum.Road | TerrainImprovementFlagsEnum.RailRoad);
 		}
 
+		/// <summary>True while a city's screen draws the land around the city, where the map's banners don't belong</summary>
+		public bool HidesBanners { get; set; }
+
 		// how far the banners of cities close together are moved so they don't cover each other, by the city's square
 		private readonly Dictionary<GPoint, GPoint> bannerShifts = new();
 
@@ -223,7 +226,7 @@ namespace OpenCiv1
 				int hiWidth = width * scale;
 				GPoint shift = this.bannerShifts.GetValueOrDefault(city.Position);
 				int hiLeft = BannerLeft(cityInfo, hiWidth, shift.X);
-				int hiTop = ((cityInfo.ScreenPos.Y + 16) * GBitmap.HiResScale) - (8 * scale) + shift.Y;
+				int hiTop = ((cityInfo.ScreenPos.Y + 16) * GBitmap.HiResScale) - (11 * scale) + shift.Y;
 
 				screen.DrawHiResOver(hiLeft, hiTop, hiWidth, 11 * scale, BannerPixels(size, name, sizeWidth, nameWidth, defended, city.PlayerID, scale));
 
@@ -705,7 +708,7 @@ namespace OpenCiv1
 				bool shown = DrawCellPieces(x, y);
 
 				// a city banner over the square goes back on top (a unit leaving the square would otherwise cut into it)
-				if (shown && this.bannerSquares.Count > 0)
+				if (shown && this.bannerSquares.Count > 0 && !this.HidesBanners)
 				{
 					RedrawBannersOver(x, y);
 				}
@@ -1305,7 +1308,7 @@ namespace OpenCiv1
 			}
 
 			// the square may hold or lie under a city banner, which it has just covered: the banner goes back on top
-			if (this.bannerSquares.Count > 0)
+			if (this.bannerSquares.Count > 0 && !this.HidesBanners)
 			{
 				RedrawBannersOver(x, y);
 			}

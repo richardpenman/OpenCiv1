@@ -746,6 +746,50 @@ def test_found_city(game):
 	game.snap('map with city', animated=True)
 
 
+def player_view(game):
+	"""What the player sees, as a picture at the scale of its height (None without the PIL package)."""
+	try:
+		from PIL import Image
+	except ImportError:
+		return None
+	path = os.path.join(game.out, 'player-view.png')
+	game.picture(path)
+	with Image.open(path) as picture:
+		view = picture.convert('RGB')
+	os.remove(path)
+	return view
+
+
+def check_world_map(game):
+	"""The world map shows the land the player has seen, not only the cities and units on it."""
+	view = player_view(game)
+	if view is None:
+		return
+	drawn = sum(view.convert('L').histogram()[1:]) / (view.height / 200) ** 2
+	# the settlers see at least the 9 squares around them, of 4 x 4 pixels each; the settlers themselves take 9 pixels,
+	# with a black shadow of 7
+	if drawn < (9 * 16) - 7:
+		raise Failure(f'the world map misses land: only {drawn:.0f} pixels are drawn')
+
+
+def check_city_land(game):
+	"""The map's city names stay off the land on the city screen: no long line of one light colour there."""
+	view = player_view(game)
+	if view is None:
+		return
+	scale = view.height / 200
+	left = (view.width - (320 * scale)) / 2
+	land = view.crop((round(left + (128 * scale)), round(24 * scale), round(left + (207 * scale)), round(103 * scale)))
+	for y in range(land.height):
+		run, last = 0, None
+		for x in range(land.width):
+			colour = land.getpixel((x, y))
+			run = run + 1 if colour == last and min(colour) > 200 else 1
+			last = colour
+			if run >= 6 * scale:
+				raise Failure(f'a city name covers the land on the city screen (a light line {run} pixels long, {y} from its top)')
+
+
 def test_reports(game):
 	"""Every report (F1 to F10) opens and closes."""
 	game.open()
@@ -755,6 +799,8 @@ def test_reports(game):
 		game.key(f'F{number}')
 		game.settle(limit=6)
 		game.snap(f'F{number}')
+		if number == 10:
+			check_world_map(game)
 		for _ in range(3):
 			game.key('Escape')
 			game.settle(limit=3)
@@ -790,6 +836,7 @@ def test_screens(game):
 	game.click(200, 112)               # the city, in the middle of the map
 	game.settle(limit=6)
 	game.snap('city screen')
+	check_city_land(game)
 	game.click(210, 110)               # VIEW
 	look(game, 'city view')
 	look(game, 'city screen again')
