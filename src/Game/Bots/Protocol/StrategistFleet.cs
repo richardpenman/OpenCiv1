@@ -80,12 +80,25 @@ namespace OpenCiv1.Bots.Protocol
 					string role;
 					double value;
 
-					if (rivals.TryGetValue(land, out SeenCity? rival))
+					// (nobody enters a foreign city from a ship: a diplomat lands beside it and walks in)
+					if (rivals.ContainsKey(land))
+						continue;
+
+					// (two squares away, out of the garrison's reach; its two moves take it there in the next turn)
+					foreach ((int city, bool near) in this.world.Near[land].Where(rivals.ContainsKey).Select(c => (c, true)).Concat(this.world.Near[land]
+						.Where(n => this.world.IsLand(n) && !rivals.ContainsKey(n) && !IsForeignUnit(n, true) && this.hello.Terrain[Math.Min(this.world.Terrain[n], 11)].MoveCost <= 1)
+						.SelectMany(n => this.world.Near[n].Where(rivals.ContainsKey)).Where(c => !this.world.Near[land].Contains(c)).Distinct().Select(c => (c, false))).ToArray())
 					{
-						role = Mission(rival.Owner, land, rival.Size);
-						value = role switch { "steal" => 100, "incite" => 70, "meet" => 50, _ => 0 } - cost / 6.0;
+						SeenCity rival = rivals[city];
+						role = Mission(rival.Owner, city, rival.Size);
+						value = role switch { "steal" => 100, "incite" => 70, "meet" => Envoys ? 130 : 50, _ => 0 } - cost / 6.0 - (near && !AtPeace(rival.Owner) ? 30 : 0);
+
+						if (role != "" && value > 0 && !IsForeignUnit(land, true) && (!best.TryGetValue(city, out var other) || other.Value < value))
+							best[city] = (land, sea, role, value);
 					}
-					else
+
+					if (this.world.Near[land].Any(rivals.ContainsKey))
+						continue;
 					{
 						// (near one's own land walking is simpler)
 						if (close.Contains(land) || this.badSites.Contains(land) || ownRegions.Contains(this.world.Region[land]) || IsForeign(land) || this.world.Place(land)[1] is < 2 or > 47)
@@ -126,7 +139,11 @@ namespace OpenCiv1.Bots.Protocol
 			int building = this.turn.Cities.Count(c => c.Index != city.Index && c.Building.UnitType is int t && this.hello.UnitTypes[t] is { Domain: 2, Hold: > 0 });
 			UnitType? ship = units.Where(u => u is { Domain: 2, Hold: > 0 }).OrderBy(u => u.Cost - u.Move * 3).FirstOrDefault();
 			UnitType? diplomat = units.FirstOrDefault(u => u.Role == 6), settlers = units.FirstOrDefault(u => u.Role == 5);
-			int thefts = this.overseas.Count(o => o.Role != "settle"), sites = this.overseas.Count(o => o.Role == "settle");
+			int thefts = this.overseas.Count(o => o.Role is not ("settle" or "meet")), sites = this.overseas.Count(o => o.Role == "settle");
+
+			// (one envoy a ship can meet them all)
+			bool meetings = this.overseas.Exists(o => o.Role == "meet");
+			thefts += !meetings ? 0 : Envoys ? Math.Max(0, Math.Min(1, Ships) - thefts) : this.overseas.Count(o => o.Role == "meet");
 
 			if (ship != null && Ships + building < (Colonies && sites >= 8 ? 2 + this.turn.Cities.Count / 8 : thefts + sites > 0 ? 1 + this.turn.Cities.Count / 10 : this.seaFrontier && this.turn.Cities.Count >= 3 ? (Tactic == "C" || Colonies) && this.turn.Cities.Count >= 6 ? 2 : 1 : 0))
 				return ship.Id;
@@ -158,6 +175,15 @@ namespace OpenCiv1.Bots.Protocol
 				this.seaBound.Add(unit.Id);
 			}
 
+			// (its ship spends the night in a city on the way)
+			if (at != this.port && this.turn.Units.Exists(u => IsShip(u) && Place(u) == at))
+			{
+				if (unit.Orders != 3)
+					Order(unit, "sentry");
+
+				return true;
+			}
+
 			if (at != this.port)
 			{
 				if (!this.world.Walk(at, 200, s => Blocked(s, false)).ContainsKey(this.port))
@@ -177,6 +203,24 @@ namespace OpenCiv1.Bots.Protocol
 
 		private readonly Dictionary<int, int> waitedSince = new();
 
+		// one ship looks for the rivals' lands: nobody can be attacked, robbed or traded with before he is found
+		private static readonly bool ScoutShips = Environment.GetEnvironmentVariable("SCS") != "0";
+		private int scoutShip = -1;
+		private static readonly int ShipScoutUntil = int.Parse(Environment.GetEnvironmentVariable("SSU") ?? "600");
+		private static readonly int CoastBonus = int.Parse(Environment.GetEnvironmentVariable("COB") ?? "100");
+
+		private bool IsScoutShip(UnitState ship)
+		{
+			if (!ScoutShips || this.turn.Number >= ShipScoutUntil)
+				return false;
+
+			// (one that waits for passengers leaves the search to the next)
+			if (!this.turn.Units.Exists(u => u.Id == this.scoutShip && !this.turn.Units.Exists(p => Place(p) == Place(u) && this.seaBound.Contains(p.Id))))
+				this.scoutShip = ship.Id;
+
+			return ship.Id == this.scoutShip;
+		}
+
 		private void MoveShip(UnitState unit)
 		{
 			int index = unit.Index;
@@ -193,7 +237,8 @@ namespace OpenCiv1.Bots.Protocol
 				if (ship.MovesLeft <= 0)
 					return;
 
-				if (at == this.port && aboard.Length > 0 && aboard.Length < Math.Min(TypeOf(ship).Hold, 2) && aboard.All(u => TypeOf(u).Role == 6))
+				if (at == this.port && aboard.Length > 0 && aboard.Length < Math.Min(TypeOf(ship).Hold, 2) && aboard.All(u => TypeOf(u).Role == 6) &&
+					!(Envoys && this.overseas.Exists(o => o.Role == "meet")))
 				{
 					// one diplomat waits for another for a while
 					if (this.turn.Number - this.waitedSince.GetValueOrDefault(ship.Id, -99) > 30)
@@ -206,6 +251,17 @@ namespace OpenCiv1.Bots.Protocol
 				var ways = SeaWays(at, coastal);
 				int goal = -1;
 
+				if (aboard.Length == 0 && IsScoutShip(ship))
+				{
+					// (along foreign coasts: cities lie there)
+					HashSet<int> home = this.turn.Cities.Select(c => this.world.Region[Place(c)]).ToHashSet();
+					goal = ways.Where(w => w.Key != at && this.world.Near[w.Key].Any(n => this.world.Terrain[n] < 0))
+						.OrderBy(w => w.Value.Cost - (this.world.Near[w.Key].Any(n => this.world.IsLand(n) && !home.Contains(this.world.Region[n])) ? CoastBonus : 0)).Select(w => w.Key).FirstOrDefault(-1);
+
+					if (goal < 0 && ship.Id == this.scoutShip)
+						this.scoutShip = -1;
+				}
+
 				if (aboard.Any(IsWarCargo))
 				{
 					goal = this.landings.Where(l => ways.ContainsKey(l.Sea)).OrderBy(l => ways[l.Sea].Cost).Select(l => l.Sea).FirstOrDefault(-1);
@@ -215,7 +271,7 @@ namespace OpenCiv1.Bots.Protocol
 					goal = this.overseas.Where(o => aboard.Any(u => (TypeOf(u).Role == 5) == (o.Role == "settle")) && ways.ContainsKey(o.Beside))
 						.OrderByDescending(o => o.Value - ways[o.Beside].Cost / 4.0).Select(o => o.Beside).FirstOrDefault(-1);
 				}
-				else if (this.turn.Units.Any(u => this.seaBound.Contains(u.Id) && !this.turn.Units.Any(s => IsShip(s) && s.Id != ship.Id && Place(s) == Place(u))))
+				else if (goal < 0 && this.turn.Units.Any(u => this.seaBound.Contains(u.Id) && !this.turn.Units.Any(s => IsShip(s) && s.Id != ship.Id && Place(s) == Place(u))))
 				{
 					goal = this.port;
 				}
@@ -224,7 +280,7 @@ namespace OpenCiv1.Bots.Protocol
 				if (goal < 0 && aboard.Length == 0 && this.bySea && TypeOf(ship).Hold >= 3)
 					goal = this.port;
 
-				if (goal < 0 && aboard.Length == 0)
+				if (goal < 0 && (aboard.Length == 0 || (Envoys && aboard.All(u => TypeOf(u).Role == 6))))
 				{
 					// (the known sea beside the unknown, the nearest first)
 					goal = ways.Where(w => w.Key != at && this.world.Near[w.Key].Any(n => this.world.Terrain[n] < 0)).OrderBy(w => w.Value.Cost).Select(w => w.Key).FirstOrDefault(-1);
@@ -247,6 +303,13 @@ namespace OpenCiv1.Bots.Protocol
 				// (a crossing starts with all its moves)
 				if (coastal && IsSea(step) && !IsCoast(step) && (IsCoast(at) || !IsSea(at)) && ship.MovesLeft < TypeOf(ship).Move)
 					return;
+
+				// (in a city on the way they get up, and the ship would leave without them)
+				if (!IsSea(at))
+				{
+					foreach (UnitState passenger in aboard.Where(u => u.Orders != 3))
+						Order(passenger, "sentry");
+				}
 
 				if (!Order(ship, "move", step).Ok)
 					return;
@@ -279,6 +342,13 @@ namespace OpenCiv1.Bots.Protocol
 				bool gone = Order(unit, "move", to).Ok;
 				this.missionCity = -1;
 
+				// (an envoy stays aboard)
+				if (!settlers && this.turn.SeenCities.Find(c => this.world.At(c.X, c.Y) == to) is SeenCity host && this.metOn.GetValueOrDefault(host.Owner, -99) == this.turn.Number)
+				{
+					PlanFleet();
+					return true;
+				}
+
 				if (settlers)
 				{
 					this.seaBound.Remove(unit.Id);
@@ -286,6 +356,9 @@ namespace OpenCiv1.Bots.Protocol
 					if (gone)
 						this.sites[unit.Id] = to;
 				}
+
+				if (gone && !settlers)
+					this.seaBound.Remove(unit.Id);
 
 				if (gone || settlers)
 				{

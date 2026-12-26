@@ -135,7 +135,11 @@ namespace OpenCiv1.Bots.Protocol
 				MoveSettlers(unit);
 
 			foreach (UnitState unit in this.turn.Units.Where(u => TypeOf(u).Role != 5).ToArray())
-				MoveArmy(unit);
+			{
+				// (a ship may have taken it along since: what is at sea doesn't walk back to the port)
+				if (Find(unit.Index) is UnitState fresh && fresh.Id == unit.Id && !(IsSea(Place(fresh)) && TypeOf(fresh).Domain == 0))
+					MoveArmy(fresh);
+			}
 
 			Update(this.game.State());
 
@@ -146,6 +150,7 @@ namespace OpenCiv1.Bots.Protocol
 				Content(city);
 
 			PlanCapital();
+			PlanGreatWork();
 			PlanShip();
 			SellForShip();
 
@@ -374,6 +379,7 @@ namespace OpenCiv1.Bots.Protocol
 
 		// the settlers that improve the land and found no cities
 		private readonly HashSet<int> workers = new();
+		private static readonly double HungryWater = double.Parse(Environment.GetEnvironmentVariable("HUW") ?? "1");
 		private static double WorkerShare => double.Parse(Environment.GetEnvironmentVariable("WSH") ?? "0.3");
 
 		private static int WorkersFrom => int.Parse(Environment.GetEnvironmentVariable("WFR") ?? "180");
@@ -479,7 +485,7 @@ namespace OpenCiv1.Bots.Protocol
 
 					foreach ((string work, double value, int turns) in Works(at, despotism))
 					{
-						double worth = value * worked / (turns + way.Cost / 3.0 + 1);
+						double worth = value * worked * (work == "irrigation" && city.Food <= 1 ? HungryWater : 1) / (turns + way.Cost / 3.0 + 1);
 
 						if (worth > bestValue && !this.badJobs.Contains((at, work)))
 							(best, bestValue) = ((at, work), worth);
@@ -568,10 +574,37 @@ namespace OpenCiv1.Bots.Protocol
 		/// <summary>A city at the border that is not ready for the wars after turn 200</summary>
 		private bool Unready(CityState city) => Mobilizes && StrongBorders && Knows("Gunpowder") && IsBorder(city) && Garrison(Place(city)) < 2;
 
+		private static readonly int AlarmTurns = int.Parse(Environment.GetEnvironmentVariable("KEP") ?? "0");
+		private static readonly int MostGuards = int.Parse(Environment.GetEnvironmentVariable("GMX") ?? "4");
+
+		// the last turn a foreign unit threatened each city, and how many guards that called for
+		private readonly Dictionary<int, (int Turn, int Guards)> alarms = new();
+
+		/// <summary>The guards a city keeps: foreign units come and go, and a guard sent home today is missed in a few turns</summary>
+		private int KeptGuards(CityState city)
+		{
+			int wanted = WantedGuards(city);
+
+			if (AlarmTurns == 0)
+				return wanted;
+
+			return this.alarms.TryGetValue(city.Index, out var alarm) && this.turn.Number - alarm.Turn <= AlarmTurns ? Math.Max(wanted, alarm.Guards) : wanted;
+		}
+
+		private static readonly int SharedLandGuards = int.Parse(Environment.GetEnvironmentVariable("SLG") ?? "0");
+		private static readonly int SharedLandReach = int.Parse(Environment.GetEnvironmentVariable("SLR") ?? "15");
+
 		private int WantedGuards(CityState city)
 		{
 			int at = Place(city);
 			int wanted = this.turn.Number > 110 && ((IsBorder(city) && (Mobilizes && StrongBorders || !HasImprovement(city, "City Walls"))) || HasImprovement(city, "Palace")) ? 2 : 1;
+
+			// (a rival on the same land comes sooner or later, and a city falls with its only guard)
+			if (wanted == 1 && SharedLandGuards > 0 && this.turn.Number >= SharedLandGuards && city.Size >= 2 && this.turn.SeenCities.Exists(c => c.Owner != 0 && !AtPeace(c.Owner) &&
+				this.world.Region[this.world.At(c.X, c.Y)] == this.world.Region[at] && Math.Abs(c.Y - city.Y) <= SharedLandReach && Math.Min(Math.Abs(c.X - city.X), 80 - Math.Abs(c.X - city.X)) <= SharedLandReach))
+			{
+				wanted = 2;
+			}
 
 			if (this.danger[at] > 0)
 				wanted++;
@@ -579,7 +612,12 @@ namespace OpenCiv1.Bots.Protocol
 			if (this.danger[at] >= 6)
 				wanted++;
 
-			return Math.Min(wanted, 4) + (HasImprovement(city, "Palace") ? this.turn.Civ.Spaceship.Launched ? 3 : ShipTime || Hoarding ? CapitalGuards : 0 : 0);
+			wanted = Math.Min(wanted, MostGuards);
+
+			if (this.danger[at] > 0 && (!this.alarms.TryGetValue(city.Index, out var last) || last.Turn < this.turn.Number || last.Guards < wanted))
+				this.alarms[city.Index] = (this.turn.Number, wanted);
+
+			return wanted + (HasImprovement(city, "Palace") ? this.turn.Civ.Spaceship.Launched ? 3 : ShipTime || Hoarding ? CapitalGuards : 0 : 0);
 		}
 
 		private readonly Dictionary<int, (int Turn, bool Border)> borders = new();
@@ -805,15 +843,41 @@ namespace OpenCiv1.Bots.Protocol
 			{
 				int at = this.world.At(c.X, c.Y);
 				string role = Mission(c.Owner, at, c.Size);
-				double value = role switch { "steal" => 100, "meet" => 80, "incite" => 60, _ => 0 } - ways[at].Cost / 3.0;
+				double value = role switch { "steal" => 100, "meet" => Envoys ? 130 : 80, "incite" => 60, _ => 0 } - ways[at].Cost / 3.0;
 				return (at, role, value);
 			}).Where(m => m.role != "").OrderByDescending(m => m.value).Select(m => (m.at, m.role));
+		}
+
+		private static readonly bool Envoys = Environment.GetEnvironmentVariable("ENV") == "1";
+		private static readonly int EnvoyFrom = int.Parse(Environment.GetEnvironmentVariable("ENF") ?? "60");
+
+		/// <summary>A leader talks again only 16 turns after the last time</summary>
+		private bool MeetingDue(int owner) => this.turn.Number >= EnvoyFrom && !IsEnemy(owner) && this.turn.Number - this.metOn.GetValueOrDefault(owner, -99) >= 16;
+
+		private static readonly int Raiders = int.Parse(Environment.GetEnvironmentVariable("RAI") ?? "8");
+
+		/// <summary>A diplomat takes an advance out of each foreign city once, for a fraction of what finding it costs</summary>
+		private int? ForTheRaids(CityState city, UnitType[] units)
+		{
+			if (Raiders == 0 || city.Shields < 1 || this.danger[Place(city)] > 0 || units.FirstOrDefault(u => u.Role == 6) is not UnitType diplomat)
+				return null;
+
+			int region = this.world.Region[Place(city)];
+			int byLand = this.targets.Count(t => t.Role == "steal" && this.world.Region[t.City] == region);
+			int bySea = Ships > 0 && this.port >= 0 && this.world.Region[this.port] == region ? this.overseas.Count(o => o.Role == "steal") : 0;
+			int coming = this.turn.Units.Count(u => TypeOf(u).Role == 6) + this.turn.Cities.Count(c => c.Index != city.Index && c.Building.UnitType == diplomat.Id);
+
+			return coming < Math.Min(byLand + bySea, Raiders) ? diplomat.Id : null;
 		}
 
 		private string Mission(int owner, int at, int size)
 		{
 			bool peace = CivOf(owner)?.Peace ?? false;
 			bool republic = this.turn.Civ.Government >= Republic;
+
+			// (a leader who knows no more than this civilization exchanges one advance after another)
+			if (Envoys && MeetingDue(owner))
+				return "meet";
 
 			// (the senate forbids it in peace)
 			if (!this.robbed.Contains(at) && !(peace && republic))
@@ -869,9 +933,15 @@ namespace OpenCiv1.Bots.Protocol
 				role = "meet";
 
 			if (role == "steal")
+			{
 				this.robbed.Add(this.missionCity);
+				Log?.Invoke($"theft: {city!.Name} of {city.Owner}, {this.turn.Civ.Advances.Length} advances");
+			}
 			else if (role == "meet" && city != null)
+			{
 				this.metOn[city.Owner] = this.turn.Number;
+				Log?.Invoke($"envoy meets {city.Owner}; options {string.Join(' ', question.Options.Select(o => o.Role + (o.Disabled ? "-" : "")))}");
+			}
 			else if (role == "incite")
 				this.prices[this.missionCity] = (9999, this.turn.Number);
 
@@ -944,7 +1014,7 @@ namespace OpenCiv1.Bots.Protocol
 				}
 			}
 
-			if (wonder != null && (bestValue < 60 || Builds(wonder, "Apollo Program")) && wonder.Index != home && ways.ContainsKey(Place(wonder)))
+			if (wonder != null && (bestValue < 60 || wonder.Index == this.greatWorkCity || Builds(wonder, "Apollo Program")) && wonder.Index != home && ways.ContainsKey(Place(wonder)))
 				return Place(wonder);
 
 			return best;
@@ -1044,7 +1114,7 @@ namespace OpenCiv1.Bots.Protocol
 			int surplus = city.Size < 3 ? EarlyFood : city.Size < 8 && this.turn.Civ.Government > Monarchy ? 3 : city.Size < 6 ? 1 : city.Unhappy > 0 || (city.Size >= 10 && !HasImprovement(city, "Aqueduct")) ? 0 : 1;
 
 			// one more citizen would only be one more entertainer
-			if (city.Size >= 4 && (city.Specialists > 0 || (city.Unhappy > 0 && city.Unhappy >= city.Happy)))
+			if (city.Size >= 4 && (Grows ? city.Specialists > 1 : city.Specialists > 0 || (city.Unhappy > 0 && city.Unhappy >= city.Happy)))
 				surplus = 0;
 
 			if (this.festival)
@@ -1165,6 +1235,15 @@ namespace OpenCiv1.Bots.Protocol
 			}
 		}
 
+		private static readonly bool Granaries = Environment.GetEnvironmentVariable("GRA") == "1";
+		private static readonly bool Grows = Environment.GetEnvironmentVariable("GRW") == "1";
+		private static readonly int LuxuryCap = int.Parse(Environment.GetEnvironmentVariable("LXC") ?? "4");
+		private static readonly int CityCap = int.Parse(Environment.GetEnvironmentVariable("CAP") ?? "999");
+		private static readonly bool BuyTemples = Environment.GetEnvironmentVariable("TMP0") == "1";
+
+		/// <summary>A city without a shield to start with never gets the temple its unhappy citizens need, unless all of it is bought</summary>
+		private bool NeedsTemple(CityState city) => BuyTemples && city.Size >= 2 && Builds(city, "Temple") && (city.Unhappy > 0 || city.Specialists > 0);
+
 		private static readonly bool OnlySupported = Environment.GetEnvironmentVariable("SUP") != "0";
 
 		/// <summary>The city has a shield to spare for one more unit: without it the unit is disbanded on the next turn, and what it cost is lost</summary>
@@ -1195,6 +1274,16 @@ namespace OpenCiv1.Bots.Protocol
 
 			if (this.shipWork.TryGetValue(city.Index, out int work))
 				return (null, work, "ship");
+
+			// (a neighbour that can be beaten now is the end of the game when it is left alone)
+			if (AllIn && Fighting && this.bySea && (guards > 0 || city.Shields >= 4) && ForTheInvasion(city, units) is int first2)
+				return (first2, null, "invasion first");
+
+			if (AllIn && Fighting && this.turn.Cities.Count >= AllInCities && (guards > 0 || city.Shields >= 4) && ForTheArmy(city, units) is int first1)
+				return (first1, null, "army first");
+
+			if (ForTheGreatWork(city, units) is { } great)
+				return great;
 
 			// the strong cities send guards to the new ones
 			if (guard != null && this.turn.Number > 60 && city.Shields >= 3 && city.Size >= 3)
@@ -1246,14 +1335,17 @@ namespace OpenCiv1.Bots.Protocol
 					return (null, store.Id, "saving for the ship");
 			}
 
-			if (this.turn.Number >= BasicsFrom && city.Size >= 3 && guards > 0 && BestImprovement(city, true) is int basic)
+			if (guards > 0 && ForTheRaids(city, units) is int thief)
+				return (thief, null, "thief");
+
+			if (this.turn.Number >= BasicsFrom && (city.Size >= 3 || (BuyTemples && city.Size == 2 && city.Unhappy > 0)) && guards > 0 && BestImprovement(city, true) is int basic)
 				return (null, basic, "basics");
 
 			// (half of the cities go on settling)
 			bool affords = this.turn.Number < 150 || city.Shields >= UnitShields;
 			int? soldier = affords && this.turn.Number < PeaceFrom ? ForTheArmy(city, units) : null;
 
-			if (soldier != null && city.Index % 2 == 0)
+			if (soldier != null && (Rushing ? city.Index % 4 < ArmyShare : city.Index % 2 == 0))
 				return (soldier, null, "army");
 
 			if (settlers != null && (city.Size >= 2 || city.Food > 0) && (this.turn.Number < 150 || (city.Food > 0 && city.Shields > 0 && settlersNow < 3 + this.turn.Cities.Count / 3)) && HasSite(city, settlersComing))
@@ -1356,7 +1448,7 @@ namespace OpenCiv1.Bots.Protocol
 			{
 				Improvement improvement = this.hello.Improvements.First(i => i.Id == id);
 
-				if (basics && (improvement.Wonder || !Basics.Contains(name(improvement))))
+				if (basics && (improvement.Wonder || !(Basics.Contains(name(improvement)) || (Granaries && name(improvement) == "granary"))))
 					continue;
 
 				double worth = Worth(city, improvement);
@@ -1431,7 +1523,7 @@ namespace OpenCiv1.Bots.Protocol
 				return false;
 
 			if (this.turn.Cities.Find(c => Place(c) == at) is CityState city)
-				return this.turn.Units.Count(u => TypeOf(u) is { Role: 0 or 1, Domain: 0 } && Place(u) == at) > WantedGuards(city);
+				return this.turn.Units.Count(u => TypeOf(u) is { Role: 0 or 1, Domain: 0 } && Place(u) == at) > KeptGuards(city);
 
 			// (a scout is worth its shield until the land around is known)
 			return this.explorers.Contains(unit.Id) ? this.turn.Number > ScoutUntil : !this.guards.ContainsKey(unit.Id);
@@ -1443,6 +1535,9 @@ namespace OpenCiv1.Bots.Protocol
 		/// <summary>There is a site for one more settler, after those on their way and those the other cities build.</summary>
 		private bool HasSite(CityState city, int coming)
 		{
+			if (this.turn.Cities.Count + coming >= CityCap)
+				return false;
+
 			var ways = this.world.Walk(Place(city), 45, s => Blocked(s, true), closed: Closed());
 			int waiting = SiteCount ? coming + this.turn.Units.Count(u => TypeOf(u).Role == 5 && !this.sites.ContainsKey(u.Id) && !this.workers.Contains(u.Id) && !this.seaBound.Contains(u.Id)) : 0;
 			List<int> given = new();
@@ -1524,7 +1619,7 @@ namespace OpenCiv1.Bots.Protocol
 				"marketplace" => trade * money * 0.5 + (city.Specialists > 0 ? 1 : 0),
 				"university" => trade * science * 0.5,
 				"bank" => trade * money * 0.5,
-				"granary" => city.Size < 8 && city.Food >= 2 ? 1.8 : 0,
+				"granary" => Granaries ? city.Size < 9 && city.Food >= 1 ? 5 : 0 : city.Size < 8 && city.Food >= 2 ? 1.8 : 0,
 				"aqueduct" => city.Size >= 10 && city.Food > 0 ? 12 : 0,
 				"courthouse" => Courts ? Lost(city) * 0.5 : 0,
 				"citywalls" => threatened ? 16 : IsBorder(city) && this.turn.Number > 60 ? StrongBorders ? WallsWorth : 6 : 0,
@@ -1641,7 +1736,7 @@ namespace OpenCiv1.Bots.Protocol
 		private bool diplomatTime = false;
 		private List<(int City, string Role)> targets = new();
 
-		private int Wanted() => Conquering ? Knows("Monarchy") ? Monarchy : Despotism : (this.target >= 0 || (Tactic == "D" && this.neighbours)) && Tactic == "D" && this.turn.Number < WarUntil ? Despotism : Tactic == "W" ? Knows("Monarchy") ? Monarchy : Despotism :
+		private int Wanted() => Conquering ? Knows("Monarchy") ? Monarchy : Despotism : (this.target >= 0 || (Tactic == "D" && (this.neighbours || (Rushing && this.turn.Number - this.neighboursOn < WarGovernment)))) && Tactic == "D" && this.turn.Number < WarUntil ? Despotism : Tactic == "W" ? Knows("Monarchy") ? Monarchy : Despotism :
 			Tactic == "M" && this.diplomatTime && Knows("Monarchy") ? Monarchy :
 			UseDemocracy && Knows("Democracy") && this.target < 0 ? Democracy : this.turn.Civ.Government == Democracy && this.turn.Number - this.democracySince < 30 ? Democracy : Knows("The Republic") ? Republic : Knows("Monarchy") ? Monarchy : Despotism;
 
@@ -1721,6 +1816,10 @@ namespace OpenCiv1.Bots.Protocol
 		private static readonly int EarlyTaxUntil = int.Parse(Environment.GetEnvironmentVariable("ETT") ?? "85");
 		private static readonly bool CheapUnits = Environment.GetEnvironmentVariable("CHU") != "0";
 
+		private static readonly int CheapFrom = int.Parse(Environment.GetEnvironmentVariable("SCB") ?? "999");
+		private static readonly int CheapGold = int.Parse(Environment.GetEnvironmentVariable("SCG") ?? "20");
+		private static readonly double LaterTax = double.Parse(Environment.GetEnvironmentVariable("LTX") ?? "0");
+
 		private int luxury = 0, luxuryTurn = 0;
 
 		/// <summary>As much science as the treasury allows, and luxuries when many cities need entertainers.</summary>
@@ -1754,6 +1853,16 @@ namespace OpenCiv1.Bots.Protocol
 			if (SavingFor() is > 0 and int price && civ.Gold < price * 1.2)
 				wantedIncome = Math.Max(wantedIncome, trade * 0.6);
 
+			// (an advance costs three times as much from the birth of Christ on: until then all for science, the gold comes later)
+			if (this.turn.Number >= CheapFrom && this.turn.Number < 199)
+				wantedIncome = upkeep + (civ.Gold < CheapGold ? trade * 0.1 : 0);
+			else if (this.turn.Number is >= 199 and < 300)
+				wantedIncome = Math.Max(wantedIncome, trade * LaterTax);
+
+			// (chariots before anything else)
+			if (Rushing && (WheelFirst || (WheelSoon && this.neighbours && this.turn.Cities.Count >= SoonCities)) && this.turn.Number < 100 && !Knows("The Wheel"))
+				wantedIncome = 0;
+
 			// all that is still needed can be bought
 			if (ShipTime && !civ.Spaceship.Launched)
 				wantedIncome = trade;
@@ -1761,7 +1870,7 @@ namespace OpenCiv1.Bots.Protocol
 			int citizens = this.turn.Cities.Sum(c => c.Size), idle = this.turn.Cities.Sum(c => c.Specialists);
 
 			// (up at once, down only after a while without entertainers: otherwise it swings and cities riot)
-			if (idle * 7 > citizens && this.luxury < 4 && this.turn.Number - this.luxuryTurn >= 3)
+			if (idle * 7 > citizens && this.luxury < LuxuryCap && this.turn.Number - this.luxuryTurn >= 3)
 				(this.luxury, this.luxuryTurn) = (this.luxury + 1, this.turn.Number);
 			else if (idle * 25 < citizens && this.luxury > 0 && this.turn.Number - this.luxuryTurn >= 12)
 				(this.luxury, this.luxuryTurn) = (this.luxury - 1, this.turn.Number);
@@ -1855,7 +1964,7 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 					}
 				}
 
-				if (city.Disorder || city.BuyCost <= 0 || (!dearly && city.BuyCost > available) || left <= city.Shields || (city.ShieldBox == 0 && !urgent))
+				if (city.Disorder || city.BuyCost <= 0 || (!dearly && city.BuyCost > available) || left <= city.Shields || (city.ShieldBox == 0 && !urgent && !NeedsTemple(city)))
 					continue;
 
 				// everything for the ship
@@ -1968,12 +2077,13 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 
 			bool ship = city.Building.Improvement is int part && (part == ImprovementID("Apollo Program") || part == ImprovementID("SS Structural") ||
 				part == ImprovementID("SS Component") || part == ImprovementID("SS Module"));
+			bool attacker = AllIn && Fighting && city.Building.UnitType is int a && this.hello.UnitTypes[a] is { Domain: 0, Role: 0, Attack: >= 4 };
 			bool boat = Colonies && city.Building.UnitType is int b && this.hello.UnitTypes[b] is { Domain: 2, Hold: > 0 };
 
 			if (Builds(city, "Palace"))
 				return -200;
 
-			return (guard && Garrison(Place(city)) == 0 ? -100 : this.danger[Place(city)] > 0 && guard ? 0 : ship ? 50 : boat ? 60 : settlers ? 100 : guard ? 200 : 300) + city.BuyCost * 0.2;
+			return (guard && Garrison(Place(city)) == 0 ? -100 : this.danger[Place(city)] > 0 && guard ? 0 : ship ? 50 : attacker ? 55 : Raiders > 0 && city.Building.UnitType is int d && this.hello.UnitTypes[d].Role == 6 ? 58 : boat ? 60 : settlers ? 100 : guard ? 200 : 300) + city.BuyCost * 0.2;
 		}
 
 		private void Spaceship()
@@ -2036,10 +2146,19 @@ this.collecting = civ.Gold < upkeep + 5 || this.turn.Number % 3 == 0;
 
 		private int ChooseAdvance(Question question)
 		{
-			IEnumerable<string> plan = Colonies && Tactic == "D" ? ColonyPlan.Concat(this.neighbours ? WarPlan : []).Concat(ResearchPlan) : Tactic == "C" ? ConquestPlan.Concat(ResearchPlan) : Tactic is "W" or "D" && this.neighbours ? WarPlan.Concat(ResearchPlan) : this.neighbours && WarFrom < 600 ? ResearchPlan.Take(9).Concat(WarPlan).Concat(ResearchPlan) : Tactic == "M" ? ResearchPlan.Take(4).Append("Monarchy").Concat(ResearchPlan) : ResearchPlan;
+			IEnumerable<string> plan = Colonies && Tactic == "D" ? (Rushing && this.neighbours ? RushPlan : []).Concat(ColonyPlan).Concat(this.neighbours ? WarPlan : []).Concat(ResearchPlan) : Tactic == "C" ? ConquestPlan.Concat(ResearchPlan) : Tactic is "W" or "D" && this.neighbours ? WarPlan.Concat(ResearchPlan) : this.neighbours && WarFrom < 600 ? ResearchPlan.Take(9).Concat(WarPlan).Concat(ResearchPlan) : Tactic == "M" ? ResearchPlan.Take(4).Append("Monarchy").Concat(ResearchPlan) : ResearchPlan;
 
 			if (RepublicFirst || (OneAtATime && this.turn.Number >= 60 && this.turn.Cities.Sum(c => c.Trade) < 1.3 * this.turn.Cities.Sum(c => c.Size)))
 				plan = (this.neighbours ? new[] { "Alphabet", "Bronze Working", "Code of Laws", "Writing", "Literacy", "The Republic" } : ["Alphabet", "Code of Laws", "Writing", "Literacy", "The Republic"]).Concat(plan);
+
+			if (GreatWorks && Knows("The Republic") && this.turn.Cities.Count >= GreatWorkCities)
+				plan = GreatWorkPlan.Concat(plan);
+
+			if (Rushing && (WheelFirst || this.neighbours))
+				plan = RushPlan.Concat(plan);
+
+			if (SeaWar && Rushing && !this.neighbours && this.turn.Number >= SeaPlanFrom)
+				plan = SeaPlan.Concat(plan);
 
 			foreach (string goal in Direct && (this.known.Count >= DirectFrom || AdvancesToShip() <= DirectLeft) ? ShipPlanAdvances.Concat(plan) : plan)
 			{

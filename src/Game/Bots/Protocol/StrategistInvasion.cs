@@ -8,8 +8,9 @@ namespace OpenCiv1.Bots.Protocol
 	public partial class Strategist
 	{
 		private static readonly bool Invasions = Environment.GetEnvironmentVariable("INV") != "0";
-		private static readonly int InvadeFrom = int.Parse(Environment.GetEnvironmentVariable("INF") ?? "150");
-		private static readonly int GroupSize = int.Parse(Environment.GetEnvironmentVariable("ING") ?? "4");
+		private static readonly int InvadeFrom = int.Parse(Environment.GetEnvironmentVariable("INF") ?? "100");
+		private static readonly int SeaPlanFrom = int.Parse(Environment.GetEnvironmentVariable("SPF") ?? "70");
+		private static readonly int GroupSize = int.Parse(Environment.GetEnvironmentVariable("ING") ?? "3");
 		private static readonly double InvasionArmy = double.Parse(Environment.GetEnvironmentVariable("INA") ?? "1.5");
 
 		// the target lies on another land than the port; and where ships can stop: a sea square and the land beside it
@@ -22,7 +23,7 @@ namespace OpenCiv1.Bots.Protocol
 		private bool IsEnemy(int? civ) => (NoFriends && CanInvade && civ != null && !AtPeace(civ.Value)) || IsTargetOwner(civ);
 
 		private static readonly bool NoFriends = Environment.GetEnvironmentVariable("NOF") == "1";
-		private static readonly int FleetHold = int.Parse(Environment.GetEnvironmentVariable("INH") ?? "8");
+		private static readonly int FleetHold = int.Parse(Environment.GetEnvironmentVariable("INH") ?? "9");
 
 		private bool IsTargetOwner(int? civ) => NoTreaties && civ != null && this.target >= 0 && Soldiers >= 3 && !AtPeace(civ.Value) &&
 			this.turn.SeenCities.Exists(c => c.Owner == civ && this.world.At(c.X, c.Y) == this.target);
@@ -100,7 +101,7 @@ namespace OpenCiv1.Bots.Protocol
 
 			UnitState[] ships = this.turn.Units.Where(u => IsShip(u) && Place(u) == this.port && TypeOf(u).Name != "Trireme").ToArray();
 			UnitState[] soldiers = this.turn.Units.Where(u => IsSoldier(u) && Place(u) == this.port).ToArray();
-			int hold = ships.Sum(s => TypeOf(s).Hold), waiting = this.turn.Units.Count(u => this.seaBound.Contains(u.Id) && Place(u) == this.port);
+			int hold = ships.Sum(s => TypeOf(s).Hold), waiting = this.turn.Units.Count(u => IsWarCargo(u) && this.seaBound.Contains(u.Id) && Place(u) == this.port);
 
 			if (this.turn.Number % 10 == 0)
 				Log?.Invoke($"invasion: target {Where(this.target)} from {Where(this.port)}, landings {this.landings.Count}, ships at the port {ships.Length} ({hold}), soldiers there {soldiers.Length} of {Soldiers}");
@@ -186,7 +187,7 @@ namespace OpenCiv1.Bots.Protocol
 				return null;
 
 			UnitType? ship = units.Where(u => u is { Domain: 2, Hold: >= 3 }).OrderByDescending(u => u.Hold * 100 / u.Cost).FirstOrDefault();
-			int hold = this.turn.Units.Where(u => IsShip(u) && TypeOf(u).Hold >= 3).Sum(u => TypeOf(u).Hold);
+			int hold = this.turn.Units.Where(u => IsShip(u) && TypeOf(u).Hold >= 3 && !(ScoutShips && u.Id == this.scoutShip)).Sum(u => TypeOf(u).Hold);
 
 			if (ship != null && hold < FleetHold)
 				return ship.Id;

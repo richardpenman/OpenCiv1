@@ -11,9 +11,31 @@ namespace OpenCiv1.Bots.Protocol
 		private int target = -1, rally = -1;
 		private readonly HashSet<int> marching = new();
 		private bool neighbours = false;
+		private int neighboursOn = -999;
+		private static readonly int WarGovernment = int.Parse(Environment.GetEnvironmentVariable("WGV") ?? "30");
 		private static readonly int WarFrom = int.Parse(Environment.GetEnvironmentVariable("WAR") ?? "50");
 		private static readonly double ArmySize = double.Parse(Environment.GetEnvironmentVariable("ARM") ?? "2");
 		private int plannedOn = -99;
+
+		// the rivals' cities are held by one or two militia or phalanxes for the first two thousand years: chariots take them
+		private static readonly bool Rushes = Environment.GetEnvironmentVariable("RSH") == "1";
+		private static readonly int FirstWave = int.Parse(Environment.GetEnvironmentVariable("RSW") ?? "4");
+		private static readonly int RushFrom = int.Parse(Environment.GetEnvironmentVariable("RSF") ?? "20");
+		private static readonly string[] RushPlan = ["The Wheel", "Bronze Working", "Alphabet", "Masonry", "Mathematics"];
+		private static readonly string[] SeaPlan = ["The Wheel", "Bronze Working", "Alphabet", "Map Making", "Masonry", "Mathematics", "Ceremonial Burial", "Mysticism", "Astronomy", "Navigation"];
+
+		private bool Fighting => Rushing && (this.neighbours || (SeaWar && this.bySea && this.target >= 0));
+
+		private static readonly bool WheelFirst = Environment.GetEnvironmentVariable("RSS") == "1";
+		private static readonly bool WheelSoon = Environment.GetEnvironmentVariable("RSN") != "0";
+		private static readonly bool Breaks = Environment.GetEnvironmentVariable("BRK") != "0";
+		private static readonly bool SeaWar = Environment.GetEnvironmentVariable("SEA") != "0";
+		private static readonly bool AllIn = Environment.GetEnvironmentVariable("RSX") != "0";
+		private static readonly int AllInCities = int.Parse(Environment.GetEnvironmentVariable("RSY") ?? "4");
+		private static readonly int SoonCities = int.Parse(Environment.GetEnvironmentVariable("RSC") ?? "3");
+		private static readonly int ArmyShare = int.Parse(Environment.GetEnvironmentVariable("RSA") ?? "3");
+
+		private bool Rushing => Rushes && Tactic == "D" && this.turn.Number < WarUntil;
 
 		private bool IsSoldier(UnitState unit) => TypeOf(unit) is { Domain: 0, Role: 0, Attack: >= 4 };
 
@@ -42,6 +64,9 @@ namespace OpenCiv1.Bots.Protocol
 
 			PlanInvasion();
 
+			if (Rushing && this.neighbours && this.target < 0 && this.turn.Number % 10 == 0)
+				Log?.Invoke($"no target: {this.why}");
+
 			if (this.target < 0)
 			{
 				this.marching.Clear();
@@ -54,7 +79,7 @@ namespace OpenCiv1.Bots.Protocol
 			// a group large enough leaves together, with somebody who can defend it
 			UnitState[] ready = this.turn.Units.Where(u => IsSoldier(u) && Place(u) == this.rally && !this.marching.Contains(u.Id)).ToArray();
 
-			if (ready.Length >= (this.marching.Count > 0 ? 2 : 4))
+			if (ready.Length >= (this.marching.Count > 0 ? 2 : Rushing ? FirstWave : 4))
 			{
 				foreach (UnitState soldier in ready)
 					this.marching.Add(soldier.Id);
@@ -72,7 +97,7 @@ namespace OpenCiv1.Bots.Protocol
 			int before = this.target;
 			(this.target, this.neighbours) = (-1, false);
 
-			if (this.turn.Cities.Count < 4 || ShipTime)
+			if (this.turn.Cities.Count < (Rushing ? 2 : 4) || ShipTime)
 				return;
 
 			Dictionary<int, int> own = this.turn.Cities.ToDictionary(Place, c => c.Size);
@@ -98,6 +123,9 @@ namespace OpenCiv1.Bots.Protocol
 
 			this.neighbours = this.target >= 0;
 
+			if (this.neighbours)
+				this.neighboursOn = this.turn.Number;
+
 			// (the senate allows no attack on friends)
 			bool forbidden = bestValue > 150;
 
@@ -115,12 +143,14 @@ namespace OpenCiv1.Bots.Protocol
 			int defense = this.turn.SeenUnits.Where(u => u.Owner != 0 && this.world.IsLand(this.world.At(u.X, u.Y))).Select(u => this.hello.UnitTypes[u.Type].Defense).DefaultIfEmpty(1).Max();
 
 			// (overseas only what stands in the city matters)
-			if (this.world.Region[this.target] != this.world.Region[this.rally])
+			if (Rushing || this.world.Region[this.target] != this.world.Region[this.rally])
 				defense = DefenseOf(this.target);
 
-			if (strength < defense * 2 || this.turn.Number < WarFrom || (forbidden && this.turn.Number < 190))
-				this.target = -1;
+			if (strength < defense * 2 || this.turn.Number < (Rushing ? RushFrom : WarFrom) || (forbidden && this.turn.Number < 190))
+				(this.why, this.target) = ($"{Where(this.target)} defense {defense} strength {strength} forbidden {forbidden}", -1);
 		}
+
+		private string why = "";
 
 		private string Where(int at) => string.Join(',', this.world.Place(at));
 
@@ -164,7 +194,7 @@ namespace OpenCiv1.Bots.Protocol
 		}
 
 		/// <summary>Attacks an enemy on the open land beside it that it will probably beat.</summary>
-		private bool ClearTheWay(UnitState soldier, double bestOdds = 1.0)
+		private bool ClearTheWay(UnitState soldier, double bestOdds = 1.0, bool friends = false)
 		{
 			int at = Place(soldier), best = -1;
 
@@ -172,7 +202,7 @@ namespace OpenCiv1.Bots.Protocol
 			{
 				SeenUnit[] enemies = this.turn.SeenUnits.Where(u => this.world.At(u.X, u.Y) == next).ToArray();
 
-				if (enemies.Length == 0 || !this.world.IsLand(next) || enemies.Any(e => AtPeace(e.Owner)) || this.turn.SeenCities.Exists(c => this.world.At(c.X, c.Y) == next))
+				if (enemies.Length == 0 || !this.world.IsLand(next) || (!friends && enemies.Any(e => AtPeace(e.Owner))) || this.turn.SeenCities.Exists(c => this.world.At(c.X, c.Y) == next))
 					continue;
 
 				double odds = TypeOf(soldier).Attack * (soldier.Veteran ? 12.0 : 8.0) /
@@ -265,6 +295,10 @@ namespace OpenCiv1.Bots.Protocol
 						if (beside >= 0 && Order(soldier, "move", World.FirstStep(ways, at, beside)).Ok)
 							continue;
 
+						// (those one is at peace with don't let anybody pass either, and the treaty is broken at the city anyway)
+						if (Breaks && !guard && beside >= 0 && Find(index)?.MovesLeft >= 3 && this.turn.Civ.Government < Republic && ClearTheWay(soldier, 0.6, true))
+							return;
+
 						if (!guard && soldier.MovesLeft >= 3 && ClearTheWay(soldier, 0.6))
 							return;
 					}
@@ -280,6 +314,19 @@ namespace OpenCiv1.Bots.Protocol
 
 					if (!moved.Ok)
 					{
+						if (Breaks && !guard && soldier.MovesLeft >= 3 && this.turn.Civ.Government < Republic && ClearTheWay(soldier, 0.6, true))
+							return;
+
+						// a city that bars the way is taken first
+						if (Breaks && !guard && this.turn.Civ.Government < Republic && this.world.Near[at].FirstOrDefault(n => n != this.target &&
+							this.turn.SeenCities.Exists(c => c.Owner != 0 && this.world.At(c.X, c.Y) == n) && !(this.refused.TryGetValue(n, out int lately) && this.turn.Number - lately < 20), -1) is >= 0 and int bar)
+						{
+							Log?.Invoke($"campaign: {Where(bar)} bars the way to {Where(this.target)}");
+							this.refused[this.target] = this.turn.Number;
+							(this.target, this.plannedOn) = (bar, this.turn.Number);
+							continue;
+						}
+
 						Log?.Invoke($"march: {TypeOf(soldier).Name} cannot go from {Where(at)} to {Where(step)}: {moved.Error}; seen near {string.Join(' ', this.turn.SeenUnits.Where(u => this.world.Near[at].Contains(this.world.At(u.X, u.Y))).Select(u => $"{this.hello.UnitTypes[u.Type].Name}@{u.X},{u.Y}"))}");
 						return;
 					}
