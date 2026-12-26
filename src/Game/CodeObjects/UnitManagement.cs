@@ -519,6 +519,7 @@ namespace OpenCiv1
 			this.parent.MapFocus = (unitID < 128) ? this.parent.GameData.Players[playerID].Units[unitID].Position : OpenCiv1Game.InvalidPosition;
 
 			// the map waits for the player's orders, to this unit (for tests)
+			TestProbe.ActiveUnitID = unitID;
 			TestProbe.ActiveUnit = (unitID < 128) ? this.parent.GameData.Players[playerID].Units[unitID].UnitType.ToString() : "";
 			TestProbe.WaitingForOrders = true;
 

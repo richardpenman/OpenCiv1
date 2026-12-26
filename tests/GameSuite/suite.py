@@ -303,7 +303,7 @@ class Game:
 			self.key(key)
 		if whole:
 			self.wait('the animation to start', lambda s: s.get('animationMs', 999999) < 2000, 60)
-			self.wait('the animation to end', lambda s: s.get('animationMs', 0) >= 2000 and not s.get('fading'), 120)
+			self.wait('the animation to end', lambda s: s.get('animationMs', 0) >= 2000 and not s.get('fading'), ANIMATION_LIMIT)
 		self.settle(limit=limit)
 		count = int(self.command('record stop'))
 		frames, seen = [], set()
@@ -1396,6 +1396,9 @@ def test_creation_story(game):
 		raise Failure('the story never ended at the difficulty menu')
 
 
+ANIMATION_LIMIT = 400     # seconds a march may take (31 s in a quick build, over two minutes in a very busy browser)
+
+
 def wait_for_input(game, limit=30, still=2.0):
 	"""Waits until the game asks the player for something (a menu, a key after a picture, orders on the map) or its
 	screen has stopped changing: an animation that a key would cut short (as the invaders') plays to its end first, so
@@ -1410,13 +1413,15 @@ def wait_for_input(game, limit=30, still=2.0):
 		busy = state.get('fading') or state.get('animationMs', 999999) < 2000     # (a frame every 0.14 s, slower in a busy browser)
 		if state.get('changes') != last or busy:
 			last, since = state.get('changes'), now
-		if not state.get('running', True) or (not busy and (state.get('menu') or state.get('waitingForKey') or state.get('orders'))):
+		polling = state.get('idleMs', 0) < 500
+		# (a menu is known before it is drawn: its picture stands still for a moment first, or is one that always moves)
+		drawn = polling and (now - since >= 0.6 or now - start >= 6)
+		if not state.get('running', True) or (not busy and (state.get('orders') or (drawn and (state.get('menu') or state.get('waitingForKey'))))):
 			return state
 		# (the limit does not cut an animation short, as the invaders' march of about 31 s: an Enter that came just as it
 		# ended on its own would wait in the keyboard and close the captured city's screen at once, in a fast build only)
 		# (a screen still for a while is a wait only if the game looks for keys: not a slow build working out what follows)
-		polling = state.get('idleMs', 0) < 500
-		if (now - since >= still and polling) or (now - start >= limit and not busy) or now - start >= 120:
+		if (now - since >= still and polling) or (now - start >= limit and not busy) or now - start >= ANIMATION_LIMIT:
 			return state
 		time.sleep(0.1)
 
@@ -1486,13 +1491,14 @@ def capture_city(game, target, label=''):
 		if game.command(f'addnear Armor {target}') == '-1':
 			raise Failure('the armour was not placed')
 		walk_screens(game, f'{label}turn {attack + 1}')     # the armour gets its orders in the next turn
-		for _ in range(6):
-			if game.state().get('active') == 'Armor':
+		distance = lambda u: max(abs(u['x'] - city['x']), abs(u['y'] - city['y']))
+		for _ in range(8):
+			armour = [u for u in wait_for_input(game).get('units', []) if u.get('type') == 'Armor' and u.get('active') and distance(u) == 1]
+			if armour:                   # (not the armour that took the city before)
 				break
 			game.key('s')                # the other units wait on sentry
 			game.settle(limit=6)
-		armour = [u for u in game.state().get('units', []) if u.get('type') == 'Armor']
-		if game.state().get('active') != 'Armor' or not armour:
+		if not armour:
 			answer_screens(game, f'{label}before attack {attack + 1}')
 			continue
 		unit = min(armour, key=lambda u: abs(u['x'] - city['x']) + abs(u['y'] - city['y']))
@@ -2044,6 +2050,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 class Server(http.server.ThreadingHTTPServer):
+	request_queue_size = 128    # (the page opens many connections at once: with the usual 5 a busy machine drops some)
+
 	def handle_error(self, request, client_address):
 		pass                     # a reloading page drops its open requests: not worth a traceback
 
@@ -2056,7 +2064,7 @@ def serve(site):
 
 # --- running and the report ---
 
-TEST_LIMIT = 1200     # seconds a test may take before the watchdog stops it (the longest take 10 minutes in a busy browser)
+TEST_LIMIT = 2400     # seconds a test may take before the watchdog stops it (the longest take 25 minutes in a very busy browser)
 
 
 def descendants():

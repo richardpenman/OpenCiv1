@@ -148,6 +148,9 @@ namespace OpenCiv1
 		public static volatile bool ForcedDefeat = false;
 		private static volatile string _activeUnit = "";
 
+		/// <summary>The number of the unit that waits for orders, 128 at the end of the turn</summary>
+		public static volatile int ActiveUnitID = 128;
+
 		/// <summary>
 		/// The type of the unit that waits for orders, or empty at the end of the turn
 		/// </summary>
@@ -512,7 +515,7 @@ namespace OpenCiv1
 						continue;
 
 					string terrain = game.MapManagement.GetTerrainType(unit.Position.X, unit.Position.Y).ToString();
-					json.Append($"{(firstItem ? "" : ",")}{{\"type\":{Text(unit.UnitType.ToString())},\"x\":{unit.Position.X},\"y\":{unit.Position.Y},\"terrain\":{Text(terrain)}}}");
+					json.Append($"{(firstItem ? "" : ",")}{{\"type\":{Text(unit.UnitType.ToString())},\"x\":{unit.Position.X},\"y\":{unit.Position.Y},\"terrain\":{Text(terrain)},\"active\":{(unit.ID == ActiveUnitID ? "true" : "false")}}}");
 					firstItem = false;
 				}
 
