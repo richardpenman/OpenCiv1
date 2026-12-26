@@ -123,6 +123,82 @@ namespace OpenCiv1
 				TerrainImprovementFlagsEnum.Road | TerrainImprovementFlagsEnum.RailRoad);
 		}
 
+		// how far the banners of cities close together are moved so they don't cover each other, by the city's square
+		private readonly Dictionary<GPoint, GPoint> bannerShifts = new();
+
+		/// <summary>
+		/// The size and name on a city's banner, with their widths, trimming the name if it is wider than the map
+		/// </summary>
+		private (string Size, string Name, int SizeWidth, int NameWidth) BannerText(int cityID)
+		{
+			City city = this.parent.GameData.Cities[cityID];
+			bool known = city.PlayerID == this.parent.GameData.HumanPlayerID || this.parent.GlobalPreferences.Debug.DebugMode;
+			string size = $"{(known ? city.ActualSize : city.VisibleSize)}";
+			string name = this.parent.Actions.F0_2459_08c6_GetCityName(cityID);
+			int sizeWidth = this.parent.DrawTools.GetStringWidth(size) + 4;
+			int nameWidth = this.parent.DrawTools.GetStringWidth(name) + 5;
+
+			if (sizeWidth + nameWidth > OpenCiv1Game.ScreenWidth - 80)
+			{
+				name = this.parent.LanguageTools.F0_2f4d_04f7_TrimStringToWidth(name, OpenCiv1Game.ScreenWidth - 80 - sizeWidth - 5);
+				nameWidth = this.parent.DrawTools.GetStringWidth(name) + 5;
+			}
+
+			return (size, name, sizeWidth, nameWidth);
+		}
+
+		/// <summary>
+		/// The left side of a banner in the high resolution layer: under the middle of its city, moved by shift, but always on the map
+		/// </summary>
+		private static int BannerLeft(CityInfo cityInfo, int width, int shift)
+		{
+			return Math.Clamp(((cityInfo.ScreenPos.X + 8) * GBitmap.HiResScale) - (width / 2) + shift, 80 * GBitmap.HiResScale,
+				(OpenCiv1Game.ScreenWidth * GBitmap.HiResScale) - width);
+		}
+
+		/// <summary>
+		/// Moves the banners of cities close together in a row apart, by half a square at most; a banner that still
+		/// covers the one before it goes a line lower
+		/// </summary>
+		private void PlaceBanners()
+		{
+			const int gap = 4;
+			int scale = GBitmap.HiResScale / 2;
+			int limit = 8 * GBitmap.HiResScale;
+
+			this.bannerShifts.Clear();
+
+			foreach (IGrouping<int, CityInfo> row in this.VisibleCities.GroupBy(city => city.ScreenPos.Y))
+			{
+				CityInfo[] cities = row.OrderBy(city => city.ScreenPos.X).ToArray();
+				int[] widths = cities.Select(city => BannerText(city.CityID)).Select(text => (text.SizeWidth + text.NameWidth) * scale).ToArray();
+				int[] shifts = new int[cities.Length];
+
+				// each pass parts the neighbours that overlap, which may push one of them onto the next
+				for (int pass = 0; pass < 8; pass++)
+				{
+					for (int i = 1; i < cities.Length; i++)
+					{
+						int overlap = BannerLeft(cities[i - 1], widths[i - 1], shifts[i - 1]) + widths[i - 1] + gap - BannerLeft(cities[i], widths[i], shifts[i]);
+
+						if (overlap > 0)
+						{
+							shifts[i - 1] = Math.Max(shifts[i - 1] - ((overlap + 1) / 2), -limit);
+							shifts[i] = Math.Min(shifts[i] + ((overlap + 1) / 2), limit);
+						}
+					}
+				}
+
+				bool lower = false;
+
+				for (int i = 0; i < cities.Length; i++)
+				{
+					lower = i > 0 && !lower && BannerLeft(cities[i - 1], widths[i - 1], shifts[i - 1]) + widths[i - 1] > BannerLeft(cities[i], widths[i], shifts[i]);
+					this.bannerShifts[this.parent.GameData.Cities[cities[i].CityID].Position] = new GPoint(shifts[i], lower ? 11 * scale : 0);
+				}
+			}
+		}
+
 		/// <summary>
 		/// The new map's city banner, under the city: its size on the owner's dark colour, then its name on the owner's colour,
 		/// framed in white while units are in the city (the original's black frame round the box)
@@ -130,19 +206,7 @@ namespace OpenCiv1
 		private void DrawCityBanner(CityInfo cityInfo)
 		{
 			City city = this.parent.GameData.Cities[cityInfo.CityID];
-			bool known = city.PlayerID == this.parent.GameData.HumanPlayerID || this.parent.GlobalPreferences.Debug.DebugMode;
-			string size = $"{(known ? city.ActualSize : city.VisibleSize)}";
-			string name = this.parent.Actions.F0_2459_08c6_GetCityName(cityInfo.CityID);
-			int sizeWidth = this.parent.DrawTools.GetStringWidth(size) + 4;
-			int nameWidth = this.parent.DrawTools.GetStringWidth(name) + 5;
-
-			// the banner stays on the map, trimming the name if it must
-			if (sizeWidth + nameWidth > OpenCiv1Game.ScreenWidth - 80)
-			{
-				name = this.parent.LanguageTools.F0_2f4d_04f7_TrimStringToWidth(name, OpenCiv1Game.ScreenWidth - 80 - sizeWidth - 5);
-				nameWidth = this.parent.DrawTools.GetStringWidth(name) + 5;
-			}
-
+			(string size, string name, int sizeWidth, int nameWidth) = BannerText(cityInfo.CityID);
 			int width = sizeWidth + nameWidth;
 			bool defended = F0_2aea_1458_GetCellActiveUnitID(city.Position.X, city.Position.Y) != -1 || city.FirstFortifiedCityUnits[0] != -1;
 			int left;
@@ -157,8 +221,9 @@ namespace OpenCiv1
 				GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID);
 				int scale = GBitmap.HiResScale / 2;
 				int hiWidth = width * scale;
-				int hiLeft = Math.Clamp(((cityInfo.ScreenPos.X + 8) * GBitmap.HiResScale) - (hiWidth / 2), 80 * GBitmap.HiResScale, (OpenCiv1Game.ScreenWidth * GBitmap.HiResScale) - hiWidth);
-				int hiTop = ((cityInfo.ScreenPos.Y + 16) * GBitmap.HiResScale) - (8 * scale);
+				GPoint shift = this.bannerShifts.GetValueOrDefault(city.Position);
+				int hiLeft = BannerLeft(cityInfo, hiWidth, shift.X);
+				int hiTop = ((cityInfo.ScreenPos.Y + 16) * GBitmap.HiResScale) - (8 * scale) + shift.Y;
 
 				screen.DrawHiResOver(hiLeft, hiTop, hiWidth, 11 * scale, BannerPixels(size, name, sizeWidth, nameWidth, defended, city.PlayerID, scale));
 
@@ -498,6 +563,9 @@ namespace OpenCiv1
 					}
 				}
 			}
+
+			if (this.Renderer != null && this.Renderer.DrawsCities)
+				PlaceBanners();
 
 			// Draw city names
 			for (int i = 0; i < this.VisibleCities.Count; i++)
@@ -910,9 +978,14 @@ namespace OpenCiv1
 					// replacing the high resolution pictures of the pieces drawn above; pollution and the grassland shield go back on top
 					DrawRenderedSquare(x, y, scrX, scrY);
 
-					if (terrainType == TerrainTypeEnum.Grassland && (((7 * x) + (11 * y)) & 0x2) == 0)
+					// (the shield never covers a city's buildings, and stands in the corner of a field or beside a road)
+					if (terrainType == TerrainTypeEnum.Grassland && (((7 * x) + (11 * y)) & 0x2) == 0 && !(this.Renderer.DrawsCities && CityLook(x, y) != 0))
 					{
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX + 4, scrY + 4, this.parent.Var_b880);
+						bool worked = (terrainImprovements & (TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Road |
+							TerrainImprovementFlagsEnum.RailRoad)) != TerrainImprovementFlagsEnum.None;
+						int offset = worked ? 9 : 4;
+
+						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX + offset, scrY + offset, this.parent.Var_b880);
 					}
 
 					if (terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Pollution))
