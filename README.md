@@ -5,7 +5,7 @@ The rest of this README is the original project's.
 
 In this fork:
 
-- a browser version (WebAssembly), published at <https://richardpenman.github.io/OpenCiv1/> after every commit to master that passes the tests;
+- a browser version (WebAssembly), published at <https://richardpenman.github.io/OpenCiv1/> after every commit to master or bots that passes the tests;
 - downloads for Windows, macOS and Linux, built after every such commit: [latest release](https://github.com/richardpenman/OpenCiv1/releases/tag/latest);
 - unit tests (`tests/OpenCiv1.Tests`) and a game test suite (`tests/GameSuite`) that run before changes are merged;
 - replacement pictures and texts, so the game can run without the original files.

@@ -1,13 +1,10 @@
-# Publishes the browser version to GitHub Pages (https://richardpenman.github.io/OpenCiv1/) after CI (ci.yml) has
-# passed for a push to master: browser/build-site.sh with the replacement pictures (art/).
+# Publishes the browser version to GitHub Pages (https://richardpenman.github.io/OpenCiv1/) when CI (ci.yml)
+# calls it, after its checks have passed for a push to master or bots: browser/build-site.sh with the replacement pictures (art/).
 # GitHub Pages sends no cross-origin isolation headers: browser/wwwroot/isolation.js adds them with a service worker.
 name: Browser version on GitHub Pages
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [master]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -19,20 +16,12 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
-env:
-  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-
 jobs:
   build:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.SHA }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
