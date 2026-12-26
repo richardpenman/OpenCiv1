@@ -82,7 +82,11 @@ function setUpWater(gl) {
 	// stays where it is. A river wavers a little and faint ripples run downstream; the sea is still but for waves of
 	// foam that come in to a shore and go out again.
 	const fragmentSource = `
+		#ifdef GL_FRAGMENT_PRECISION_HIGH
+		precision highp float;
+		#else
 		precision mediump float;
+		#endif
 		uniform sampler2D frame;
 		uniform sampler2D mapMask;
 		uniform vec2 size;
@@ -92,28 +96,41 @@ function setUpWater(gl) {
 		uniform vec4 view;
 		uniform mat3 unTilt;
 		uniform float lowScale;
+		uniform sampler2D behind;
+		uniform vec3 zoom;
 		varying vec2 uv;
 		float markAt(vec2 p) { return 255.0 - floor(texture2D(frame, p / size).a * 255.0 + 0.5); }
 		// the mask: 255 the painted map (or something small on it), 128 a window or anything else big, 0 neither
 		float isMap(vec2 p) { return step(0.75, texture2D(mapMask, p / size).r); }
 		float isOther(vec2 p) { float m = texture2D(mapMask, p / size).r; return step(0.25, m) * (1.0 - step(0.75, m)); }
+		// the frame's colour between its pixels, for the zoomed map
+		vec3 smoothAt(vec2 p) {
+			vec2 f = p - 0.5, i = floor(f), t = f - i;
+			vec2 from = (i + 0.5) / size, by = 1.0 / size;
+			vec3 upper = mix(texture2D(frame, from).bgr, texture2D(frame, from + vec2(by.x, 0.0)).bgr, t.x);
+			vec3 lower = mix(texture2D(frame, from + vec2(0.0, by.y)).bgr, texture2D(frame, from + by).bgr, t.x);
+			return mix(upper, lower, t.y);
+		}
 		void main() {
 			vec2 q = uv * size;
 			vec2 p = q;
 			float tilted = 0.0;
-			if (tilt > 0.5 && q.x >= view.x && q.x < view.z && q.y >= view.y && q.y < view.w) {
+			if ((tilt > 0.5 || zoom.z < 0.999) && q.x >= view.x && q.x < view.z && q.y >= view.y && q.y < view.w) {
 				if (isOther(q) < 0.5) {
 					vec2 a = (q - view.xy) / (view.zw - view.xy);
-					vec3 s = unTilt * vec3(a, 1.0);
-					vec2 b = s.xy / s.z;
+					vec2 b = a;
+					if (tilt > 0.5) { vec3 s = unTilt * vec3(a, 1.0); b = s.xy / s.z; }
 					if (b.x < 0.0 || b.x >= 1.0 || b.y < 0.0 || b.y >= 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+					tilted = tilt > 0.5 ? 1.0 - b.y : 0.0;
+					b = zoom.xy + (b - 0.5) * zoom.z;
 					p = view.xy + b * (view.zw - view.xy);
-					if (isOther(p) > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-					tilted = (1.0 - b.y) * isMap(p);
+					// under a window: the map as it was before the window came
+					if (isOther(p) > 0.5) { gl_FragColor = vec4(texture2D(behind, p / size).bgr, 1.0); return; }
+					tilted *= isMap(p);
 				}
 			}
 			vec4 texel = texture2D(frame, p / size);
-			vec3 colour = texel.bgr;
+			vec3 colour = zoom.z < 0.999 && p != q ? smoothAt(p) : texel.bgr;
 			float mark = 255.0 - floor(texel.a * 255.0 + 0.5);
 			float river = step(127.5, mark);
 			float code = mark - 128.0;
@@ -195,7 +212,17 @@ function setUpWater(gl) {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+	// the last frame whose map had no window over it, on texture unit 2
+	const behindTexture = gl.createTexture();
+	gl.activeTexture(gl.TEXTURE2);
+	gl.bindTexture(gl.TEXTURE_2D, behindTexture);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	gl.uniform1i(gl.getUniformLocation(program, 'behind'), 2);
 	gl.activeTexture(gl.TEXTURE0);
+	const zoomAt = gl.getUniformLocation(program, 'zoom');
 	gl.uniform1i(gl.getUniformLocation(program, 'frame'), 0);
 	gl.uniform1i(gl.getUniformLocation(program, 'mapMask'), 1);
 	const tiltAt = gl.getUniformLocation(program, 'tilt');
@@ -208,6 +235,59 @@ function setUpWater(gl) {
 	const movingAt = gl.getUniformLocation(program, 'moving');
 	let pixels = null, width = 0, height = 0, hasWater = false;
 	const started = performance.now();
+
+	// The zoom: the part of the map view shown, by its middle (x, y, from 0 to 1 across the view) and its size (part: 1 all
+	// of it, 1 / 3 the closest). shown moves smoothly to wanted; a part moves straight there, so the point the wheel turns
+	// over stays under the pointer.
+	const closest = 1 / 3;
+	const shown = { x: 0.5, y: 0.5, part: 1 }, wanted = { x: 0.5, y: 0.5, part: 1 };
+	let origin = null, focus = null, windowOpen = false, pushX = 0, pushY = 0;
+	function keepInside(place) {
+		const half = place.part / 2;
+		place.x = Math.min(1 - half, Math.max(half, place.x));
+		place.y = Math.min(1 - half, Math.max(half, place.y));
+	}
+	function moveZoom(milliseconds) {
+		if (wanted.part < 1 && (pushX || pushY) && mapShown && !windowOpen) {
+			wanted.x += pushX * wanted.part * milliseconds / 900;
+			wanted.y += pushY * wanted.part * milliseconds / 900;
+			keepInside(wanted);
+		}
+		const step = 1 - Math.exp(-milliseconds / 90);
+		let moving = false;
+		for (const key of ['x', 'y', 'part']) {
+			const left = wanted[key] - shown[key];
+			if (left === 0) continue;
+			shown[key] = Math.abs(left) < 0.0004 ? wanted[key] : shown[key] + (left * step);
+			moving = true;
+		}
+		return moving;
+	}
+	// the game's view of the map has moved, or another unit waits for orders: the zoomed part goes where the player looks
+	function follow(originX, originY, focusX, focusY) {
+		const columns = (maskWidth - 80) / 16, rows = 12;
+		const moved = origin && (origin[0] !== originX || origin[1] !== originY);
+		const refocused = focusX >= 0 && (!focus || focus[0] !== focusX || focus[1] !== focusY);
+		if (moved) {
+			// the same land stays where it is, then slides
+			const across = ((((originX - origin[0]) % 80) + 120) % 80) - 40;
+			shown.x -= across / columns;
+			shown.y -= (originY - origin[1]) / rows;
+			keepInside(shown);
+			wanted.x = wanted.y = 0.5;
+		}
+		if (refocused || (moved && focusX >= 0)) {
+			const x = (((focusX - originX) % 80 + 80) % 80 + 0.5) / columns, y = (focusY - originY + 0.5) / rows;
+			// a click beside the unit moved the view: only a unit in the view is followed
+			if (x < 1 && y > 0 && y < 1 && (refocused || !moved)) {
+				const edge = wanted.part * 0.3;
+				if (Math.abs(x - wanted.x) > edge || Math.abs(y - wanted.y) > edge) { wanted.x = x; wanted.y = y; }
+			}
+		}
+		keepInside(wanted);
+		origin = [originX, originY];
+		focus = focusX >= 0 ? [focusX, focusY] : null;
+	}
 
 	// Marks in the mask (128) what is not the painted map and is big, as a window, a menu or the status panel: inside a
 	// square of at least 6 x 6 such pixels, and not black (or black only within 3 pixels of something that is not, as
@@ -271,19 +351,33 @@ function setUpWater(gl) {
 				else if (other[i]) mask[i] = 255;
 			}
 		}
+		// the unexplored black beside the status panel and the menu bar is near them, but no window: only what goes on
+		// further into the view is one
+		for (let y = 8; y < h; y++) {
+			if (mask[(y * w) + 84] !== 128) for (let x = 80; x < 84; x++) if (mask[(y * w) + x] === 128) mask[(y * w) + x] = 0;
+		}
+		for (let x = 80; x < w; x++) {
+			if (mask[(12 * w) + x] !== 128) for (let y = 8; y < 12; y++) if (mask[(y * w) + x] === 128) mask[(y * w) + x] = 0;
+		}
 	}
 	function draw() {
 		if (!pixels) return;
 		gl.uniform1f(timeAt, (performance.now() - started) / 1000);
 		gl.uniform1f(movingAt, waterMoves ? 1 : 0);
 		gl.uniform1f(tiltAt, mapTilted && unTilt && mapShown ? 1 : 0);
+		gl.uniform3f(zoomAt, shown.x, shown.y, mapShown ? shown.part : 1);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 	}
 
 	// the water moves at about 30 frames a second while there is water on the screen (and not while the tab is hidden)
-	let last = 0;
+	let last = 0, lastZoom = 0;
 	function tick(now) {
-		if (waterMoves && hasWater && now - last >= 32) {
+		const zooming = moveZoom(Math.min(60, now - lastZoom));
+		lastZoom = now;
+		if (zooming) {
+			last = now;
+			draw();
+		} else if (waterMoves && hasWater && now - last >= 32) {
 			last = now;
 			draw();
 		}
@@ -293,7 +387,7 @@ function setUpWater(gl) {
 
 	return {
 		// a new frame from the game: width * height pixels of B, G, R, A bytes (copied: WebGL takes no shared memory)
-		show(source, address, frameWidth, frameHeight, mapAddress, mapWidth) {
+		show(source, address, frameWidth, frameHeight, mapAddress, mapWidth, originX, originY, focusX, focusY) {
 			const length = frameWidth * frameHeight * 4;
 			if (!pixels || width !== frameWidth || height !== frameHeight || maskWidth !== mapWidth) {
 				width = frameWidth;
@@ -324,11 +418,13 @@ function setUpWater(gl) {
 			// the main map is showing when there is painted map in the view and most of the rest of it is black (the
 			// unexplored world), not some other screen that has a small painted map in it, as a city's
 			let painted = 0, rest = 0, samples = 0;
+			windowOpen = false;
 			const scale = width / maskWidth;
 			for (let y = 8; y < 200; y += 4) {
 				for (let x = 80; x < maskWidth; x += 4) {
 					samples++;
 					if (mask[(y * maskWidth) + x] === 255) { painted++; continue; }
+					if (mask[(y * maskWidth) + x] === 128) windowOpen = true;
 					const i = (((y * scale) * width) + (x * scale)) * 4;
 					if (pixels[i] + pixels[i + 1] + pixels[i + 2] > 0.05 * 255) rest++;
 				}
@@ -339,19 +435,65 @@ function setUpWater(gl) {
 				if (pixels[i] !== 255) { hasWater = true; break; }
 			}
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+			if (mapShown && !windowOpen && (shown.part < 1 || wanted.part < 1 || mapTilted)) {
+				gl.activeTexture(gl.TEXTURE2);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+				gl.activeTexture(gl.TEXTURE0);
+			}
+			if (mapShown) follow(originX, originY, focusX, focusY);
 			draw();
 		},
 		draw,
+		// zooms the map closer (factor above 1) or further off at a point of the canvas (in frame pixels); false if there is
+		// no map there to zoom
+		zoomAt(x, y, factor) {
+			if (!mapShown || windowOpen || x < view[0] || x >= view[2] || y < view[1] || y >= view[3]) return false;
+			const a = ((x - view[0]) / (view[2] - view[0])) - 0.5, b = ((y - view[1]) / (view[3] - view[1])) - 0.5;
+			const part = Math.min(1, Math.max(closest, wanted.part / factor));
+			wanted.x += a * (wanted.part - part);
+			wanted.y += b * (wanted.part - part);
+			wanted.part = part;
+			keepInside(wanted);
+			return true;
+		},
+		// moves the zoomed map with a drag of so many frame pixels
+		drag(dx, dy) {
+			wanted.x = shown.x - (dx / (view[2] - view[0]) * shown.part);
+			wanted.y = shown.y - (dy / (view[3] - view[1]) * shown.part);
+			keepInside(wanted);
+			shown.x = wanted.x;
+			shown.y = wanted.y;
+			draw();
+		},
+		// the pointer at an edge of the zoomed map moves it that way (call with null when it leaves)
+		pointer(x, y) {
+			pushX = pushY = 0;
+			if (x === null || x < view[0] || x >= view[2] || y < view[1] || y >= view[3]) return;
+			const a = (x - view[0]) / (view[2] - view[0]), b = (y - view[1]) / (view[3] - view[1]);
+			pushX = a < 0.04 ? -1 : a > 0.96 ? 1 : 0;
+			pushY = b < 0.05 ? -1 : b > 0.95 ? 1 : 0;
+		},
+		zoomed: () => mapShown && !windowOpen && wanted.part < 1,
+		// true if the point (in frame pixels) is on the main map with no window open: two fingers there zoom it
+		onMap: (x, y) => mapShown && !windowOpen && x >= view[0] && x < view[2] && y >= view[1] && y < view[3],
+		zoom: () => ({ ...shown, mapShown, windowOpen }),
 		// where a point of the canvas (in frame pixels) shows the game's screen: through the tilt on the map, as it is
 		// elsewhere (on a window over the map, or on no map at all)
 		toScreen(x, y) {
-			if (!mapTilted || !unTilt || !mask || !mapShown || x < view[0] || x >= view[2] || y < view[1] || y >= view[3]) return [x, y];
+			const zoomed = shown.part < 0.999;
+			if ((!mapTilted && !zoomed) || !unTilt || !mask || !mapShown || x < view[0] || x >= view[2] || y < view[1] || y >= view[3]) return [x, y];
 			const scale = width / maskWidth;
 			if (mask[(Math.floor(y / scale) * maskWidth) + Math.floor(x / scale)] === 128) return [x, y];
 			const a = (x - view[0]) / (view[2] - view[0]), b = (y - view[1]) / (view[3] - view[1]);
-			const m = unTilt;     // column-major
-			const sx = (m[0] * a) + (m[3] * b) + m[6], sy = (m[1] * a) + (m[4] * b) + m[7], sz = (m[2] * a) + (m[5] * b) + m[8];
-			const u = Math.min(0.9999, Math.max(0, sx / sz)), v = Math.min(0.9999, Math.max(0, sy / sz));
+			let u = a, v = b;
+			if (mapTilted) {
+				const m = unTilt;     // column-major
+				const sx = (m[0] * a) + (m[3] * b) + m[6], sy = (m[1] * a) + (m[4] * b) + m[7], sz = (m[2] * a) + (m[5] * b) + m[8];
+				u = sx / sz;
+				v = sy / sz;
+			}
+			u = Math.min(0.9999, Math.max(0, shown.x + ((u - 0.5) * shown.part)));
+			v = Math.min(0.9999, Math.max(0, shown.y + ((v - 0.5) * shown.part)));
 			return [view[0] + (u * (view[2] - view[0])), view[1] + (v * (view[3] - view[1]))];
 		}
 	};
@@ -434,9 +576,81 @@ function mouse(e) {
 	input.push(`m ${x} ${y} ${buttons}`);
 }
 
-canvas.addEventListener('pointerdown', e => { canvas.focus(); canvas.setPointerCapture(e.pointerId); mouse(e); e.preventDefault(); });
-canvas.addEventListener('pointermove', mouse);
-canvas.addEventListener('pointerup', mouse);
+// a point of the page in the frame's pixels
+function framePoint(clientX, clientY) {
+	const r = canvas.getBoundingClientRect();
+	return [(clientX - r.left) * canvas.width / r.width, (clientY - r.top) * canvas.height / r.height];
+}
+
+// zooming the map: the wheel, or two fingers; one finger moves the zoomed map, and a tap is the click
+const fingers = new Map();
+let pinched = false, dragged = false;
+function fingersApart() {
+	const [a, b] = [...fingers.values()];
+	return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+}
+canvas.addEventListener('wheel', e => {
+	const lines = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+	water.zoomAt(...framePoint(e.clientX, e.clientY), Math.exp(-Math.max(-200, Math.min(200, lines)) * 0.0025));
+	e.preventDefault();
+}, { passive: false });
+
+canvas.addEventListener('pointerdown', e => {
+	canvas.focus();
+	canvas.setPointerCapture(e.pointerId);
+	e.preventDefault();
+	if (e.pointerType === 'touch') {
+		const onMap = water.onMap(...framePoint(e.clientX, e.clientY));
+		fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, onMap });
+		if (fingers.size === 1) { pinched = dragged = false; }
+		else { pinched = true; return; }
+		// on the map a finger may be about to zoom or move it: the click waits for the finger to go
+		if (onMap) return;
+	}
+	mouse(e);
+});
+canvas.addEventListener('pointermove', e => {
+	const finger = fingers.get(e.pointerId);
+	if (!finger) {
+		if (e.pointerType === 'mouse') water.pointer(...framePoint(e.clientX, e.clientY));
+		mouse(e);
+		return;
+	}
+	if (fingers.size === 2) {
+		const before = fingersApart();
+		finger.x = e.clientX;
+		finger.y = e.clientY;
+		const now = fingersApart();
+		water.zoomAt(...framePoint(now.x, now.y), now.apart / before.apart);
+		return;
+	}
+	const dx = e.clientX - finger.x, dy = e.clientY - finger.y;
+	if (pinched) return;
+	if (!finger.onMap) { mouse(e); return; }
+	if (!dragged && Math.hypot(e.clientX - finger.startX, e.clientY - finger.startY) < 10) return;
+	dragged = true;
+	if (!water.zoomed()) return;
+	finger.x = e.clientX;
+	finger.y = e.clientY;
+	const scale = canvas.width / canvas.getBoundingClientRect().width;
+	water.drag(dx * scale, dy * scale);
+});
+function pointerGone(e) {
+	const finger = fingers.get(e.pointerId);
+	fingers.delete(e.pointerId);
+	if (finger && (pinched || (finger.onMap && dragged))) return;
+	if (finger && finger.onMap && e.type !== 'pointerup') return;
+	if (finger && finger.onMap) {
+		// the tap: the press now, the release a moment later (the game may look only between them)
+		mouse({ clientX: e.clientX, clientY: e.clientY, buttons: 1 });
+		setTimeout(() => mouse({ clientX: e.clientX, clientY: e.clientY, buttons: 0 }), 80);
+		return;
+	}
+	mouse(e);
+}
+canvas.addEventListener('pointerup', pointerGone);
+canvas.addEventListener('pointercancel', pointerGone);
+canvas.addEventListener('pointerleave', () => water.pointer(null, null));
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // --- the browser's storage for saved games ---
@@ -493,7 +707,8 @@ setProgress(0.95);
 
 runtime.setModuleImports('main.js', {
 	// the frame: width * height pixels of 4 bytes (B, G, R, A) at this address in .NET's memory
-	present: (address, width, height, mapAddress, mapWidth) => water.show(runtime.localHeapViewU8(), address, width, height, mapAddress, mapWidth),
+	present: (address, width, height, mapAddress, mapWidth, originX, originY, focusX, focusY) =>
+		water.show(runtime.localHeapViewU8(), address, width, height, mapAddress, mapWidth, originX, originY, focusX, focusY),
 	nextFrame: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
 	storeFile: (path, view) => {
 		const data = view.slice();
@@ -517,5 +732,6 @@ runtime.setModuleImports('main.js', {
 	publishAnswer: answer => { window.openciv1Answer = answer; }
 });
 
+window.openciv1Zoom = water.zoom;      // for tests
 canvas.focus();
 await runtime.runMain();

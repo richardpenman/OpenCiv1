@@ -15,7 +15,7 @@ namespace OpenCiv1.Browser
 	public static partial class BrowserHost
 	{
 		[JSImport("present", "main.js")]
-		private static partial void Present(int address, int width, int height, int mapAddress, int mapWidth);
+		private static partial void Present(int address, int width, int height, int mapAddress, int mapWidth, int originX, int originY, int focusX, int focusY);
 
 		[JSImport("nextFrame", "main.js")]
 		private static partial Task NextFrame();
@@ -137,7 +137,10 @@ namespace OpenCiv1.Browser
 						framesSinceRedraw = 0;
 
 						long rendered = System.Diagnostics.Stopwatch.GetTimestamp();
-						Present((int)frameAddress, width, height, (int)mapAddress, OpenCiv1Game.ScreenWidth);
+						// the map square at the view's top left, and the active unit's (-1, -1 without one): the zoomed map follows them
+						GPoint focus = game.MapFocus;
+						Present((int)frameAddress, width, height, (int)mapAddress, OpenCiv1Game.ScreenWidth,
+							game.Var_d4cc_MapViewX, game.Var_d75e_MapViewY, focus.X, focus.Y);
 						framesShown += changed ? 1 : 0;
 						first = false;
 						frames++;
