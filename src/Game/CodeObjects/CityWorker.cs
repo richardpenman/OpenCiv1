@@ -816,8 +816,19 @@ namespace OpenCiv1
 											}
 										}
 
-										// Instruction address 0x1d12:0x180e, size: 5
-										this.parent.Actions.F0_2459_0948_CaravanArrivesAtDestinationCity(this.Var_6548_PlayerID, newUnitID, selectedTradeCityID);
+										if (selectedTradeCityID == -1)
+										{
+											// The last other computer player is gone: nobody to trade with
+											this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(this.Var_6548_PlayerID, newUnitID);
+											newUnitID = -1;
+
+											city.ShieldsCount += (short)(this.parent.GameData.Units[builtUnitID].Cost * difficultyProductionRatio);
+										}
+										else
+										{
+											// Instruction address 0x1d12:0x180e, size: 5
+											this.parent.Actions.F0_2459_0948_CaravanArrivesAtDestinationCity(this.Var_6548_PlayerID, newUnitID, selectedTradeCityID);
+										}
 									}
 
 									if (builtUnitID == 26)
