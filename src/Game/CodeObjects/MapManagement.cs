@@ -86,7 +86,7 @@ namespace OpenCiv1
 		/// <summary>
 		/// True if explored land that nobody sees now is shown darker: with the painted map only, and not on the city screen
 		/// </summary>
-		private bool DimsUnseenLand => this.Renderer != null && this.parent.GlobalPreferences.DimUnseenLand &&
+		private bool DimsUnseenLand => this.Renderer != null && this.parent.GlobalPreferences.FogOfWar &&
 			!this.parent.GlobalPreferences.Debug.DebugMode && !this.HidesBanners;
 
 		/// <summary>

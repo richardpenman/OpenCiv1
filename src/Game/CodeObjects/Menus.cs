@@ -156,13 +156,17 @@ namespace OpenCiv1
 					{
 						// Write current flags to show as checked in options sub menu
 						this.parent.Var_d7f2_MenuBoxCheckedOptions = this.parent.GameData.GameSettingFlags.Value;
-						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.DebugMode ? 1 << 9 : 0);
-						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.FastMode ? 1 << 10 : 0);
-						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.SaveEveryTurn ? 1 << 11 : 0);
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.FogOfWar ? 1 << 8 : 0);
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.DebugMode ? 1 << 10 : 0);
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.FastMode ? 1 << 11 : 0);
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.SaveEveryTurn ? 1 << 12 : 0);
+
+						// only the painted map can show the fog of war, not the one with the original graphics
+						this.parent.Var_b276_MenuBoxDisabledOptions = (this.parent.MapManagement.Renderer != null) ? 0 : 1 << 8;
 
 						// Process options sub menu, return selected option index or -1 if selection was rejected
 						index = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(
-							"Game:\n Instant Advice\n AutoSave\n End of Turn\n Animations\n Sound\n Enemy Moves\n Encyclopedia Text\n Palace\n \n" +
+							"Game:\n Instant Advice\n AutoSave\n End of Turn\n Animations\n Sound\n Enemy Moves\n Encyclopedia Text\n Palace\n Fog of War\n \n" +
 							"\u008fDebugging (global):\n Enable debug mode\n Fast mode\n Save game every turn",
 							24, 16, true, false, false);
 
@@ -186,17 +190,24 @@ namespace OpenCiv1
 									this.parent.GameData.GameSettingFlags.Value ^= (short)(1 << index);
 									break;
 
-								case 9:
+								case 8:
+									this.parent.GlobalPreferences.FogOfWar ^= true;
+									this.parent.RefreshScreenMap = true;
+									// kept at once: the browser version has no end at which the preferences are saved
+									this.parent.GlobalPreferences.SerializeToJSON(this.parent, OpenCiv1Game.MainPath);
+									break;
+
+								case 10:
 									this.parent.GlobalPreferences.Debug.DebugMode ^= true;
 									this.parent.RefreshScreenMap = true;
 									break;
 
-								case 10:
+								case 11:
 									this.parent.GlobalPreferences.Debug.FastMode ^= true;
 									this.parent.RefreshScreenMap = true;
 									break;
 
-								case 11:
+								case 12:
 									this.parent.GlobalPreferences.Debug.SaveEveryTurn ^= true;
 									this.parent.RefreshScreenMap = true;
 									break;

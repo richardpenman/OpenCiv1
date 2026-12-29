@@ -1007,6 +1007,36 @@ def test_save_load(game):
 		raise Failure(f'loaded year {state.get("year")} leader {state.get("leader")!r}, saved year {saved.get("year")}')
 
 
+def test_preferences(game):
+	"""Fog of War in Game, Preferences: off at first, darkens the land out of sight when chosen, and is kept after a restart."""
+	game.open()
+	game.start()
+	if game.state().get('fogOfWar'):
+		raise Failure('the fog of war is on in a new installation')
+	for key in ('ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft'):
+		game.wait('orders', lambda s: s.get('orders'), 60)
+		game.key(key)
+		game.settle(limit=6)
+		game.dismiss_notes()
+	game.wait('orders', lambda s: s.get('orders'), 60)
+	game.snap('without fog', animated=True)
+	for wanted in (True, False, True):
+		game.key('Alt+g')
+		game.choose('Preferences')
+		game.choose('Fog of War')
+		game.wait(f'the fog of war {"on" if wanted else "off"}', lambda s: s.get('fogOfWar') == wanted, 20)
+		game.settle(limit=5)
+		game.snap(f'preferences, fog {"on" if wanted else "off"}')
+		game.key('Escape')
+		game.menu_gone('Fog of War')
+		game.settle(limit=6)
+		game.snap(f'fog {"on" if wanted else "off"}', animated=True)
+	game.restart()
+	game.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+	if not game.state().get('fogOfWar'):
+		raise Failure('the fog of war is off again after restarting the game')
+
+
 def test_retire(game):
 	"""Retiring shows the score and the Hall of Fame (with no FAME.DTA yet) without an error."""
 	game.open()
@@ -2006,6 +2036,7 @@ TESTS = {
 	'end-turn': test_end_turn,
 	'whole-map': test_whole_map,
 	'save-load': test_save_load,
+	'preferences': test_preferences,
 	'retire': test_retire,
 	'animations': test_animations,
 }

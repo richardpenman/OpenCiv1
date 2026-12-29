@@ -495,6 +495,7 @@ namespace OpenCiv1
 			json.Append($",\"fading\":{(PaletteFading() || Blanking ? "true" : "false")}");
 			json.Append($",\"animationMs\":{Math.Min(AnimationMilliseconds, 999999)}");
 			json.Append($",\"page\":{Text(Page)}");
+			json.Append($",\"fogOfWar\":{(game.GlobalPreferences.FogOfWar ? "true" : "false")}");
 			json.Append($",\"draws\":{game.GameRNG.Draws}");
 
 			try

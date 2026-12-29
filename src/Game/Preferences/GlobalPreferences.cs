@@ -6,6 +6,14 @@ using System.Xml.Serialization;
 namespace OpenCiv1
 {
 	/// <summary>
+	/// Reads and writes the preferences with code made at build time: the browser version has no reflection for JSON
+	/// </summary>
+	[JsonSerializable(typeof(GlobalPreferences))]
+	internal partial class GlobalPreferencesJson : JsonSerializerContext
+	{
+	}
+
+	/// <summary>
 	/// This class encapsulates Global settings for the game
 	/// </summary>
 	public class GlobalPreferences
@@ -26,10 +34,10 @@ namespace OpenCiv1
 		public bool WideMap { get; set; } = false;
 
 		/// <summary>
-		/// The painted map shows the explored land that none of the player's units and cities sees now darker (an addition: the
-		/// original shows all explored land alike, as the map with the original graphics still does)
+		/// Fog of war: the painted map shows the explored land that none of the player's units and cities sees now darker (an
+		/// addition: the original shows all explored land alike, as the map with the original graphics always does)
 		/// </summary>
-		public bool DimUnseenLand { get; set; } = true;
+		public bool FogOfWar { get; set; } = false;
 
 		[XmlIgnore]
 		[JsonIgnore]
@@ -50,7 +58,7 @@ namespace OpenCiv1
 			{
 				if (File.Exists(fullPath))
 				{
-					GlobalPreferences? preferences = JsonSerializer.Deserialize<GlobalPreferences>(File.ReadAllText(fullPath));
+					GlobalPreferences? preferences = JsonSerializer.Deserialize(File.ReadAllText(fullPath), GlobalPreferencesJson.Default.GlobalPreferences);
 
 					if (preferences != null)
 					{
@@ -81,7 +89,7 @@ namespace OpenCiv1
 			{
 				try
 				{
-					File.WriteAllText(fullPath, JsonSerializer.Serialize(this));
+					File.WriteAllText(fullPath, JsonSerializer.Serialize(this, GlobalPreferencesJson.Default.GlobalPreferences));
 				}
 				catch (Exception e)
 				{
