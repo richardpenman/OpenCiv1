@@ -136,7 +136,7 @@ namespace OpenCiv1
 					continue;
 
 				UnitDefinition definition = this.parent.GameData.Units[(int)unit.UnitType];
-				See(seen, unit.Position, (definition.SightRange & 0x2) != 0, definition.MovementType == UnitMovementTypeEnum.Water);
+				See(seen, (unit == this.movingUnit) ? this.movingTo : unit.Position, (definition.SightRange & 0x2) != 0, definition.MovementType == UnitMovementTypeEnum.Water);
 			}
 
 			foreach (City city in this.parent.GameData.Cities)
@@ -198,9 +198,6 @@ namespace OpenCiv1
 		/// </summary>
 		private int UnexploredAround(int x, int y)
 		{
-			if (y == this.enteredSquare.Y && AdjustXPosition(x) == this.enteredSquare.X)
-				return 0;
-
 			int unexplored = 0;
 			int[] dx = { 0, 1, 1, 1, 0, -1, -1, -1 }, dy = { -1, -1, 0, 1, 1, 1, 0, -1 };
 
@@ -646,39 +643,56 @@ namespace OpenCiv1
 			}
 		}
 
-		// the square a unit of the human player is stepping on, drawn without the darkness of the unexplored land around it
-		private GPoint enteredSquare = OpenCiv1Game.InvalidPosition;
+		// the unit of the human player that is about to move, and where to: what it will see is shown before it goes
+		private Unit? movingUnit = null;
+		private GPoint movingTo = OpenCiv1Game.InvalidPosition;
 
 		/// <summary>
-		/// Lights the square that a unit of the human player steps on: at the edge of the known world it is half dark,
-		/// and the unit would walk into the darkness before it sees the land around
+		/// A unit of the human player is about to move to x, y: from now on the map shows what is seen from there
+		/// (EndMove once it is there)
 		/// </summary>
-		public void DrawEnteredSquare(int x, int y)
+		public void BeginMove(Unit unit, int x, int y)
 		{
-			this.enteredSquare = new GPoint(AdjustXPosition(x), y);
-			F0_2aea_11d4_DrawCellWithUnit(x, y);
-			this.enteredSquare = OpenCiv1Game.InvalidPosition;
+			this.movingUnit = unit;
+			this.movingTo = new GPoint(x, y);
+		}
+
+		public void EndMove()
+		{
+			this.movingUnit = null;
 		}
 
 		/// <summary>
-		/// Draws the land around a unit of the human player that has just moved (or appeared) and what it sees now, all at once
+		/// Draws the land around a unit of the human player that moves here (or appeared) and what it sees now, all at once
+		/// and in full (not roughly first)
 		/// </summary>
 		public void DrawSeenLand(int x, int y)
 		{
 			DrawAtOnce(() =>
 			{
-				UpdateSight(true);
+				if (this.Renderer != null)
+					this.Renderer.InFull = true;
 
-				for (int i = 0; i < 49; i++)
+				try
 				{
-					int newX = AdjustXPosition(x + this.parent.MoveDirections[i].X);
-					int newY = y + this.parent.MoveDirections[i].Y;
+					UpdateSight(true);
 
-					if (ValidateMapCoordinates(newX, newY) &&
-						(this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
+					for (int i = 0; i < 49; i++)
 					{
-						F0_2aea_11d4_DrawCellWithUnit(newX, newY);
+						int newX = AdjustXPosition(x + this.parent.MoveDirections[i].X);
+						int newY = y + this.parent.MoveDirections[i].Y;
+
+						if (ValidateMapCoordinates(newX, newY) &&
+							(this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
+						{
+							F0_2aea_11d4_DrawCellWithUnit(newX, newY);
+						}
 					}
+				}
+				finally
+				{
+					if (this.Renderer != null)
+						this.Renderer.InFull = false;
 				}
 			});
 		}

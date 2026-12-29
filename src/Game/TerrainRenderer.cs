@@ -72,6 +72,11 @@ namespace OpenCiv1
 		public static bool QuickFirst { get; set; } = Environment.GetEnvironmentVariable("OPENCIV1_QUICK_MAP") == "1";
 #endif
 
+		/// <summary>
+		/// While set, squares are painted in full at once in the browser too (for a few squares only)
+		/// </summary>
+		public bool InFull { get; set; }
+
 		// how the rivers flow, worked out once for the whole map: for each square, the direction (0 - 3) of the square
 		// the river runs on to, or -1; and how many river squares drain through it (the river widens downstream)
 		private int[]? flow;
@@ -279,14 +284,14 @@ namespace OpenCiv1
 			Painted? done = Volatile.Read(ref this.painted[(y * MapWidth) + x]);
 			quick = false;
 
-			if (done != null && done.Key == key && (!done.Quick || QuickFirst))
+			if (done != null && done.Key == key && (!done.Quick || (QuickFirst && !this.InFull)))
 			{
 				quick = done.Quick;
 				return done.Pixels;
 			}
 
 			FindRiverFlow(map);
-			quick = QuickFirst;
+			quick = QuickFirst && !this.InFull;
 			uint[] pixels = Draw(x, y, around, wide, works, quick, (int)(key.Item3 & 0x1f));
 			Volatile.Write(ref this.painted[(y * MapWidth) + x], new Painted(key, pixels, quick));
 
@@ -512,13 +517,14 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// The painter: over and over, finishes the roughly painted squares on the screen, then paints the explored squares
+		/// The painter: over and over, finishes the roughly painted squares on the screen, then paints the explored squares and their surroundings
 		/// that are not ready, nearest the middle of the view first; when all are ready it waits for a change
 		/// </summary>
 		private void Paint(MapManagement map)
 		{
 			OpenCiv1Game game = map.Game;
 			List<(int Distance, int X, int Y)> todo = new();
+			bool[] near = new bool[MapWidth * MapHeight];
 			System.Diagnostics.Stopwatch busy = new();
 			int count = 0;
 
@@ -564,18 +570,45 @@ namespace OpenCiv1
 						continue;
 					}
 
-					// then the explored squares that are not ready, nearest the middle of the view first
+					// then the explored squares that are not ready, and those a unit may explore next (two squares further), nearest
+					// the active unit or else the middle of the view first
 					todo.Clear();
 					int middleX = game.Var_d4cc_MapViewX + OpenCiv1Game.MapViewMiddle;
 					int middleY = game.Var_d75e_MapViewY + 6;
 					bool all = game.GlobalPreferences.Debug.DebugMode;
 					int mask = 1 << (game.GameData.HumanPlayerID & 7);
+					GPoint focus = game.MapFocus;
+
+					if (focus.X >= 0 && focus.Y >= 0)
+					{
+						middleX = focus.X;
+						middleY = focus.Y;
+					}
+
+					Array.Clear(near);
 
 					for (int y = 0; y < MapHeight; y++)
 					{
 						for (int x = 0; x < MapWidth; x++)
 						{
-							if (!all && (game.GameData.MapVisibility[x, y] & mask) == 0)
+							if ((game.GameData.MapVisibility[x, y] & mask) == 0)
+								continue;
+
+							for (int k = 0; k < 25; k++)
+							{
+								int nearY = y + (k / 5) - 2;
+
+								if (nearY >= 0 && nearY < MapHeight)
+									near[(nearY * MapWidth) + ((x + (k % 5) - 2 + MapWidth) % MapWidth)] = true;
+							}
+						}
+					}
+
+					for (int y = 0; y < MapHeight; y++)
+					{
+						for (int x = 0; x < MapWidth; x++)
+						{
+							if (!all && !near[(y * MapWidth) + x])
 								continue;
 
 							Painted? done = Volatile.Read(ref this.painted[(y * MapWidth) + x]);

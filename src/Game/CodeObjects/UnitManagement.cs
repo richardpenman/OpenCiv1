@@ -124,6 +124,36 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The human player explores the land that a unit sees from x, y
+		/// </summary>
+		public void ExploreAround(int x, int y, int playerID, int unitID)
+		{
+			for (int i = 0; i < 25; i++)
+			{
+				GPoint direction = this.parent.MoveDirections[i];
+
+				// Instruction address 0x1866:0x0212, size: 5
+				int newX = this.parent.MapManagement.AdjustXPosition(x + direction.X);
+				int newY = y + direction.Y;
+
+				if (!this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+					continue;
+
+				// Ships only see water tiles in the outer ring
+				if (i < 9 || ((this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].SightRange & 0x2) != 0 &&
+					(this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].MovementType != UnitMovementTypeEnum.Water ||
+					this.parent.MapManagement.GetTerrainType(newX, newY) == TerrainTypeEnum.Water)))
+				{
+					// Instruction address 0x1866:0x026c, size: 5
+					this.parent.GameData.MapVisibility[newX, newY] |= (ushort)(1 << playerID);
+
+					// Instruction address 0x1866:0x029b, size: 5
+					this.parent.MapManagement.F0_2aea_1601_UpdateVisibleCellStatus(newX, newY);
+				}
+			}
+		}
+
+		/// <summary>
 		/// Updates visibility of the terrain in unit proximity
 		/// </summary>
 		/// <param name="x"></param>
@@ -151,29 +181,7 @@ namespace OpenCiv1
 
 			if (playerID == this.parent.GameData.HumanPlayerID)
 			{
-				for (int i = 0; i < 25; i++)
-				{
-					GPoint direction = this.parent.MoveDirections[i];
-
-					// Instruction address 0x1866:0x0212, size: 5
-					int newX = this.parent.MapManagement.AdjustXPosition(x + direction.X);
-					int newY = y + direction.Y;
-
-					if (!this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
-						continue;
-
-					// Ships only see water tiles in the outer ring
-					if (i < 9 || ((this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].SightRange & 0x2) != 0 &&
-						(this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].MovementType != UnitMovementTypeEnum.Water ||
-						this.parent.MapManagement.GetTerrainType(newX, newY) == TerrainTypeEnum.Water)))
-					{
-						// Instruction address 0x1866:0x026c, size: 5
-						this.parent.GameData.MapVisibility[newX, newY] |= (ushort)(1 << playerID);
-
-						// Instruction address 0x1866:0x029b, size: 5
-						this.parent.MapManagement.F0_2aea_1601_UpdateVisibleCellStatus(newX, newY);
-					}
-				}
+				ExploreAround(x, y, playerID, unitID);
 
 				// the new land comes into sight at once; below, square by square with what is found there
 				if (flag)
@@ -1804,11 +1812,27 @@ namespace OpenCiv1
 			// function body
 			GPoint direction = this.parent.MoveDirections[moveDirection];
 
-			if (playerID == this.parent.GameData.HumanPlayerID)
+			if (stays)
 			{
-				this.parent.MapManagement.DrawEnteredSquare(this.parent.GameData.Players[playerID].Units[unitID].Position.X + direction.X,
+				// the land it will see is shown before it goes, not in steps after it
+				this.parent.MapManagement.DrawSeenLand(this.parent.GameData.Players[playerID].Units[unitID].Position.X + direction.X,
 					this.parent.GameData.Players[playerID].Units[unitID].Position.Y + direction.Y);
 			}
+
+			try
+			{
+				MoveUnitOnScreen(playerID, unitID, direction, stays);
+			}
+			finally
+			{
+				this.parent.IsDrawingMap = false;
+			}
+		}
+
+		private void MoveUnitOnScreen(int playerID, int unitID, GPoint direction, bool stays)
+		{
+			// the window is not shown while the unit is off the map between two steps, or it would flicker
+			this.parent.IsDrawingMap = true;
 
 			// Instruction address 0x1866:0x1dae, size: 5
 			if (this.parent.MapManagement.F0_2aea_03ba_DrawCell(this.parent.GameData.Players[playerID].Units[unitID].Position.X,
@@ -1843,11 +1867,15 @@ namespace OpenCiv1
 							mapX + (direction.X * i) + 1, mapY + (direction.Y * i) + 1,
 							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * 32)]);
 
+						this.parent.IsDrawingMap = false;
+
 						// Instruction address 0x1866:0x1f16, size: 5
 						this.parent.CommonTools.WaitTimer(1);
 
 						if (stays && i == 16)
 							break;
+
+						this.parent.IsDrawingMap = true;
 
 						int newX = mapX + direction.X * i;
 						int newY = mapY + direction.Y * i;
@@ -1865,11 +1893,15 @@ namespace OpenCiv1
 							mapX + (direction.X * i) + 1, mapY + (direction.Y * i) + 1,
 							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * 32)]);
 
+						this.parent.IsDrawingMap = false;
+
 						// Instruction address 0x1866:0x1f16, size: 5
 						this.parent.CommonTools.WaitTimer(1);
 
 						if (stays && i == 16)
 							break;
+
+						this.parent.IsDrawingMap = true;
 
 						int newX = mapX + direction.X * i;
 						int newY = mapY + direction.Y * i;

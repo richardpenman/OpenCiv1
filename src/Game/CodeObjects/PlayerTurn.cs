@@ -2253,6 +2253,12 @@ namespace OpenCiv1
 						}
 						else
 						{
+							if (playerID == this.parent.GameData.HumanPlayerID)
+							{
+								this.parent.UnitManagement.ExploreAround(newX, newY, playerID, unitID);
+								this.parent.MapManagement.BeginMove(unit, newX, newY);
+							}
+
 							// Instruction address 0x1403:0x2cb3, size: 5
 							this.parent.MapManagement.F0_1866_16a9_CenterMap(this.parent.GameData.HumanPlayerID, newX, newY);
 							// Instruction address 0x1403:0x2cc4, size: 5
@@ -2274,6 +2280,7 @@ namespace OpenCiv1
 
 					unit.Position = new(newX, newY);
 					unit.VisibleByPlayer = 0;
+					this.parent.MapManagement.EndMove();
 
 					if (playerID != this.parent.GameData.HumanPlayerID &&
 						this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Air)
