@@ -977,6 +977,11 @@ def test_save_load(game):
 	game.start()
 	found_city(game, 'Savetown')
 	end_turn(game)
+	save_and_load(game, 'Tester', 'Savetown')
+
+
+def save_and_load(game, leader, city):
+	"""Saves the game, restarts and loads it again."""
 	saved = game.state()
 	game.snap('before save', animated=True)
 	game.dismiss_notes()
@@ -996,14 +1001,14 @@ def test_save_load(game):
 	game.wait_menu('Select Load File')
 	game.settle()
 	game.snap('load menu')
-	if 'Tester' not in game.menu():
+	if leader not in game.menu():
 		raise Failure('the saved game is not in the load menu after restarting')
-	game.choose('Tester')
-	game.wait('the loaded game', lambda s: any(c['name'] == 'Savetown' for c in s.get('cities', [])) and not s.get('menu'), 60)
+	game.choose(leader)
+	game.wait('the loaded game', lambda s: any(c['name'] == city for c in s.get('cities', [])) and not s.get('menu'), 60)
 	game.settle()
 	game.snap('loaded', animated=True)
 	state = game.state()
-	if state.get('year') != saved.get('year') or state.get('leader') != 'Tester':
+	if state.get('year') != saved.get('year') or state.get('leader') != leader:
 		raise Failure(f'loaded year {state.get("year")} leader {state.get("leader")!r}, saved year {saved.get("year")}')
 
 
@@ -1035,6 +1040,53 @@ def test_preferences(game):
 	game.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
 	if not game.state().get('fogOfWar'):
 		raise Failure('the fog of war is off again after restarting the game')
+
+
+def test_fourteen(game):
+	"""A game with all 14 civilizations: a nation of the second half of the list, whole turns, the reports that list
+	every civilization, the world map without a black square (a colour that is missing), and a saved game of its own form."""
+	game.open()
+	game.start(civilizations='14 Civilizations', tribe='Zulu', name='Shaka')
+	if game.state().get('nation') != 'Zulus':
+		raise Failure(f'the Zulus were picked, but the human plays the {game.state().get("nation")}')
+	found_city(game, 'Zulutown')
+	for _ in range(3):
+		end_turn(game)
+	owners = {c['player'] for c in game.state().get('cities', [])}
+	if len(owners) < 8 or max(owners) < 9:
+		raise Failure(f'only the players {sorted(owners)} have cities')
+	game.key('F3')
+	game.settle()
+	for page in range(1, 4):             # 5 civilizations on a page
+		game.snap(f'intelligence {page}')
+		game.key('Space')
+		game.settle()
+	game.key('Alt+d')
+	game.settle(limit=15)
+	game.snap('debug map', animated=True)
+	game.key('F8')
+	game.settle()
+	game.snap('power graph')
+	game.key('Escape')
+	game.wait_menu('See Replay')          # (the graph is followed by the offer of a replay)
+	game.key('Escape')
+	game.menu_gone('See Replay')
+	game.settle()
+	game.key('F10')
+	game.settle()
+	game.snap('world map')
+	rgb = game.screen()
+	black = sum(not any(rgb[((y * 4 + 1) * 320 + x * 4 + 1) * 3:][:3]) for x in range(80) for y in range(50))
+	if black:
+		raise Failure(f'the world map has {black} black squares')
+	game.key('Escape')
+	game.settle()
+	game.key('Alt+d')
+	game.settle(limit=15)
+	save_and_load(game, 'Shaka', 'Zulutown')
+	if {c['player'] for c in game.state().get('cities', [])} != owners:
+		raise Failure('the loaded game has other owners of its cities')
+	end_turn(game)
 
 
 def test_retire(game):
@@ -2038,6 +2090,7 @@ TESTS = {
 	'save-load': test_save_load,
 	'preferences': test_preferences,
 	'retire': test_retire,
+	'fourteen': test_fourteen,
 	'animations': test_animations,
 }
 FULL_ONLY = {'earth-germans-turns': test_earth_germans_turns}

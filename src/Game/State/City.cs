@@ -21,7 +21,7 @@ namespace OpenCiv1
 		public uint WorkerFlags = 0;
 		public ushort SpecialWorkerFlags = 0;
 		public byte NameID = 0;
-		public sbyte[] TradeCityIDs = new sbyte[3];
+		public short[] TradeCityIDs = new short[3];
 		public int[] FirstFortifiedCityUnits = new int[2];
 
 		public City(int id)
@@ -289,7 +289,7 @@ namespace OpenCiv1
 			return this.Improvements.Contains(improvement);
 		}
 
-		public static City FromStream(int id, Stream stream)
+		public static City FromStream(int id, Stream stream, bool bigGame)
 		{
 			City city = new City(id);
 
@@ -315,7 +315,7 @@ namespace OpenCiv1
 			city.NameID = LoadAndSave.ReadUInt8(stream);
 
 			for (int i = 0; i < city.TradeCityIDs.Length; i++)
-				city.TradeCityIDs[i] = (sbyte)LoadAndSave.ReadUInt8(stream);
+				city.TradeCityIDs[i] = LoadAndSave.ReadCityID(stream, bigGame);
 
 			for (int i = 0; i < city.FirstFortifiedCityUnits.Length; i++)
 				city.FirstFortifiedCityUnits[i] = (sbyte)LoadAndSave.ReadUInt8(stream);

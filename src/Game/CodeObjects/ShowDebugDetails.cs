@@ -61,7 +61,7 @@ namespace OpenCiv1
 							int cityPlayerID = this.parent.MapManagement.F0_2aea_1369_GetCityOwner(j, i);
 
 							// Instruction address 0x0000:0x0159, size: 5
-							this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x, y, 4, 4, this.parent.Array_1946_PlayerColours[cityPlayerID]);
+							this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x, y, 4, 4, this.parent.PlayerMapColours[cityPlayerID]);
 						}
 						else
 						{
@@ -73,7 +73,7 @@ namespace OpenCiv1
 								this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x + 1, y + 1, 3, 3, 0);
 
 								// Instruction address 0x0000:0x0159, size: 5
-								this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x, y, 3, 3, this.parent.Array_1946_PlayerColours[unitPlayerID]);
+								this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x, y, 3, 3, this.parent.PlayerMapColours[unitPlayerID]);
 							}
 						}
 					}
@@ -509,12 +509,12 @@ namespace OpenCiv1
 			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				this.parent.DrawTools.DrawStringWithShadowToScreen0(
-					this.parent.GameData.Players[i].Nationality, i * 40, 8, this.parent.Array_1946_PlayerColours[i]);
+					this.parent.GameData.Players[i].Nationality, i * 40, 8, this.parent.PlayerTextColours[i]);
 
 				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, i * 40, 16, this.parent.Array_d4ce[64 + (i * 32)]);
 
 				this.parent.DrawTools.DrawStringWithShadowToScreen0(
-					this.parent.GameData.Players[i].Nationality, 4, i * 12 + 32, this.parent.Array_1946_PlayerColours[i]);
+					this.parent.GameData.Players[i].Nationality, 4, i * 12 + 32, this.parent.PlayerTextColours[i]);
 			}
 
 			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
@@ -528,7 +528,7 @@ namespace OpenCiv1
 							// Instruction address 0x0000:0x0976, size: 5
 							this.parent.DrawTools.DrawStringToScreen0(
 								$"{this.parent.GameData.Players[i].UnitsDestroyed[j]}/{this.parent.GameData.Players[j].UnitsDestroyed[i]}",
-								i * 40, (j * 12) + 32, this.parent.Array_1946_PlayerColours[i]);
+								i * 40, (j * 12) + 32, this.parent.PlayerTextColours[i]);
 						}
 					}
 				}

@@ -74,6 +74,9 @@ namespace OpenCiv1
 				competitionList.Append($"{i} Civilizations\n ");
 			}
 
+			// (last, so that the original's choices keep their places)
+			competitionList.Append($"{GameData.MaxCivilizations} Civilizations\n ");
+
 			do
 			{
 				// Instruction address 0x0000:0x0188, size: 5
@@ -82,8 +85,10 @@ namespace OpenCiv1
 			while (this.parent.GameData.AIOpponentCount == -1);
 
 			// Instruction address 0x0000:0x01a8, size: 5
-			this.parent.GameData.AIOpponentCount = (short)this.parent.CommonTools.CheckValueRange(6 - this.parent.GameData.AIOpponentCount, 2, 6);
-			this.parent.GameData.ActiveCivilizations = (short)(0xff >> (6 - this.parent.GameData.AIOpponentCount));
+			this.parent.GameData.AIOpponentCount = (short)((this.parent.GameData.AIOpponentCount == 5) ? GameData.MaxCivilizations - 1 :
+				this.parent.CommonTools.CheckValueRange(6 - this.parent.GameData.AIOpponentCount, 2, 6));
+			this.parent.GameData.SetCivilizations(this.parent.GameData.AIOpponentCount + 1);
+			this.parent.GameData.ActiveCivilizations = (short)((0x1 << (this.parent.GameData.AIOpponentCount + 2)) - 1);
 
 			for (int i = this.parent.GameData.AIOpponentCount; i >= 0; i--)
 			{
@@ -109,13 +114,16 @@ namespace OpenCiv1
 
 			tribeList.Append("Pick your tribe...\n ");
 
-			for (int i = 1; i < this.parent.GameData.AIOpponentCount + 2; i++)
+			// (each of the original's players can be one of two nations; in a big game all of them take part)
+			int nationPairs = Math.Min(this.parent.GameData.AIOpponentCount + 1, 7);
+
+			for (int i = 1; i <= nationPairs; i++)
 			{
 				// Instruction address 0x0000:0x033d, size: 5
 				tribeList.Append($"{this.parent.GameData.Nations[i].Nationality}\n ");
 			}
 
-			for (int i = 1; i < this.parent.GameData.AIOpponentCount + 2; i++)
+			for (int i = 1; i <= nationPairs; i++)
 			{
 				// Instruction address 0x0000:0x0377, size: 5
 				tribeList.Append($"{this.parent.GameData.Nations[8 + i].Nationality}\n ");
@@ -127,7 +135,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x03d3, size: 5
 			this.parent.GameData.HumanPlayerID = (short)this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(tribeList.ToString(), 160, 35, false, false, true);
 
-			if (this.parent.GameData.HumanPlayerID <= this.parent.GameData.AIOpponentCount)
+			if (this.parent.GameData.IsBigGame || this.parent.GameData.HumanPlayerID <= this.parent.GameData.AIOpponentCount)
 			{
 				this.parent.GameData.HumanPlayerID++;
 			}
@@ -144,25 +152,31 @@ namespace OpenCiv1
 			// Another indexing error. Value this.oParent.GameState.HumanPlayerID is equal
 			// to nationality selected and not actual ID, but later in code it is forced to 0-7 by value & 7,
 			// so we will use this value instead
-			this.parent.GameData.Players[this.parent.GameData.HumanPlayerID & 7].ResearchTechnologyID = -1;
+			// (in a big game every nation is a player, and the value is the player's ID)
+			int humanPlayerID = this.parent.GameData.IsBigGame ? this.parent.GameData.HumanPlayerID : this.parent.GameData.HumanPlayerID & 7;
+			this.parent.GameData.Players[humanPlayerID].ResearchTechnologyID = -1;
 
 			// Instruction address 0x0000:0x0410, size: 5
 			this.parent.GameData.NextPlayerHistoryRankingTurn += (short)this.parent.GameRNG.Next(50);
 
 			for (int i = 0; i < 12; i++)
 			{
-				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID & 7].PalaceLevels[i] = (short)(((i > 2 && i < 6) || i > 8) ? 0 : -1);
-				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID & 7].PalaceTypes[i] = 0;
+				this.parent.GameData.Players[humanPlayerID].PalaceLevels[i] = (short)(((i > 2 && i < 6) || i > 8) ? 0 : -1);
+				this.parent.GameData.Players[humanPlayerID].PalaceTypes[i] = 0;
 			}
 
-			this.parent.GameData.Players[this.parent.GameData.HumanPlayerID & 7].Nationality = "";
+			this.parent.GameData.Players[humanPlayerID].Nationality = "";
 
 			if (this.parent.GameData.HumanPlayerID != 0)
 			{
 				int upperID = (this.parent.GameData.HumanPlayerID > 7) ? 1 : 0;
-				this.parent.GameData.HumanPlayerID &= 7;
+				this.parent.GameData.HumanPlayerID = (short)humanPlayerID;
 
-				if (upperID != 0)
+				if (this.parent.GameData.IsBigGame)
+				{
+					this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].NationalityID = (short)GameData.NationOfPlayer(this.parent.GameData.HumanPlayerID);
+				}
+				else if (upperID != 0)
 				{
 					this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].NationalityID = (short)(this.parent.GameData.HumanPlayerID + 8);
 				}
@@ -301,6 +315,12 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x07bd, size: 5
 			this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
+
+			if (this.parent.GameData.IsBigGame)
+			{
+				// the pictures of the units were made before the number of civilizations was known
+				F5_0000_1455_LoadBitmaps();
+			}
 		}
 
 		/// <summary>
@@ -311,7 +331,7 @@ namespace OpenCiv1
 			this.parent.GameData.Year = -4000;
 			this.parent.GameData.RuleDebugFlags = RuleDebugFlagEnum.DefaultValue;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				this.parent.GameData.Cities[i].NameID = 0xff;
 				this.parent.GameData.Cities[i].Status = CityStatusEnum.Invalid;
@@ -365,7 +385,7 @@ namespace OpenCiv1
 		/// <summary>
 		/// Starts a game of computer players alone, without the menus (see <see cref="OpenCiv1Game.BotsOnly"/>)
 		/// </summary>
-		/// <param name="civilizations">The number of civilizations, from 3 to 7</param>
+		/// <param name="civilizations">The number of civilizations, from 3 to 14</param>
 		/// <param name="difficulty">0 (Chieftain) to 4 (Emperor); at 3 the computer pays the same costs as a human</param>
 		/// <param name="seed">The same seed gives the same world and the same random numbers</param>
 		/// <param name="humanSeat">The civilization that has the human player's place, for <see cref="OpenCiv1Game.Seat"/>, or 0 for none</param>
@@ -390,7 +410,8 @@ namespace OpenCiv1
 
 			this.parent.GameData.DifficultyLevel = (short)difficulty;
 			this.parent.GameData.AIOpponentCount = (short)(civilizations - 1);
-			this.parent.GameData.ActiveCivilizations = (short)(0xff >> (7 - civilizations));
+			this.parent.GameData.SetCivilizations(civilizations);
+			this.parent.GameData.ActiveCivilizations = (short)((0x1 << (civilizations + 1)) - 1);
 			EmptyGameData();
 			this.parent.GameData.GameSettingFlags.AutoSave = false;
 			this.parent.GameData.GameSettingFlags.Animations = false;
@@ -401,7 +422,7 @@ namespace OpenCiv1
 			this.parent.GameData.PlayerFlags = 0;
 
 			if (humanSeat != 0)
-				this.parent.GameData.Players[humanSeat].NationalityID = (short)humanSeat;
+				this.parent.GameData.Players[humanSeat].NationalityID = (short)(this.parent.GameData.IsBigGame ? GameData.NationOfPlayer(humanSeat) : humanSeat);
 
 			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
@@ -438,8 +459,10 @@ namespace OpenCiv1
 		/// ?
 		/// </summary>
 		/// <param name="playerID"></param>
+		/// <param name="secession">In a civil war: a destroyed nation can come back, which otherwise only happens in a game where
+		/// two nations share a player</param>
 		/// <returns></returns>
-		public bool F5_0000_07c7_InitPlayerData(int playerID)
+		public bool F5_0000_07c7_InitPlayerData(int playerID, bool secession = false)
 		{
 			//this.oCPU.Log.EnterBlock($"F5_0000_07c7({playerID})");
 
@@ -533,7 +556,11 @@ namespace OpenCiv1
 					if ((this.parent.GameData.ActiveCivilizations & (0x1 << playerID)) != 0)
 					{
 						// Find available NationalityID for an AI player
-						if (playerID != this.parent.GameData.HumanPlayerID)
+						if (this.parent.GameData.IsBigGame)
+						{
+							this.parent.GameData.Players[playerID].NationalityID = (short)GameData.NationOfPlayer(playerID);
+						}
+						else if (playerID != this.parent.GameData.HumanPlayerID)
 						{
 							if (this.parent.GameData.TurnCount == 0)
 							{
@@ -638,9 +665,10 @@ namespace OpenCiv1
 							tryCount = 0;
 						}
 
+						// (in a big game every nation has its own place already: none comes back as another)
 						if (this.parent.GameData.TurnCount != 0 &&
-							((this.parent.GameData.Players[playerID].NationalityID > 7 && (this.parent.GameData.PlayerIdentityFlags & (0x1 << playerID)) != 0) ||
-								(this.parent.GameData.Players[playerID].NationalityID < 8 && (this.parent.GameData.PlayerIdentityFlags & (0x1 << playerID)) == 0)))
+							((this.parent.GameData.IsBigGame && !secession) || (!this.parent.GameData.IsBigGame && this.parent.GameData.Players[playerID].NationalityID > 7 && (this.parent.GameData.PlayerIdentityFlags & (0x1 << playerID)) != 0) ||
+								(!this.parent.GameData.IsBigGame && this.parent.GameData.Players[playerID].NationalityID < 8 && (this.parent.GameData.PlayerIdentityFlags & (0x1 << playerID)) == 0)))
 						{
 							tryCount = 2000;
 						}
@@ -654,7 +682,9 @@ namespace OpenCiv1
 						if ((-((50 * this.parent.GameData.DifficultyLevel) - 350) < this.parent.GameData.TurnCount || tryCount >= 2000) &&
 							playerID != this.parent.GameData.HumanPlayerID)
 						{
-							this.parent.GameData.Players[playerID].NationalityID ^= 8;
+							if (!this.parent.GameData.IsBigGame)
+								this.parent.GameData.Players[playerID].NationalityID ^= 8;
+
 							this.parent.GameData.ActiveCivilizations &= (short)(~(0x1 << playerID));
 
 							if (((0x1 << this.parent.GameData.HumanPlayerID) | 0x1) == this.parent.GameData.ActiveCivilizations)
@@ -745,7 +775,7 @@ namespace OpenCiv1
 			{
 				int cityCount = 0;
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 					{
@@ -895,6 +925,16 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F5_0000_1455()");
 
 			// function body
+			if (this.parent.GameData.IsBigGame)
+			{
+				this.parent.Array_1946_PlayerColours = PlayerPalette.BigGameLight;
+				this.parent.Array_1956 = PlayerPalette.BigGameDark;
+				this.parent.PlayerTextColours = PlayerPalette.BigGameText;
+				this.parent.PlayerMapColours = PlayerPalette.BigGameMap;
+			}
+
+			this.parent.Graphics.SetPlayerPalette(this.parent.GameData.IsBigGame);
+
 			// Instruction address 0x0000:0x147c, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "SP299.PIC", false);
 

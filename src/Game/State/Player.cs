@@ -27,7 +27,7 @@ namespace OpenCiv1
 		public int TotalCitizenCount = 0;
 
 		// Strategic
-		public DiplomacyFlagsEnum[] Diplomacy = new DiplomacyFlagsEnum[8];
+		public DiplomacyFlagsEnum[] Diplomacy;
 		public PlayerContinent[] Continents = new PlayerContinent[16];
 		public ContinentPolicy[] ContinentPolicies = new ContinentPolicy[16];
 		public short Ranking = 0;
@@ -49,7 +49,7 @@ namespace OpenCiv1
 		public Unit[] Units = new Unit[129];
 		public UnitPolicy[] UnitPolicies = new UnitPolicy[32];
 		public short[] ActiveUnits = new short[(int)UnitTypeEnum.Max];
-		public short[] UnitsDestroyed = new short[8];
+		public short[] UnitsDestroyed;
 		public short[] UnitsInProduction = new short[(int)UnitTypeEnum.Max];
 		public short[] LostUnits = new short[(int)UnitTypeEnum.Max];
 
@@ -65,8 +65,12 @@ namespace OpenCiv1
 		public short[] PalaceLevels = new short[12];
 		public short[] PalaceTypes = new short[12];
 
-		public Player()
+		/// <param name="playerCount">How many players the game has room for</param>
+		public Player(int playerCount = 8)
 		{
+			this.Diplomacy = new DiplomacyFlagsEnum[playerCount];
+			this.UnitsDestroyed = new short[playerCount];
+
 			for (int i = 0; i < this.Diplomacy.Length; i++)
 			{
 				this.Diplomacy[i] = DiplomacyFlagsEnum.None;

@@ -693,7 +693,7 @@ namespace OpenCiv1
 				// Instruction address 0x1866:0x0db6, size: 5
 				unit.HomeCityID = (short)this.parent.MapManagement.FindNearestCity(x, y);
 
-				short cityOwnerID = (short)((unit.HomeCityID < 128 && unit.HomeCityID != -1) ? this.parent.GameData.Cities[unit.HomeCityID].PlayerID : -1);
+				short cityOwnerID = (short)((unit.HomeCityID < this.parent.GameData.Cities.Length && unit.HomeCityID != -1) ? this.parent.GameData.Cities[unit.HomeCityID].PlayerID : -1);
 
 				if (cityOwnerID != playerID)
 				{
@@ -1601,7 +1601,7 @@ namespace OpenCiv1
 				int nearestCityID = this.parent.MapManagement.FindNearestCity(this.parent.GameData.Players[playerID].Units[unitID].Position);
 
 				// Instruction address 0x1866:0x19a9, size: 5
-				int nearestCityDistance = (nearestCityID < 0 || nearestCityID > 127) ? int.MaxValue: this.parent.MapManagement.GetDistance(
+				int nearestCityDistance = (nearestCityID < 0 || nearestCityID >= this.parent.GameData.Cities.Length) ? int.MaxValue: this.parent.MapManagement.GetDistance(
 					this.parent.GameData.Players[playerID].Units[unitID].Position, this.parent.GameData.Cities[nearestCityID].Position);
 
 				// Instruction address 0x1866:0x19b8, size: 5
@@ -1611,11 +1611,11 @@ namespace OpenCiv1
 						if (nearestCityDistance > 3)
 						{
 							// Instruction address 0x1866:0x1a0b, size: 3
-							int playerID1 = this.parent.MapManagement.GetPlayerLandOwnership(
+							int ownership = this.parent.MapManagement.GetPlayerLandOwnership(
 								this.parent.GameData.Players[playerID].Units[unitID].Position.X,
-								this.parent.GameData.Players[playerID].Units[unitID].Position.Y) & 0x7;
+								this.parent.GameData.Players[playerID].Units[unitID].Position.Y);
 
-							if (playerID1 > 4)
+							if (ownership < 16 && (ownership & 0x7) > 4)
 							{
 								// only on good land: land without an owner has its value for a city there, from 8 to 15
 								F0_1866_1931_TribeHutFoundAdvancedTribe(playerID, unitID);
@@ -2024,7 +2024,7 @@ namespace OpenCiv1
 			int x = 0;
 			int y = 0;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{

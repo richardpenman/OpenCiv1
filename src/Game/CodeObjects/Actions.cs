@@ -276,9 +276,9 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2459_05ee({playerID})");
 
 			// function body
-			if ((this.parent.GameData.SpaceshipFlags & (0x1 << (playerID + 8))) != 0)
+			if ((this.parent.GameData.SpaceshipFlags & GameData.ShipBuilt(playerID)) != 0)
 			{
-				if ((this.parent.GameData.SpaceshipFlags & (0x1 << playerID)) != 0)
+				if ((this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(playerID)) != 0)
 				{
 					// Instruction address 0x2459:0x0656, size: 5
 					this.parent.MenuBoxDialog.ShowDialog($"{this.parent.GameData.Players[playerID].Nationality} spaceship\nreturns to Earth.\n", 100, 80);
@@ -290,11 +290,11 @@ namespace OpenCiv1
 				}
 			}
 
-			this.parent.GameData.SpaceshipFlags |= (short)(0x1 << playerID);
-			this.parent.GameData.SpaceshipFlags ^= (short)(0x1 << playerID);
+			this.parent.GameData.SpaceshipFlags |= GameData.ShipLaunched(playerID);
+			this.parent.GameData.SpaceshipFlags ^= GameData.ShipLaunched(playerID);
 
-			this.parent.GameData.SpaceshipFlags |= (short)(0x1 << (playerID + 8));
-			this.parent.GameData.SpaceshipFlags ^= (short)(0x1 << (playerID + 8));
+			this.parent.GameData.SpaceshipFlags |= GameData.ShipBuilt(playerID);
+			this.parent.GameData.SpaceshipFlags ^= GameData.ShipBuilt(playerID);
 
 			this.parent.StartGameMenu.F5_0000_1d1a_InitSpaceshipData(playerID);			
 		}
@@ -416,7 +416,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2459_08c6_GetCityName({cityID})");
 
 			// function body
-			if (cityID >= 0 && cityID < 128)
+			if (cityID >= 0 && cityID < this.parent.GameData.Cities.Length)
 			{
 				return this.parent.GameData.CityNames[this.parent.GameData.Cities[cityID].NameID];
 			}
@@ -570,7 +570,7 @@ namespace OpenCiv1
 
 			if (maximumTradeCityID != -1)
 			{
-				this.parent.GameData.Cities[homeCityID].TradeCityIDs[maximumTradeCityID] = (sbyte)cityID;
+				this.parent.GameData.Cities[homeCityID].TradeCityIDs[maximumTradeCityID] = (short)cityID;
 			}
 		}
 	}

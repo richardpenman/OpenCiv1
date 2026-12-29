@@ -1072,7 +1072,7 @@ namespace OpenCiv1
 
 						// !!! Sets build score to Land ownership field also, why this needs reworking!
 						this.map.SetBuildLocationScore(i, j, totalLocationScore);
-						this.map.SetPlayerLandOwnership(i, j, totalLocationScore);
+						this.map.SetLandRating(i, j, totalLocationScore);
 
 						this.parent.GameData.Continents[this.map.F0_2aea_1942_GetGroupID(i, j)].BuildSiteCount++;
 					}

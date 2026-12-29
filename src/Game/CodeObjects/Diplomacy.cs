@@ -100,7 +100,7 @@ namespace OpenCiv1
 				}
 			}
 
-			if (playerID != 0 && (this.parent.GameData.TurnCount & 0x1f) == playerID * 4 && playerID != this.parent.GameData.HumanPlayerID)
+			if (playerID != 0 && (this.parent.GameData.TurnCount & 0x1f) == ((playerID * 4 + playerID / 8) & 0x1f) && playerID != this.parent.GameData.HumanPlayerID)
 			{
 				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
@@ -655,7 +655,7 @@ namespace OpenCiv1
 			// function body
 			int minimumDistance = 16;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID &&
 					this.parent.GameData.Cities[i].HasImprovement(ImprovementEnum.Palace))

@@ -405,7 +405,7 @@ namespace OpenCiv1
 				enableLaunch = false;
 			}
 
-			if ((this.parent.GameData.SpaceshipFlags & (0x1 << playerID)) != 0)
+			if ((this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(playerID)) != 0)
 			{
 				if (showSpacheshipDetails)
 				{
@@ -444,7 +444,7 @@ namespace OpenCiv1
 				{
 					F18_0000_0c49_AnimateSpaceshipTravel();
 
-					if ((this.parent.GameData.SpaceshipFlags & (0x1 << playerID)) != 0)
+					if ((this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(playerID)) != 0)
 					{
 						// Instruction address 0x0000:0x0b18, size: 5
 						this.parent.CommonTools.WaitTimer(2);
@@ -473,7 +473,7 @@ namespace OpenCiv1
 				{
 					if (navKey == 'l' || (mouseEvent.Buttons != MouseButtonsEnum.None && mouseEvent.Position.X > 242 && mouseEvent.Position.Y > 191))
 					{
-						if ((this.parent.GameData.SpaceshipFlags & (0x1 << this.parent.GameData.HumanPlayerID)) == 0)
+						if ((this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(this.parent.GameData.HumanPlayerID)) == 0)
 						{
 							// Instruction address 0x0000:0x0be4, size: 5
 							int confirmSelection = this.parent.MenuBoxDialog.ShowDialog(
@@ -665,7 +665,7 @@ namespace OpenCiv1
 				(sbyte)this.parent.GameData.SpaceshipCells[cellIndex].BitmapIndex;
 
 			this.parent.GameData.AISpaceshipSuccessRate = (short)F18_0000_0259_ShowSpaceshipDialog(playerID, -1, false);
-			this.parent.GameData.SpaceshipFlags |= (short)(0x1 << (playerID + 8));
+			this.parent.GameData.SpaceshipFlags |= GameData.ShipBuilt(playerID);
 
 			// Instruction address 0x0000:0x0f71, size: 5
 			this.parent.CommonTools.ClearKeyboardAndMouseEvents();
@@ -884,17 +884,17 @@ namespace OpenCiv1
 				//Debug.WriteLine($"Cell: [{this.parent.GameData.SpaceshipCells[cellIndex].X}, {this.parent.GameData.SpaceshipCells[cellIndex].Y}] = " +
 				//	$"{this.parent.GameData.SpaceshipCells[cellIndex].BitmapIndex}");
 
-				if ((this.parent.GameData.SpaceshipFlags & (0x1 << (playerID + 8))) == 0)
+				if ((this.parent.GameData.SpaceshipFlags & GameData.ShipBuilt(playerID)) == 0)
 				{
 					for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 					{
-						if ((this.parent.GameData.SpaceshipFlags & (0x1 << (i + 8))) != 0)
+						if ((this.parent.GameData.SpaceshipFlags & GameData.ShipBuilt(i)) != 0)
 						{
 							this.parent.GameData.Players[i].ContactPlayerCount = 0;
 						}
 					}
 
-					this.parent.GameData.SpaceshipFlags |= (short)(0x1 << (playerID + 8));
+					this.parent.GameData.SpaceshipFlags |= GameData.ShipBuilt(playerID);
 				}
 
 				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].SpaceshipSuccessRate = (short)F18_0000_0259_ShowSpaceshipDialog(playerID, -1, true);
@@ -914,7 +914,7 @@ namespace OpenCiv1
 			// this.oCPU.Log.EnterBlock("F18_0000_1527_ShowSpaceshipNationDialog()");
 
 			// function body
-			if ((this.parent.GameData.SpaceshipFlags & 0xfe00) != 0)
+			if ((this.parent.GameData.SpaceshipFlags & GameData.AnyShipBuilt) != 0)
 			{
 				// Instruction address 0x0000:0x1540, size: 5
 				StringBuilder nationList = new();
@@ -927,7 +927,13 @@ namespace OpenCiv1
 					nationList.Append($"{this.parent.GameData.Players[local_4].Nationality}\n ");
 				}
 
-				this.parent.Var_b276_MenuBoxDisabledOptions = (this.parent.GameData.SpaceshipFlags >> 9) ^ 0xff;
+				this.parent.Var_b276_MenuBoxDisabledOptions = 0;
+
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
+				{
+					if ((this.parent.GameData.SpaceshipFlags & GameData.ShipBuilt(i)) == 0)
+						this.parent.Var_b276_MenuBoxDisabledOptions |= 0x1 << (i - 1);
+				}
 
 				// Instruction address 0x0000:0x1593, size: 5
 				int selectedNation = this.parent.MenuBoxDialog.ShowDialog(nationList.ToString(), 100, 80) + 1;
@@ -952,7 +958,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F18_0000_15c3({playerID})");
 
 			// function body
-			this.parent.GameData.SpaceshipFlags |= (short)(0x1 << playerID);
+			this.parent.GameData.SpaceshipFlags |= GameData.ShipLaunched(playerID);
 
 			// Instruction address 0x0000:0x15eb, size: 5
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 0);

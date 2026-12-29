@@ -58,7 +58,7 @@ namespace OpenCiv1
 
 			if (cityID < 0)
 			{
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
 						this.parent.GameData.Cities[i].PlayerID == this.parent.GameData.HumanPlayerID)

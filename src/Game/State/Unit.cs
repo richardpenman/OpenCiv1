@@ -32,7 +32,7 @@ namespace OpenCiv1
 			return (this.Status & status) != status;
 		}
 
-		public static Unit FromStream(int id, Stream stream)
+		public static Unit FromStream(int id, Stream stream, bool bigGame)
 		{
 			Unit unit = new Unit();
 
@@ -44,14 +44,14 @@ namespace OpenCiv1
 			unit.SpecialMoves = (sbyte)LoadAndSave.ReadUInt8(stream);
 			unit.goToDestination = new((sbyte)LoadAndSave.ReadUInt8(stream), (sbyte)LoadAndSave.ReadUInt8(stream));
 			unit.goToNextDirection = (sbyte)LoadAndSave.ReadUInt8(stream);
-			unit.VisibleByPlayer = LoadAndSave.ReadUInt8(stream);
+			unit.VisibleByPlayer = bigGame ? LoadAndSave.ReadUInt16(stream) : LoadAndSave.ReadUInt8(stream);
 			unit.NextUnitID = (sbyte)LoadAndSave.ReadUInt8(stream);
-			unit.HomeCityID = (sbyte)LoadAndSave.ReadUInt8(stream);
+			unit.HomeCityID = LoadAndSave.ReadCityID(stream, bigGame);
 
 			return unit;
 		}
 
-		public void ToStream(Stream stream)
+		public void ToStream(Stream stream, bool bigGame)
 		{
 			stream.WriteByte((byte)this.Status);
 			stream.WriteByte((byte)((sbyte)this.Position.X));
@@ -63,8 +63,12 @@ namespace OpenCiv1
 			stream.WriteByte((byte)((sbyte)this.goToDestination.Y));
 			stream.WriteByte((byte)((sbyte)this.goToNextDirection));
 			stream.WriteByte((byte)(this.VisibleByPlayer & 0xff));
+
+			if (bigGame)
+				stream.WriteByte((byte)(this.VisibleByPlayer >> 8));
+
 			stream.WriteByte((byte)((sbyte)this.NextUnitID));
-			stream.WriteByte((byte)((sbyte)this.HomeCityID));
+			stream.WriteByte((byte)this.HomeCityID);
 		}
 
 		public short RemainingMoves

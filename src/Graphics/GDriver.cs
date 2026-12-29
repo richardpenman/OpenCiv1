@@ -123,6 +123,23 @@ namespace OpenCiv1.Graphics
 				for (int i = 0; i < this.screens.Count; i++)
 				{
 					this.screens[i].Value.SetPaletteFromBitmap(bitmap);
+					PlayerPalette.Apply(this.screens[i].Value.Palette);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Adds the players' colours of a game with more than 7 civilizations to the palette, or no longer keeps them there
+		/// </summary>
+		public void SetPlayerPalette(bool bigGame)
+		{
+			lock (OpenCiv1Game.KeyboardAndMouseLock)
+			{
+				PlayerPalette.Active = bigGame;
+
+				for (int i = 0; i < this.screens.Count; i++)
+				{
+					PlayerPalette.Apply(this.screens[i].Value.Palette);
 				}
 			}
 		}
@@ -170,6 +187,7 @@ namespace OpenCiv1.Graphics
 					for (int i = 0; i < this.screens.Count; i++)
 					{
 						this.screens[i].Value.SetPaletteFromColorArray(aColors, iFrom, iFrom, iCount);
+						PlayerPalette.Apply(this.screens[i].Value.Palette);
 					}
 				}
 			}
@@ -201,6 +219,7 @@ namespace OpenCiv1.Graphics
 					for (int i = 0; i < this.screens.Count; i++)
 					{
 						this.screens[i].Value.SetPaletteFromColorArray(aColors, iFrom, iFrom, iCount);
+						PlayerPalette.Apply(this.screens[i].Value.Palette);
 					}
 				}
 			}

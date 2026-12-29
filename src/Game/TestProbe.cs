@@ -501,7 +501,7 @@ namespace OpenCiv1
 			try
 			{
 				GameData data = game.GameData;
-				int human = data.HumanPlayerID & 7;
+				int human = HumanPlayerOf(game);
 				Player player = data.Players[human];
 
 				json.Append($",\"year\":{data.Year},\"turn\":{data.TurnCount},\"difficulty\":{data.DifficultyLevel},\"earth\":{(game.Var_d76a_EarthMap ? "true" : "false")}");
@@ -594,7 +594,7 @@ namespace OpenCiv1
 			if (!Enum.TryParse(typeName, true, out UnitTypeEnum type))
 				return -1;
 
-			int human = game.GameData.HumanPlayerID & 7;
+			int human = HumanPlayerOf(game);
 			Unit? first = game.GameData.Players[human].Units.FirstOrDefault(u => u.UnitType != UnitTypeEnum.None);
 			// with no unit (a saved game may have only cities), near the human's first city
 			City? city = game.GameData.Cities.FirstOrDefault(c => c.Status != CityStatusEnum.Invalid && c.PlayerID == human);
@@ -673,12 +673,18 @@ namespace OpenCiv1
 			if (technology < 0 || technology >= 72)
 				return false;
 
-			Player player = game.GameData.Players[game.GameData.HumanPlayerID & 7];
+			Player player = game.GameData.Players[HumanPlayerOf(game)];
 			player.ResearchTechnologyID = (short)technology;
 			player.ResearchProgress = 30000;
 
 			return true;
 		}
+
+		/// <summary>
+		/// The human's player (while the tribe is picked in a game of the original's size, HumanPlayerID is the nation: 1 to 15)
+		/// </summary>
+		private static int HumanPlayerOf(OpenCiv1Game game) =>
+			game.GameData.IsBigGame ? game.GameData.HumanPlayerID : game.GameData.HumanPlayerID & 7;
 
 		/// <summary>
 		/// Runs a test command that changes the game (the desktop test runner's, and the browser's with ?test):
@@ -833,8 +839,8 @@ namespace OpenCiv1
 					// rates TAX SCIENCE: the human's tax and science rates, in tens of percent; the rest goes to luxuries (a test
 					// tool: outside the government's limit when asked)
 					string[] rates = argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-					game.GameData.Players[game.GameData.HumanPlayerID & 7].TaxRate = short.Parse(rates[0], System.Globalization.CultureInfo.InvariantCulture);
-					game.GameData.Players[game.GameData.HumanPlayerID & 7].ScienceTaxRate = short.Parse(rates[1], System.Globalization.CultureInfo.InvariantCulture);
+					game.GameData.Players[HumanPlayerOf(game)].TaxRate = short.Parse(rates[0], System.Globalization.CultureInfo.InvariantCulture);
+					game.GameData.Players[HumanPlayerOf(game)].ScienceTaxRate = short.Parse(rates[1], System.Globalization.CultureInfo.InvariantCulture);
 					return "ok";
 
 				case "citymood":
@@ -943,7 +949,7 @@ namespace OpenCiv1
 			if (!Enum.TryParse(typeName, true, out UnitTypeEnum type) || player < 1 || player >= game.GameData.PlayerCount)
 				return -1;
 
-			int human = game.GameData.HumanPlayerID & 7;
+			int human = HumanPlayerOf(game);
 			City? city = game.GameData.Cities.FirstOrDefault(c => c.Status != CityStatusEnum.Invalid && c.PlayerID == player);
 
 			if (city == null || player == human)
@@ -1006,7 +1012,7 @@ namespace OpenCiv1
 			if (!Enum.TryParse(typeName, true, out UnitTypeEnum type) || city == null)
 				return "no";
 
-			int human = game.GameData.HumanPlayerID & 7;
+			int human = HumanPlayerOf(game);
 
 			bool Water(int px, int py) =>
 				py > 0 && py < 49 && game.MapManagement.GetTerrainType(px, py) == TerrainTypeEnum.Water &&
@@ -1068,7 +1074,7 @@ namespace OpenCiv1
 
 		public static bool KnowTechnologies(OpenCiv1Game game, string names)
 		{
-			ushort[] flags = game.GameData.Players[game.GameData.HumanPlayerID & 7].DiscoveredTechnologyFlags;
+			ushort[] flags = game.GameData.Players[HumanPlayerOf(game)].DiscoveredTechnologyFlags;
 
 			foreach (string name in names.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
 			{
@@ -1092,7 +1098,7 @@ namespace OpenCiv1
 
 		public static bool SetPalaceLevels(OpenCiv1Game game, string parts)
 		{
-			short[] levels = game.GameData.Players[game.GameData.HumanPlayerID & 7].PalaceLevels;
+			short[] levels = game.GameData.Players[HumanPlayerOf(game)].PalaceLevels;
 
 			foreach (string part in parts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
 			{
@@ -1118,7 +1124,7 @@ namespace OpenCiv1
 		/// </summary>
 		public static bool EndGame(OpenCiv1Game game, string ending)
 		{
-			int human = game.GameData.HumanPlayerID & 7;
+			int human = HumanPlayerOf(game);
 
 			lock (OpenCiv1Game.GraphicsLock)
 			{
@@ -1126,7 +1132,7 @@ namespace OpenCiv1
 				{
 					case "space":
 						// launched, and arriving in the year after this turn (20 years on, early in the game)
-						game.GameData.SpaceshipFlags |= (short)(1 << human);
+						game.GameData.SpaceshipFlags |= GameData.ShipLaunched(human);
 						game.GameData.Players[human].SpaceshipETAYear = (short)(game.GameData.Year + 20);
 						return true;
 
@@ -1138,7 +1144,7 @@ namespace OpenCiv1
 						if (rival == 0)
 							return false;
 
-						game.GameData.SpaceshipFlags |= (short)(1 << rival);
+						game.GameData.SpaceshipFlags |= GameData.ShipLaunched(rival);
 						game.GameData.Players[rival].SpaceshipETAYear = (short)(game.GameData.Year + 20);
 						return true;
 
@@ -1226,14 +1232,14 @@ namespace OpenCiv1
 
 		private static City? FirstCity(OpenCiv1Game game)
 		{
-			int human = game.GameData.HumanPlayerID & 7;
+			int human = HumanPlayerOf(game);
 
 			return game.GameData.Cities.FirstOrDefault(c => c.Status != CityStatusEnum.Invalid && c.PlayerID == human);
 		}
 
 		public static bool AddImprovements(OpenCiv1Game game, int dx, int dy, int flags)
 		{
-			Unit? first = game.GameData.Players[game.GameData.HumanPlayerID & 7].Units.FirstOrDefault(u => u.UnitType != UnitTypeEnum.None);
+			Unit? first = game.GameData.Players[HumanPlayerOf(game)].Units.FirstOrDefault(u => u.UnitType != UnitTypeEnum.None);
 
 			if (first == null)
 				return false;

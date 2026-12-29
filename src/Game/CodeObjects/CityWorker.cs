@@ -91,7 +91,7 @@ namespace OpenCiv1
 					city.ShieldsCount = 0;
 				}
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && i != city.ID)
 					{
@@ -178,7 +178,7 @@ namespace OpenCiv1
 					difficultyProductionRatio = 16 - this.parent.GameData.DifficultyLevel * 2;
 
 					if (this.parent.GameData.Year >= 0 &&
-						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking == 7 &&
+						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking == this.parent.GameData.BestRanking &&
 						this.parent.GameData.DifficultyLevel > 1)
 					{
 						difficultyProductionRatio -= 2;
@@ -806,7 +806,7 @@ namespace OpenCiv1
 										int selectedTradeCityID = -1;
 										int maximumBaseTrade = -1;
 
-										for (int i = 0; i < 128; i++)
+										for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 										{
 											if (this.parent.GameData.Cities[i].PlayerID != this.Var_6548_PlayerID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
 												this.parent.GameData.Cities[i].PlayerID != this.parent.GameData.HumanPlayerID && this.parent.GameData.Cities[i].BaseTrade > maximumBaseTrade)
@@ -838,7 +838,7 @@ namespace OpenCiv1
 										int selectionVariance = 0;
 										int selectedCityID = 0;
 
-										for (int i = 0; i < 128; i++)
+										for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 										{
 											if (this.parent.GameData.Cities[i].PlayerID != this.parent.GameData.HumanPlayerID || this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 											{
@@ -1018,7 +1018,7 @@ namespace OpenCiv1
 									}
 								}
 
-								if (newProductionID > 21 && newProductionID < 25 && (this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) == 0)
+								if (newProductionID > 21 && newProductionID < 25 && (this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(this.Var_6548_PlayerID)) == 0)
 								{
 									if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID)
 									{
@@ -1040,7 +1040,7 @@ namespace OpenCiv1
 											spaceshipState--;
 										}
 
-										if ((this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) == 0 && this.parent.GameData.AISpaceshipSuccessRate >= 40)
+										if ((this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(this.Var_6548_PlayerID)) == 0 && this.parent.GameData.AISpaceshipSuccessRate >= 40)
 										{
 											if (spaceshipState != 0)
 											{
@@ -1056,13 +1056,13 @@ namespace OpenCiv1
 												{
 													this.parent.Spaceship.F18_0000_15c3_LaunchSpaceshipDialog(this.Var_6548_PlayerID);
 												}
-												else if ((this.parent.GameData.SpaceshipFlags & (1 << this.parent.GameData.HumanPlayerID)) != 0 &&
+												else if ((this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(this.parent.GameData.HumanPlayerID)) != 0 &&
 													(this.parent.GameData.Players[this.Var_6548_PlayerID].SpaceshipETAYear - this.parent.GameData.Year) <=
 														(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].SpaceshipETAYear - this.parent.GameData.Year))
 												{
 													this.parent.Spaceship.F18_0000_15c3_LaunchSpaceshipDialog(this.Var_6548_PlayerID);
 												}
-												else if ((this.parent.GameData.SpaceshipFlags & (1 << (this.parent.GameData.HumanPlayerID + 8))) != 0 &&
+												else if ((this.parent.GameData.SpaceshipFlags & GameData.ShipBuilt(this.parent.GameData.HumanPlayerID)) != 0 &&
 													// (the original used the set of active players as a player number here)
 													this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Coins > 1000)
 												{
@@ -1079,7 +1079,7 @@ namespace OpenCiv1
 
 								if (newProductionID == 1)
 								{
-									for (int i = 0; i < 128; i++)
+									for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 									{
 										if (this.parent.GameData.Cities[i].PlayerID == this.Var_6548_PlayerID)
 										{
@@ -1125,7 +1125,7 @@ namespace OpenCiv1
 
 								if (newProductionID == 43 && this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID)
 								{
-									for (int i = 0; i < 128; i++)
+									for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 									{
 										if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID != this.Var_6548_PlayerID)
 										{
@@ -1195,7 +1195,7 @@ namespace OpenCiv1
 							cityShieldIncome = this.parent.GameData.Players[this.Var_6548_PlayerID].Coins / 64;
 						}
 
-						if ((this.parent.GameData.SpaceshipFlags & (1 << (this.parent.GameData.HumanPlayerID + 8))) != 0 &&
+						if ((this.parent.GameData.SpaceshipFlags & GameData.ShipBuilt(this.parent.GameData.HumanPlayerID)) != 0 &&
 							(-city.CurrentProductionID) >= 0x16 && (-city.CurrentProductionID) <= 0x18)
 						{
 							cityShieldIncome = this.parent.GameData.Players[this.Var_6548_PlayerID].Coins / 128;
@@ -2372,7 +2372,7 @@ namespace OpenCiv1
 							buttonSelected = 1;
 						}
 
-						if (city.CurrentProductionID < -21 && city.CurrentProductionID >= -24 && (this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) != 0)
+						if (city.CurrentProductionID < -21 && city.CurrentProductionID >= -24 && (this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(this.Var_6548_PlayerID)) != 0)
 						{
 							buttonSelected = 1;
 						}
@@ -3865,8 +3865,8 @@ namespace OpenCiv1
 				}
 			}
 
-			// (-1: not built yet, 128: the city that had it was destroyed)
-			if (i < 8 || this.parent.GameData.WonderCityID[(int)wonderType] == -1 || this.parent.GameData.WonderCityID[(int)wonderType] >= 128 ||
+			// (-1: not built yet, past the last city: the city that had it was destroyed)
+			if (i < 8 || this.parent.GameData.WonderCityID[(int)wonderType] == -1 || this.parent.GameData.WonderCityID[(int)wonderType] >= this.parent.GameData.Cities.Length ||
 				this.parent.GameData.Cities[this.parent.GameData.WonderCityID[(int)wonderType]].PlayerID != playerID)
 			{
 				return false;

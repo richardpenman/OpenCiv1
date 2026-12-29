@@ -145,7 +145,7 @@ namespace OpenCiv1.Bots
 				}
 				else if (action.City >= 0)
 				{
-					if (action.City >= 128 || Data.Cities[action.City].Status == CityStatusEnum.Invalid || Data.Cities[action.City].PlayerID != PlayerID)
+					if (action.City >= Data.Cities.Length || Data.Cities[action.City].Status == CityStatusEnum.Invalid || Data.Cities[action.City].PlayerID != PlayerID)
 						throw new InvalidOperationException("no such city");
 
 					ActWithCity(Data.Cities[action.City], action);
@@ -186,7 +186,7 @@ namespace OpenCiv1.Bots
 							AddSquare(result.Squares, GameView.WrapX(at.X + dx), at.Y + dy);
 				}
 			}
-			else if (action.City >= 0 && action.City < 128 && Data.Cities[action.City].PlayerID == PlayerID)
+			else if (action.City >= 0 && action.City < Data.Cities.Length && Data.Cities[action.City].PlayerID == PlayerID)
 			{
 				result.City = Describe(Data.Cities[action.City]);
 			}
@@ -465,7 +465,7 @@ namespace OpenCiv1.Bots
 					break;
 
 				case "spaceship":
-					if ((Data.SpaceshipFlags & Bit) != 0 || !HasShip(PlayerID) || ShipParts().Skip(1).Any(p => p == 0))
+					if ((Data.SpaceshipFlags & GameData.ShipLaunched(PlayerID)) != 0 || !HasShip(PlayerID) || ShipParts().Skip(1).Any(p => p == 0))
 						throw new InvalidOperationException("there is no spaceship to launch");
 
 					if (Ask(new Question { Ask = "launch", Section = "LAUNCH", Chance = Me.SpaceshipSuccessRate }, "cancel", "launch") == 1)
@@ -485,7 +485,7 @@ namespace OpenCiv1.Bots
 
 		private bool Has(int advance) => this.game.GameEngine.F0_1ade_22b5_PlayerHasTechnology(PlayerID, (TechnologyAdvanceEnum)advance);
 
-		private bool HasShip(int playerID) => (Data.SpaceshipFlags & (1 << (playerID + 8))) != 0;
+		private bool HasShip(int playerID) => (Data.SpaceshipFlags & GameData.ShipBuilt(playerID)) != 0;
 
 		#endregion
 
@@ -734,7 +734,7 @@ namespace OpenCiv1.Bots
 		{
 			Turn turn = new() { Type = type, Number = Data.TurnCount, Year = Data.Year, Civ = DescribeCiv(), SeenUnits = SeenUnits() };
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < Data.PlayerCount; i++)
 			{
 				if (i != PlayerID && Me.Diplomacy[i].HasFlag(DiplomacyFlagsEnum.Contact) && (Data.ActiveCivilizations & (1 << i)) != 0)
 				{
@@ -777,7 +777,7 @@ namespace OpenCiv1.Bots
 			for (int i = 1; i < 22; i++)
 			{
 				if (Data.WonderCityID[i] is short id && id != -1)
-					turn.Wonders.Add(new WonderState { Improvement = i + 24, Owner = id < 128 ? Data.Cities[id].PlayerID : -1 });
+					turn.Wonders.Add(new WonderState { Improvement = i + 24, Owner = id < Data.Cities.Length ? Data.Cities[id].PlayerID : -1 });
 			}
 
 			for (int y = 0; y < GameView.MapHeight; y++)
@@ -805,7 +805,7 @@ namespace OpenCiv1.Bots
 		{
 			List<SeenUnit> seen = new();
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < Data.PlayerCount; i++)
 			{
 				if (i == PlayerID)
 					continue;
@@ -919,7 +919,7 @@ namespace OpenCiv1.Bots
 			Advances = Enumerable.Range(0, 72).Where(Has).ToArray(),
 			Spaceship = new Protocol.Spaceship
 			{
-				Exists = HasShip(PlayerID), Launched = (Data.SpaceshipFlags & Bit) != 0, ArrivalYear = Me.SpaceshipETAYear, Parts = ShipParts(),
+				Exists = HasShip(PlayerID), Launched = (Data.SpaceshipFlags & GameData.ShipLaunched(PlayerID)) != 0, ArrivalYear = Me.SpaceshipETAYear, Parts = ShipParts(),
 				Chance = Me.SpaceshipSuccessRate
 			}
 		};

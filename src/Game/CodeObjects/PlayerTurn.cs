@@ -2168,11 +2168,11 @@ namespace OpenCiv1
 					}
 
 					// Get playerID that owns this land
-					int ownerPlayerID = this.parent.MapManagement.GetPlayerLandOwnership(newX, newY);
+					int ownerPlayerID = MapManagement.LandOwner(this.parent.MapManagement.GetPlayerLandOwnership(newX, newY));
 
 					if (ownerPlayerID != 0)
 					{
-						if (ownerPlayerID < 8)
+						if (ownerPlayerID > 0)
 						{
 							if (newTerrainType != TerrainTypeEnum.Water && currentTerrainType != TerrainTypeEnum.Water &&
 								(unit.UnitType != UnitTypeEnum.Diplomat && unit.UnitType != UnitTypeEnum.Caravan) &&
@@ -2289,7 +2289,7 @@ namespace OpenCiv1
 							 UnitStatusEnum.Fortified | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest);
 					}
 
-					if (ownerPlayerID != 0 && ownerPlayerID < 8 && ownerPlayerID != playerID)
+					if (ownerPlayerID > 0 && ownerPlayerID != playerID)
 					{
 						// Instruction address 0x1403:0x2d9d, size: 5
 						this.parent.MapManagement.SetPlayerLandOwnership(newX, newY, 0);

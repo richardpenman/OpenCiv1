@@ -513,7 +513,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F0_2c84_06e4_ShowWorldMenu()");
 
 			// function body
-			if ((this.parent.GameData.SpaceshipFlags & 0xfe00) == 0)
+			if ((this.parent.GameData.SpaceshipFlags & GameData.AnyShipBuilt) == 0)
 			{
 				// Disable 'SpaceShips' option
 				this.parent.Var_b276_MenuBoxDisabledOptions = 0x20;

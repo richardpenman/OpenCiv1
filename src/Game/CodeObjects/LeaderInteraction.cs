@@ -123,7 +123,7 @@ namespace OpenCiv1
 
 			bool visitingPlayerLowRanking = false;
 
-			if (visitingPlayer.Ranking >= 7 && visitingPlayer.CityCount > 4 && player.CityCount > 1 && visitingPlayer.ActiveUnits[(int)UnitTypeEnum.Nuclear] == 0 &&
+			if (visitingPlayer.Ranking >= this.parent.GameData.BestRanking && visitingPlayer.CityCount > 4 && player.CityCount > 1 && visitingPlayer.ActiveUnits[(int)UnitTypeEnum.Nuclear] == 0 &&
 				this.parent.GameData.TurnCount > 200)
 			{
 				visitingPlayerLowRanking = true;
@@ -1416,7 +1416,7 @@ namespace OpenCiv1
 				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? (char)('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : '3')}" +
 				$"{(this.Var_67ee_PlayerHasInvention && this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? "M" : "A")}.PIC", false);
 
-			for (int i = 0; i < (this.parent.GameData.Players[playerID].Ranking + 1) / 2; i++)
+			for (int i = 0; i < (this.parent.GameData.RankingOutOf7(playerID) + 1) / 2; i++)
 			{
 				// Instruction address 0x0000:0x2239, size: 5
 				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle,
@@ -1540,7 +1540,7 @@ namespace OpenCiv1
 			if (param3 != -1 && param3 != this.Var_67e8 && this.Var_67fa)
 			{
 				// Ranking is in range 1 to 7
-				for (int i = 0; i < (this.parent.GameData.Players[this.Var_67f2].Ranking + 1) / 2; i++)
+				for (int i = 0; i < (this.parent.GameData.RankingOutOf7(this.Var_67f2) + 1) / 2; i++)
 				{
 					int local_c = (i + this.Var_67f2) & 0x3; // 0 to 2
 					x = this.Array_3afe[i];

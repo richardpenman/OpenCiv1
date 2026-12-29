@@ -658,6 +658,25 @@ namespace OpenCiv1.Graphics
 
 		public static GBitmap? FromPICFile(string path, out byte[] palette, bool preferHiColor)
 		{
+			GBitmap? bitmap = ReadPICFile(path, out palette, preferHiColor);
+
+			// (the maps are data, not pictures: their pixels are no colours)
+			if (bitmap != null && PlayerPalette.Active && Path.GetExtension(path).Equals(".PIC", StringComparison.OrdinalIgnoreCase) &&
+				!Path.GetFileName(path).Equals("MAP.PIC", StringComparison.OrdinalIgnoreCase))
+			{
+				byte[] replacements = PlayerPalette.Replacements(bitmap.Palette);
+
+				for (int i = 0; i < bitmap.aPixels.Length; i++)
+				{
+					bitmap.aPixels[i] = replacements[bitmap.aPixels[i]];
+				}
+			}
+
+			return bitmap;
+		}
+
+		private static GBitmap? ReadPICFile(string path, out byte[] palette, bool preferHiColor)
+		{
 			TestProbe.PictureShown(Path.GetFileName(path));
 
 			// the original picture is missing, but custom artwork replaces it

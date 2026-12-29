@@ -75,7 +75,7 @@ namespace OpenCiv1
 		/// <summary>
 		/// The bots that play the computer's civilizations, by player; null (the default) for the original's AI.
 		/// </summary>
-		public Bots.IBot?[] Bots { get; } = new Bots.IBot?[8];
+		public Bots.IBot?[] Bots { get; } = new Bots.IBot?[GameData.MaxCivilizations + 1];
 
 		/// <summary>
 		/// A game of computer players alone, for the arena (tests/Arena): nothing is drawn, nothing waits for a player,

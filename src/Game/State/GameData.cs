@@ -40,9 +40,88 @@ namespace OpenCiv1
 		public int PlayerCount => this.Players.Length;
 
 		/// <summary>
+		/// The Ranking of the strongest civilization
+		/// </summary>
+		public int BestRanking => this.PlayerCount - 1;
+
+		/// <summary>
+		/// A civilization's Ranking on the original's scale, where 7 is the strongest
+		/// </summary>
+		public int RankingOutOf7(int playerID) => (this.Players[playerID].Ranking * 7 + this.BestRanking - 1) / this.BestRanking;
+
+		/// <summary>
+		/// The most civilizations in a game: every nation there is
+		/// </summary>
+		public const int MaxCivilizations = 14;
+
+		/// <summary>
+		/// A game with more civilizations than the original's 7: each nation is a player of its own, where otherwise two nations
+		/// share a player (and its colour) and only one of them is in the game
+		/// </summary>
+		public bool IsBigGame => this.PlayerCount > 8;
+
+		/// <summary>
+		/// Makes room for the players of a new game: the original's 8, or all nations for a big game
+		/// </summary>
+		public void SetCivilizations(int civilizations)
+		{
+			int count = (civilizations > 7) ? MaxCivilizations + 1 : 8;
+
+			if (count != this.Players.Length)
+			{
+				this.Players = new Player[count];
+
+				for (int i = 0; i < count; i++)
+				{
+					this.Players[i] = new Player(count);
+				}
+			}
+
+			int cityCount = (count > 8) ? 255 : 128;
+
+			if (cityCount != this.Cities.Length)
+			{
+				this.Cities = new City[cityCount];
+
+				for (int i = 0; i < cityCount; i++)
+				{
+					this.Cities[i] = new City(i);
+				}
+			}
+
+			this.ReplayData = new byte[(count > 8) ? 16384 : 4096];
+			this.ScoreGraphData = new byte[150 * count];
+			this.PeaceGraphData = new byte[150 * count];
+		}
+
+		/// <summary>
+		/// The nation of a player in a big game (nation 8 is an empty entry)
+		/// </summary>
+		public static int NationOfPlayer(int playerID) => (playerID < 8) ? playerID : playerID + 1;
+
+		// The original keeps a player in 3 bits together with a flag in the fourth (on the map, and for the first discoveries).
+		// Players 8 to 15 have their fourth bit above the flag, so the values of a normal game are the original's.
+		public static int PackPlayer(int playerID) => (playerID & 0x7) | ((playerID & 0x8) << 1);
+
+		public static int UnpackPlayer(int value) => (value & 0x7) | ((value >> 1) & 0x8);
+
+		/// <summary>
+		/// The flag in SpaceshipFlags of a player whose spaceship has been launched
+		/// </summary>
+		public static int ShipLaunched(int playerID) => (playerID < 8) ? 0x1 << playerID : 0x1 << (playerID + 8);
+
+		/// <summary>
+		/// The flag in SpaceshipFlags of a player who is building a spaceship (player 0: the game is over)
+		/// </summary>
+		public static int ShipBuilt(int playerID) => (playerID < 8) ? 0x1 << (playerID + 8) : 0x1 << (playerID + 16);
+
+		public const int AnyShipLaunched = 0x7f00fe;
+		public const int AnyShipBuilt = 0x7f00fe00;
+
+		/// <summary>
 		/// The player who discovered an advance first, or 0 when nobody has
 		/// </summary>
-		public int GetFirstDiscoverer(int technologyID) => this.TechnologyFirstDiscoveredBy[technologyID] & 0x7;
+		public int GetFirstDiscoverer(int technologyID) => UnpackPlayer(this.TechnologyFirstDiscoveredBy[technologyID]);
 
 		public int GetFirstDiscoverer(TechnologyAdvanceEnum technology) => GetFirstDiscoverer((int)technology);
 
@@ -183,7 +262,7 @@ namespace OpenCiv1
 		public byte[] ReplayData = new byte[4096];
 
 		// Spaceship
-		public short SpaceshipFlags = 0;
+		public int SpaceshipFlags = 0;
 		public short AISpaceshipSuccessRate = 0;
 		private SpaceshipCell[] spaceshipCells = 
 		{

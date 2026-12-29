@@ -200,7 +200,7 @@ namespace OpenCiv1
 				for (int cityID = 0; cityID < 2; cityID++)
 				{
 					// Instruction address 0x1238:0x02d3, size: 5
-					cityID = this.parent.GameRNG.Next(128);
+					cityID = this.parent.GameRNG.Next(this.parent.GameData.Cities.Length);
 					int disaster = -1;
 
 					// a test's disaster: the draw picks the city and the disaster it asked for
@@ -259,7 +259,7 @@ namespace OpenCiv1
 			{
 				this.parent.GameData.Year += 5;
 			}
-			else if (this.parent.GameData.Year < 1850 && (this.parent.GameData.SpaceshipFlags & 0xfe) == 0)
+			else if (this.parent.GameData.Year < 1850 && (this.parent.GameData.SpaceshipFlags & GameData.AnyShipLaunched) == 0)
 			{
 				this.parent.GameData.Year += 2;
 			}
@@ -311,20 +311,24 @@ namespace OpenCiv1
 				this.parent.Replay.AddReplayData(11, (byte)humanPlayer.CityCount, (byte)((playerPopulation & 0xff00) >> 8), (byte)(playerPopulation & 0xff));
 
 				int[] playerRankings = new int[4];
+				// (the replay has room for the first 8 ranks)
+				int lowestRank = this.parent.GameData.PlayerCount - 8;
 
 				Array.Fill(playerRankings, 0);
 
 				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
-					if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
+					int rank = this.parent.GameData.Players[i].Ranking - lowestRank;
+
+					if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0 && rank >= 0)
 					{
-						if ((this.parent.GameData.Players[i].Ranking & 0x1) == 0)
+						if ((rank & 0x1) == 0)
 						{
-							playerRankings[this.parent.GameData.Players[i].Ranking / 2] |= i;
+							playerRankings[rank / 2] |= i;
 						}
 						else
 						{
-							playerRankings[this.parent.GameData.Players[i].Ranking / 2] |= i << 4;
+							playerRankings[rank / 2] |= i << 4;
 						}
 					}
 				}
@@ -346,7 +350,7 @@ namespace OpenCiv1
 			{
 				int cityID = this.parent.GameData.WonderCityID[i];
 
-				if (cityID != -1 && cityID < 128)
+				if (cityID != -1 && cityID < this.parent.GameData.Cities.Length)
 				{
 					this.parent.GameData.Players[this.parent.GameData.Cities[cityID].PlayerID].Score += 25;
 				}
@@ -385,7 +389,7 @@ namespace OpenCiv1
 
 			#region For debugging, build spaceship
 			/*int humanPlayerID = this.parent.GameData.HumanPlayerID;
-			//this.parent.GameData.SpaceshipFlags |= (short)(0x1 << humanPlayerID);
+			//this.parent.GameData.SpaceshipFlags |= GameData.ShipLaunched(humanPlayerID);
 
 			for (int i = 0; i < 15; i++)
 			{
@@ -428,7 +432,7 @@ namespace OpenCiv1
 			}*/
 			#endregion
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
 					this.parent.GameData.Cities[i].PlayerID == this.parent.GameData.HumanPlayerID &&
@@ -460,7 +464,7 @@ namespace OpenCiv1
 			{
 				// A turn takes several years before 1750 (and two before 1850), so the year of arrival can fall between two turns.
 				// The original only compared for the same year, and such a ship never arrived
-				if ((this.parent.GameData.SpaceshipFlags & (0x1 << i)) != 0 &&
+				if ((this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(i)) != 0 &&
 					this.parent.GameData.Players[i].SpaceshipETAYear > previousYear &&
 					this.parent.GameData.Players[i].SpaceshipETAYear <= this.parent.GameData.Year)
 				{
@@ -643,7 +647,7 @@ namespace OpenCiv1
 					}
 				}
 
-				int selectedCityID = this.parent.GameRNG.Next(128);
+				int selectedCityID = this.parent.GameRNG.Next(this.parent.GameData.Cities.Length);
 
 				if (this.parent.GameData.Cities[selectedCityID].Status != CityStatusEnum.Invalid &&
 					this.parent.GameData.Cities[selectedCityID].PlayerID == this.parent.GameData.HumanPlayerID &&
@@ -784,7 +788,7 @@ namespace OpenCiv1
 
 				if (this.parent.GameData.TurnCount < 600)
 				{
-					this.parent.GameData.ScoreGraphData[((this.parent.GameData.TurnCount / 4) % 150) * 8 + i] = (byte)this.parent.CommonTools.CheckValueRange(rankingScores[i] / 8, 0, 255);
+					this.parent.GameData.ScoreGraphData[((this.parent.GameData.TurnCount / 4) % 150) * this.parent.GameData.PlayerCount + i] = (byte)this.parent.CommonTools.CheckValueRange(rankingScores[i] / 8, 0, 255);
 				}
 			
 				int peaceFlags = 0;
@@ -799,7 +803,7 @@ namespace OpenCiv1
 
 				if (this.parent.GameData.TurnCount < 600)
 				{
-					this.parent.GameData.PeaceGraphData[((this.parent.GameData.TurnCount / 4) % 150) * 8 + i] = (byte)peaceFlags;
+					this.parent.GameData.PeaceGraphData[((this.parent.GameData.TurnCount / 4) % 150) * this.parent.GameData.PlayerCount + i] = (byte)peaceFlags;
 				}
 			}
 
@@ -819,7 +823,7 @@ namespace OpenCiv1
 
 				if (selectedPlayerID < this.parent.GameData.Players.Length)
 				{
-					this.parent.GameData.Players[selectedPlayerID].Ranking = (short)(8 - i);
+					this.parent.GameData.Players[selectedPlayerID].Ranking = (short)(this.parent.GameData.PlayerCount - i);
 				}
 
 				rankingScores[selectedPlayerID] = -1;
@@ -828,7 +832,7 @@ namespace OpenCiv1
 			this.parent.Var_8078 = 0;
 
 			// If the human player is ranked as lowest trigger contact with other players
-			if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking == 7 &&
+			if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking == this.parent.GameData.BestRanking &&
 				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].CityCount > 4 &&
 				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ActiveUnits[(int)UnitTypeEnum.Nuclear] == 0 &&
 				this.parent.GameData.TurnCount > 200)
@@ -1185,7 +1189,7 @@ namespace OpenCiv1
 				{
 					if (this.parent.GameData.DifficultyLevel < 2)
 					{
-						for (int j = 0; j < 128; j++)
+						for (int j = 0; j < this.parent.GameData.Cities.Length; j++)
 						{
 							if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid &&
 								this.parent.GameData.Cities[j].PlayerID == this.parent.GameData.HumanPlayerID &&
@@ -1197,7 +1201,7 @@ namespace OpenCiv1
 					}
 
 					// Instruction address 0x1238:0x1928, size: 5
-					int cityID = this.parent.GameRNG.Next(128);
+					int cityID = this.parent.GameRNG.Next(this.parent.GameData.Cities.Length);
 
 					if (this.parent.GameData.Cities[cityID].Status != CityStatusEnum.Invalid)
 					{
@@ -1265,7 +1269,7 @@ namespace OpenCiv1
 									this.parent.GameEngine.F0_1ade_1584_SelectNextResearchField(playerID, 0);
 								}
 
-								for (int j = 0; j < 128; j++)
+								for (int j = 0; j < this.parent.GameData.Cities.Length; j++)
 								{
 									if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid &&
 										this.parent.GameData.Cities[j].PlayerID == this.parent.GameData.HumanPlayerID &&
@@ -1443,7 +1447,7 @@ namespace OpenCiv1
 			// function body
 			int populationCount = 0;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID == playerID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -1480,7 +1484,7 @@ namespace OpenCiv1
 			bool largeCityPresent = false;
 			bool cityDisorderPresent = false;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{
@@ -1605,7 +1609,7 @@ namespace OpenCiv1
 				this.parent.MapManagement.F0_2aea_1601_UpdateVisibleCellStatus(x, y);
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				for (int j = 0; j < 3; j++)
 				{
@@ -1620,7 +1624,7 @@ namespace OpenCiv1
 			{
 				if (cityID == this.parent.GameData.WonderCityID[i])
 				{
-					this.parent.GameData.WonderCityID[i] = 128;
+					this.parent.GameData.WonderCityID[i] = (short)this.parent.GameData.Cities.Length;
 				}
 			}
 
@@ -1662,7 +1666,7 @@ namespace OpenCiv1
 					if (i < 21 || nearestCityDistance > 3)
 					{
 						// Instruction address 0x1ade:0x037d, size: 5
-						this.parent.MapManagement.SetPlayerLandOwnership(newX, newY, this.parent.MapManagement.GetBuildLocationScore(newX, newY));
+						this.parent.MapManagement.SetLandRating(newX, newY, this.parent.MapManagement.GetBuildLocationScore(newX, newY));
 					}
 				}
 			}
@@ -1812,7 +1816,7 @@ namespace OpenCiv1
 
 													if (flag)
 													{
-														if (i <= 21 || (this.parent.GameData.WonderCityID[19] != -1 && (this.parent.GameData.SpaceshipFlags & (0x1 << playerID)) == 0))
+														if (i <= 21 || (this.parent.GameData.WonderCityID[19] != -1 && (this.parent.GameData.SpaceshipFlags & GameData.ShipLaunched(playerID)) == 0))
 														{
 															// Instruction address 0x1ade:0x07f4, size: 5
 															improvementTextList.Append($"{this.parent.GameData.GetImprovementType(i).Name} " +
@@ -1925,7 +1929,7 @@ namespace OpenCiv1
 				int currentUnitCount = this.parent.GameData.Players[playerID].UnitCount;
 				this.parent.GameData.Players[playerID].UnitCount = 0;
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID &&
 						this.parent.MapManagement.F0_2aea_1942_GetGroupID(this.parent.GameData.Cities[i].Position.X, this.parent.GameData.Cities[i].Position.Y) == groupID)
@@ -2301,9 +2305,9 @@ namespace OpenCiv1
 									break;
 
 								case 49:
-									if ((this.parent.GameData.SpaceshipFlags & ((0x1 << playerID) | (0x1 << this.parent.GameData.HumanPlayerID))) == 0)
+									if ((this.parent.GameData.SpaceshipFlags & (GameData.ShipLaunched(playerID) | GameData.ShipLaunched(this.parent.GameData.HumanPlayerID))) == 0)
 									{
-										if ((this.parent.GameData.SpaceshipFlags & (0x1 << (this.parent.GameData.HumanPlayerID + 8))) != 0)
+										if ((this.parent.GameData.SpaceshipFlags & GameData.ShipBuilt(this.parent.GameData.HumanPlayerID)) != 0)
 										{
 											buildScore = 2;
 										}
@@ -2975,7 +2979,7 @@ namespace OpenCiv1
 
 					if (technology == TechnologyAdvanceEnum.Gunpowder || technology == TechnologyAdvanceEnum.Combustion)
 					{
-						for (int i = 0; i < 128; i++)
+						for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 						{
 							if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
 								this.parent.GameData.Cities[i].PlayerID == playerID1)
@@ -2996,14 +3000,14 @@ namespace OpenCiv1
 
 					if (this.parent.GameData.GetFirstDiscoverer((int)technology) == 0)
 					{
-						this.parent.GameData.TechnologyFirstDiscoveredBy[(int)technology] = (short)playerID1;
+						this.parent.GameData.TechnologyFirstDiscoveredBy[(int)technology] = (short)GameData.PackPlayer(playerID1);
 
 						// Instruction address 0x1ade:0x21a1, size: 5
 						this.parent.Replay.AddReplayData(5, (byte)playerID1, (byte)technology);
 
 						for (int i = 1; i < 22; i++)
 						{
-							if (this.parent.GameData.WonderCityID[i] != -1 && this.parent.GameData.WonderCityID[i] < 128 &&
+							if (this.parent.GameData.WonderCityID[i] != -1 && this.parent.GameData.WonderCityID[i] < this.parent.GameData.Cities.Length &&
 								this.parent.GameData.Wonders[i].ObsoletesAfterDiscovery == (TechnologyAdvanceEnum)technology)
 							{
 								if (this.parent.GameData.Cities[this.parent.GameData.WonderCityID[i]].PlayerID == this.parent.GameData.HumanPlayerID)
@@ -3018,7 +3022,7 @@ namespace OpenCiv1
 
 					int greatLibraryCityID = this.parent.GameData.WonderCityID[(int)WonderEnum.GreatLibrary];
 
-					if (greatLibraryCityID != -1 && greatLibraryCityID < 128)
+					if (greatLibraryCityID != -1 && greatLibraryCityID < this.parent.GameData.Cities.Length)
 					{
 						int greatLibraryPlayerID = this.parent.GameData.Cities[greatLibraryCityID].PlayerID;
 
@@ -3110,13 +3114,13 @@ namespace OpenCiv1
 
 			int newCityIndex;
 
-			for (newCityIndex = 0; newCityIndex < 128; newCityIndex++)
+			for (newCityIndex = 0; newCityIndex < this.parent.GameData.Cities.Length; newCityIndex++)
 			{
 				if (this.parent.GameData.Cities[newCityIndex].Status == CityStatusEnum.Invalid)
 					break;
 			}
 
-			if (newCityIndex < 128)
+			if (newCityIndex < this.parent.GameData.Cities.Length)
 			{
 				int newCityNameID = this.parent.GameData.Players[playerID].NationalityID - 1;
 
@@ -3222,7 +3226,7 @@ namespace OpenCiv1
 
 				bool playerHasNoCities = true;
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].PlayerID == playerID && i != newCityIndex)
 					{
@@ -3290,10 +3294,10 @@ namespace OpenCiv1
 						// Instruction address 0x0000:0x039b, size: 5
 						newCityNameID = this.parent.MapManagement.GetPlayerLandOwnership(newCityX, newCityY);
 
-						if (newCityNameID > 7)
+						if (MapManagement.LandOwner(newCityNameID) == -1)
 						{
 							// Instruction address 0x0000:0x03b7, size: 5
-							this.parent.MapManagement.SetPlayerLandOwnership(newCityX, newCityY, 8);
+							this.parent.MapManagement.SetLandRating(newCityX, newCityY, 8);
 						}
 					}
 					else
@@ -3591,7 +3595,7 @@ namespace OpenCiv1
 							if (!this.parent.GameData.Cities[cityID].HasImprovement(ImprovementEnum.Palace) &&
 								this.parent.GameData.Players[this.parent.GameData.Cities[cityID].PlayerID].CityCount > 3)
 							{
-								for (int i = 0; i < 128; i++)
+								for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 								{
 									if (i != cityID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 									{
@@ -3716,7 +3720,7 @@ namespace OpenCiv1
 
 					int citizenCount = 0;
 
-					for (int i = 0; i < 128; i++)
+					for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 					{
 						if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 						{
@@ -3774,7 +3778,7 @@ namespace OpenCiv1
 					{
 						int wonderCityID = this.parent.GameData.WonderCityID[i];
 
-						if (wonderCityID != -1 && wonderCityID != 128 && this.parent.GameData.Cities[wonderCityID].PlayerID == playerID)
+						if (wonderCityID != -1 && wonderCityID != this.parent.GameData.Cities.Length && this.parent.GameData.Cities[wonderCityID].PlayerID == playerID)
 						{
 							if (showDialog && yPosition < 180)
 							{

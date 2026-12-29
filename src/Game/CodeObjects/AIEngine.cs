@@ -114,7 +114,7 @@ namespace OpenCiv1
 				this.parent.GameData.Players[playerID].UnitsInProduction[i] = 0;
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -577,7 +577,7 @@ namespace OpenCiv1
 							minimumDistance = int.MaxValue;
 							int selectedCityID = -1;
 
-							for (int i = 0; i < 128; i++)
+							for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 							{
 								if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 								{
@@ -697,7 +697,7 @@ namespace OpenCiv1
 						{
 							bool playerCityNearby = false;
 
-							for (int j = 0; j < 128; j++)
+							for (int j = 0; j < this.parent.GameData.Cities.Length; j++)
 							{
 								if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[j].PlayerID == playerID &&
 									this.parent.MapManagement.GetDistance(this.parent.GameData.Cities[i].Position,
@@ -787,6 +787,10 @@ namespace OpenCiv1
 				// Instruction address 0x25fb:0x132f, size: 5
 				int ownerPlayerID = this.parent.MapManagement.GetPlayerLandOwnership(unitX, unitY);
 
+				// (the owned land counts less than any land without an owner)
+				if (ownerPlayerID >= 16)
+					ownerPlayerID = 7;
+
 				if (ownerPlayerID != 0)
 				{
 					if (unitRoleType == UnitStrategyTypeEnum.None || unitRoleType == UnitStrategyTypeEnum.Settle ||
@@ -806,7 +810,7 @@ namespace OpenCiv1
 								// Instruction address 0x25fb:0x138d, size: 5
 								int newOwnerPlayerID = this.parent.MapManagement.GetPlayerLandOwnership(newX, newY);
 
-								if (newOwnerPlayerID > ownerPlayerID)
+								if (newOwnerPlayerID < 16 && newOwnerPlayerID > ownerPlayerID)
 								{
 									ownerPlayerID = newOwnerPlayerID;
 									newUnitDirection = i;
@@ -849,10 +853,10 @@ namespace OpenCiv1
 
 				if (unitRoleType == UnitStrategyTypeEnum.Settle &&
 					this.parent.GameData.DifficultyLevel != 0 &&
-					this.parent.GameData.HumanPlayerID == ((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
+					this.parent.GameData.HumanPlayerID == ((nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
 					!isUnitNear &&
 					nearestCityDistance > 1 &&
-					playerID != ((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
+					playerID != ((nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
 					this.parent.GameData.Players[playerID].DiscoveredTechnologyCount < this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount &&
 					buildScore > 8 &&
 					(14 - nearestCityDistance) <= buildScore)
@@ -967,7 +971,7 @@ namespace OpenCiv1
 						else
 						{
 							if (continentStrategy == UnitStrategyTypeEnum.SeaTransport &&
-								(nearestCityID >= 0 && nearestCityID < 128 && this.parent.GameData.Cities[nearestCityID].ActualSize / 5 < (newUnitDirection++)))
+								(nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length && this.parent.GameData.Cities[nearestCityID].ActualSize / 5 < (newUnitDirection++)))
 							{
 								this.parent.GameData.Players[playerID].Units[nextUnitID].ClearStatusFlags(UnitStatusEnum.Fortified);
 
@@ -983,7 +987,7 @@ namespace OpenCiv1
 						int minimumDistance = 999;
 						UnitStrategyTypeEnum currentContinentStrategy = UnitStrategyTypeEnum.Settle;
 
-						for (int i = 0; i < 128; i++)
+						for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 						{
 							if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID &&
 								(this.parent.GameData.Cities[i].Status & CityStatusEnum.WaterAccess) != CityStatusEnum.None)
@@ -1146,14 +1150,14 @@ namespace OpenCiv1
 							{
 								int minimumDistance = 999;
 
-								for (int i = (this.parent.GameData.TurnCount & 0x7); i < 128; i += 8)
+								for (int i = (this.parent.GameData.TurnCount & 0x7); i < this.parent.GameData.Cities.Length; i += 8)
 								{
 									int cityPlayerID = this.parent.GameData.Cities[i].PlayerID;
 
 									if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && cityPlayerID != playerID &&
 										(this.parent.GameData.Players[playerID].Diplomacy[cityPlayerID] & (DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.PeaceTreaty)) != DiplomacyFlagsEnum.Peace)
 									{
-										if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking < 7 || cityPlayerID == this.parent.GameData.HumanPlayerID)
+										if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking < this.parent.GameData.BestRanking || cityPlayerID == this.parent.GameData.HumanPlayerID)
 										{
 											// Instruction address 0x25fb:0x1d02, size: 5
 											int currentDistance = this.parent.MapManagement.GetDistance(unitX, unitY, this.parent.GameData.Cities[i].Position);
@@ -1178,7 +1182,7 @@ namespace OpenCiv1
 									selectedGroupID = groupID;
 								}
 
-								for (int i = 0; i < 128; i++)
+								for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 								{
 									if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 									{
@@ -1363,7 +1367,7 @@ namespace OpenCiv1
 						if ((this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitX, unitY) & TerrainImprovementFlagsEnum.Road) != TerrainImprovementFlagsEnum.Road &&
 							(terrainType != TerrainTypeEnum.River || this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.BridgeBuilding)))
 						{
-							if (((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
+							if (((nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
 							{
 								if (nearestCityDistance > 2 || (terrainType != TerrainTypeEnum.Plains && terrainType != TerrainTypeEnum.Grassland))
 								{
@@ -2062,7 +2066,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_25fb_3459({playerID}, {groupID})");
 
 			// function body
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID == playerID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -2146,11 +2150,10 @@ namespace OpenCiv1
 						{
 							newDirectionCount++;
 
-							int ownerPlayerID = this.parent.MapManagement.GetPlayerLandOwnership(newX1, newY1);
+							int ownerPlayerID = MapManagement.LandOwner(this.parent.MapManagement.GetPlayerLandOwnership(newX1, newY1));
 
 							// Check if the owner of this cell is the player with which we have a peace treaty
-							// (land without an owner has 8 or more there: how good a city would be)
-							if (ownerPlayerID >= 0 && ownerPlayerID < 8 && ownerPlayerID != playerID && 
+							if (ownerPlayerID >= 0 && ownerPlayerID != playerID &&
 								this.parent.GameData.Players[playerID].Diplomacy[ownerPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
 							{
 								newDirectionCount--;
@@ -2254,7 +2257,7 @@ namespace OpenCiv1
 					int maximumCityProfit = 0;
 					int cityID = -1;
 
-					for (int i = 0; i < 128; i++)
+					for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 					{
 						if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 						{

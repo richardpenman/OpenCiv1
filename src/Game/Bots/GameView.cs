@@ -80,7 +80,7 @@ namespace OpenCiv1.Bots
 		{
 			get
 			{
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.game.GameData.PlayerCount; i++)
 				{
 					if (i == this.PlayerID)
 						continue;

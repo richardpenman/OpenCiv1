@@ -17,7 +17,7 @@ namespace OpenCiv1.Arena
 		{
 			string first = "classic", second = "classic";
 			int worlds = 4, civilizations = 7, difficulty = 3, turns = 600, seed = 1;
-			bool verify = false;
+			bool verify = false, saves = false;
 			string? human = null;
 			string? log = null;
 
@@ -29,7 +29,7 @@ namespace OpenCiv1.Arena
 					{
 						case "--bots": first = args[++i]; second = args[++i]; break;
 						case "--worlds": worlds = int.Parse(args[++i]); break;
-						case "--civs": civilizations = Math.Clamp(int.Parse(args[++i]), 3, 7); break;
+						case "--civs": civilizations = Math.Clamp(int.Parse(args[++i]), 3, 14); break;
 						case "--difficulty": difficulty = Math.Clamp(int.Parse(args[++i]), 0, 4); break;
 						case "--turns": turns = int.Parse(args[++i]); break;
 						case "--seed": seed = int.Parse(args[++i]); break;
@@ -37,6 +37,7 @@ namespace OpenCiv1.Arena
 						case "--client": new StdioClient(SeatBotList.Create(args[++i]), Console.In, Console.Out).Run(); return 0;
 						case "--log": log = args[++i]; break;
 						case "--verify": verify = true; break;
+						case "--saves": saves = true; break;
 						default: throw new ArgumentException($"Unknown option {args[i]}");
 					}
 				}
@@ -50,8 +51,8 @@ namespace OpenCiv1.Arena
 			catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException)
 			{
 				Console.Error.WriteLine(e.Message);
-				Console.Error.WriteLine("Arena [--bots A B] [--worlds N] [--civs 3-7] [--difficulty 0-4] [--turns N] [--seed N] [--verify]");
-				Console.Error.WriteLine("Arena --human BOT [--worlds N] [--civs 3-7] [--difficulty 0-4] [--turns N] [--seed N] [--log FILE]");
+				Console.Error.WriteLine("Arena [--bots A B] [--worlds N] [--civs 3-14] [--difficulty 0-4] [--turns N] [--seed N] [--verify | --saves]");
+				Console.Error.WriteLine("Arena --human BOT [--worlds N] [--civs 3-14] [--difficulty 0-4] [--turns N] [--seed N] [--log FILE]");
 				return 2;
 			}
 
@@ -66,6 +67,9 @@ namespace OpenCiv1.Arena
 			{
 				if (human != null)
 					return SeatGames.Run(human, seed, worlds, civilizations, difficulty, turns, log);
+
+				if (saves)
+					return Saves(seed, worlds, civilizations, difficulty, turns, log);
 
 				return verify ? Verify(seed, worlds, civilizations, difficulty, turns) : Compare(first, second, seed, worlds, civilizations, difficulty, turns);
 			}
@@ -89,7 +93,7 @@ namespace OpenCiv1.Arena
 
 				for (int swap = 0; swap < 2; swap++)
 				{
-					int[] side = Enumerable.Range(0, 8).Select(i => (i + swap) % 2).ToArray();
+					int[] side = Enumerable.Range(0, civilizations + 1).Select(i => (i + swap) % 2).ToArray();
 					Stopwatch time = Stopwatch.StartNew();
 					Result result = Play(seed + world, civilizations, difficulty, turns, i => side[i] == 0 ? first : second);
 					int total = 0, own = 0;
@@ -152,12 +156,81 @@ namespace OpenCiv1.Arena
 			return passed ? 0 : 1;
 		}
 
+		/// <summary>
+		/// Checks that a game is the same after it is saved and loaded: what a file has less room for than the game, and that
+		/// saving the loaded game gives the same file. With a path to keep the game, the strongest civilization in it is the human's.
+		/// </summary>
+		private static int Saves(int seed, int worlds, int civilizations, int difficulty, int turns, string? keep)
+		{
+			bool passed = true;
+
+			for (int world = seed; world < seed + worlds; world++)
+			{
+				OpenCiv1Game saved = new(null!);
+				saved.StartGameMenu.StartBotGame(civilizations, difficulty, world);
+
+				while (saved.Var_dc48_GameEndType == 0 && saved.GameData.TurnCount < turns)
+					saved.GameEngine.F0_1238_0092_GameTurn();
+
+				if (keep != null)
+				{
+					saved.GameData.HumanPlayerID = (short)Enumerable.Range(1, civilizations).MaxBy(i => saved.GameData.Players[i].Ranking);
+					saved.GameData.PlayerFlags = (short)(1 << saved.GameData.HumanPlayerID);
+					saved.LoadAndSave.SaveGameData("CIVIL7.SVE");
+					File.Copy($"{OpenCiv1Game.ResourcePath}CIVIL7.SVE", $"{keep}.SVE", true);
+					File.Copy($"{OpenCiv1Game.ResourcePath}CIVIL7.MAP", $"{keep}.MAP", true);
+				}
+
+				// (the last player of a big game has the highest bits)
+				saved.GameData.SpaceshipFlags |= GameData.ShipBuilt(civilizations) | GameData.ShipLaunched(civilizations);
+
+				OpenCiv1Game loaded = new(null!);
+				bool read = saved.LoadAndSave.SaveGameData("CIVIL8.SVE") && loaded.LoadAndSave.LoadGameData("CIVIL8.SVE") &&
+					loaded.LoadAndSave.SaveGameData("CIVIL9.SVE");
+				string[] before = Lines(saved.GameData), after = Lines(loaded.GameData);
+				string? difference = before.Zip(after).Where(p => p.First != p.Second).Select(p => $"{p.First} -> {p.Second}").FirstOrDefault();
+				bool sameFile = read && new[] { "SVE", "MAP" }.All(e => File.ReadAllBytes($"{OpenCiv1Game.ResourcePath}CIVIL8.{e}").AsSpan()
+					.SequenceEqual(File.ReadAllBytes($"{OpenCiv1Game.ResourcePath}CIVIL9.{e}")));
+				bool same = sameFile && before.Length == after.Length && difference == null;
+				passed &= same;
+				Console.WriteLine($"world {world}, turn {saved.GameData.TurnCount}: {(same ? "same" : "DIFFERENT")} ({before.Length} things compared, " +
+					$"{(sameFile ? "same file" : "another file")}{(difference == null ? "" : $", {difference}")}) {loaded.LoadAndSave.ReadGameInfoFromFile("CIVIL8.SVE", out _).Trim()}");
+			}
+
+			return passed ? 0 : 1;
+
+			static string[] Lines(GameData data)
+			{
+				List<string> lines = [$"spaceships {data.SpaceshipFlags:x}", $"active {data.ActiveCivilizations:x}", $"discoverers {string.Join(" ", data.TechnologyFirstDiscoveredBy)}"];
+
+				foreach (City city in data.Cities.Where(c => c.Status != CityStatusEnum.Invalid))
+					lines.Add($"city {city.ID} {city.PlayerID} {city.NameID} {city.ActualSize} trade {string.Join(" ", city.TradeCityIDs)} built {city.ImprovementFlags:x}");
+
+				for (int i = 0; i < data.PlayerCount; i++)
+				{
+					Player player = data.Players[i];
+					lines.Add($"player {i} {player.Nation} {player.Coins} {player.Ranking} {string.Join(" ", player.Diplomacy.Select(d => (int)d))} {string.Join(" ", player.UnitsDestroyed)}");
+
+					foreach (Unit unit in player.Units.Take(128).Where(u => u.UnitType != UnitTypeEnum.None))
+						lines.Add($"unit {i} {unit.ID} {unit.UnitType} {unit.Position} home {unit.HomeCityID} seen {unit.VisibleByPlayer:x} next {unit.NextUnitID}");
+				}
+
+				for (int x = 0; x < 80; x++)
+				{
+					for (int y = 0; y < 50; y++)
+						lines.Add($"square {x} {y}: {data.MapVisibility[x, y]:x} {data.Map.GetPixel(x + 80, y)} {data.Map.GetPixel(x + 160, y)}");
+				}
+
+				return lines.ToArray();
+			}
+		}
+
 		private static Result Play(int seed, int civilizations, int difficulty, int turns, Func<int, string?> botOf)
 		{
 			OpenCiv1Game game = new(null!);
 			GameData data = game.GameData;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i <= civilizations; i++)
 			{
 				if (botOf(i) is string name)
 					game.Bots[i] = BotList.Create(name);
@@ -184,7 +257,7 @@ namespace OpenCiv1.Arena
 					Add((int)city.Status * 65536 + city.ActualSize * 256 + city.CurrentProductionID);
 			}
 
-			Seat[] seats = Enumerable.Range(0, 8).Select(i => Describe(game, i)).ToArray();
+			Seat[] seats = Enumerable.Range(0, data.PlayerCount).Select(i => Describe(game, i)).ToArray();
 			bool bySpaceship = game.BotsSpaceWinner > 0;
 			int winner = bySpaceship ? game.BotsSpaceWinner : Enumerable.Range(1, civilizations).MaxBy(i => seats[i].Score);
 

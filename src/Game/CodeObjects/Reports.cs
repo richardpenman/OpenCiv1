@@ -56,7 +56,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].PlayerID == this.parent.GameData.HumanPlayerID)
 					{
@@ -115,7 +115,7 @@ namespace OpenCiv1
 
 								// Instruction address 0x0000:0x02a2, size: 5
 								this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle,
-									cellX, cellY, 4, 4, this.parent.Array_1946_PlayerColours[cityPlayerID]);
+									cellX, cellY, 4, 4, this.parent.PlayerMapColours[cityPlayerID]);
 							}
 						}
 						else
@@ -137,7 +137,7 @@ namespace OpenCiv1
 
 									// Instruction address 0x0000:0x02a2, size: 5
 									this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, cellX, cellY, 3, 3, 
-										this.parent.Array_1946_PlayerColours[unitPlayerID]);
+										this.parent.PlayerMapColours[unitPlayerID]);
 								}
 							}
 						}
@@ -162,41 +162,45 @@ namespace OpenCiv1
 			// function body
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
 
-			// Instruction address 0x0000:0x03d2, size: 5
-			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 4);
-
-			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
+			// (seven civilizations fill the screen: a big game has two pages)
+			for (int first = 1; first < this.parent.GameData.PlayerCount; first += 7)
 			{
-				// Instruction address 0x0000:0x03f9, size: 5
-				this.parent.DrawTools.DrawStringWithShadowToScreen0(
-					this.parent.GameData.Players[i].Nationality, i * 40, 8, this.parent.Array_1946_PlayerColours[i]);
+				// Instruction address 0x0000:0x03d2, size: 5
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 4);
 
-				// Instruction address 0x0000:0x0411, size: 5
-				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, i * 40, 16, this.parent.Array_d4ce[64 + (i * 32)]);
-			}
-
-			for (int i = 1; i < 15; i++)
-			{
-				int y = 24 + i * 8;
-
-				// Instruction address 0x0000:0x054e, size: 5
-				this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Continents[i].Size}", 8, y, 0);
-
-				for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
+				for (int i = first; i < first + 7; i++)
 				{
-					if (this.parent.GameData.Players[j].Continents[i].Attack != 0)
+					// Instruction address 0x0000:0x03f9, size: 5
+					this.parent.DrawTools.DrawStringWithShadowToScreen0(
+						this.parent.GameData.Players[i].Nationality, (i - first + 1) * 40, 8, this.parent.PlayerTextColours[i]);
+
+					// Instruction address 0x0000:0x0411, size: 5
+					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, (i - first + 1) * 40, 16, this.parent.Array_d4ce[64 + (i * 32)]);
+				}
+
+				for (int i = 1; i < 15; i++)
+				{
+					int y = 24 + i * 8;
+
+					// Instruction address 0x0000:0x054e, size: 5
+					this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Continents[i].Size}", 8, y, 0);
+
+					for (int j = first; j < first + 7; j++)
 					{
-						// Instruction address 0x0000:0x04f4, size: 5
-						this.parent.DrawTools.DrawStringToScreen0(
-							$"{this.parent.GameData.Players[j].Continents[i].Defense}/{this.parent.GameData.Players[j].Continents[i].Attack}/" +
-								$"{this.parent.GameData.Players[j].Continents[i].CityCount}",
-							j * 40, y, this.parent.Array_1946_PlayerColours[j]);
+						if (this.parent.GameData.Players[j].Continents[i].Attack != 0)
+						{
+							// Instruction address 0x0000:0x04f4, size: 5
+							this.parent.DrawTools.DrawStringToScreen0(
+								$"{this.parent.GameData.Players[j].Continents[i].Defense}/{this.parent.GameData.Players[j].Continents[i].Attack}/" +
+									$"{this.parent.GameData.Players[j].Continents[i].CityCount}",
+								(j - first + 1) * 40, y, this.parent.PlayerTextColours[j]);
+						}
 					}
 				}
-			}
 
-			// Instruction address 0x0000:0x055e, size: 5
-			this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
+				// Instruction address 0x0000:0x055e, size: 5
+				this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
+			}
 
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
 		}
@@ -238,20 +242,20 @@ namespace OpenCiv1
 
 			int maximumScoreValue = 50;
 
-			for (int i = 1; i < 9; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0 || i <= this.parent.GameData.AIOpponentCount + 1)
 				{
 					// Instruction address 0x0000:0x070b, size: 5
 					this.parent.DrawTools.DrawStringToScreen0(
-						this.parent.GameData.Players[i].Nationality, 8, (i * 8) + 4, this.parent.Array_1946_PlayerColours[i]);
+						this.parent.GameData.Players[i].Nationality, 8, (i * 8) + 4, this.parent.PlayerTextColours[i]);
 
 					// The graph keeps one value every 4 turns for at most 150 values, as drawn below
 					for (int j = 0; this.parent.GameData.TurnCount / 4 > j && j < 150; j++)
 					{
-						if (maximumScoreValue < this.parent.GameData.ScoreGraphData[j * 8 + i])
+						if (maximumScoreValue < this.parent.GameData.ScoreGraphData[j * this.parent.GameData.PlayerCount + i])
 						{
-							maximumScoreValue = this.parent.GameData.ScoreGraphData[j * 8 + i];
+							maximumScoreValue = this.parent.GameData.ScoreGraphData[j * this.parent.GameData.PlayerCount + i];
 						}
 					}
 				}
@@ -272,11 +276,11 @@ namespace OpenCiv1
 						if (j < 150)
 						{
 							int endX = j * 2;
-							int endY = (180 * this.parent.GameData.ScoreGraphData[j * 8 + i]) / maximumScoreValue;
+							int endY = (180 * this.parent.GameData.ScoreGraphData[j * this.parent.GameData.PlayerCount + i]) / maximumScoreValue;
 
 							// Instruction address 0x0000:0x0785, size: 5
 							this.parent.Graphics.F0_VGA_0599_DrawLine(this.parent.Var_aa_Screen0_Rectangle,
-								startX + 4, 192 - startY, endX + 4, 192 - endY, this.parent.Array_1946_PlayerColours[i]);
+								startX + 4, 192 - startY, endX + 4, 192 - endY, this.parent.PlayerTextColours[i]);
 
 							startX = endX;
 							startY = endY;
@@ -325,10 +329,10 @@ namespace OpenCiv1
 					}
 
 					int wonderCityID = this.parent.GameData.WonderCityID[i];
-					int wonderPlayerID = (wonderCityID < 0 || wonderCityID > 127) ? -1 : this.parent.GameData.Cities[wonderCityID].PlayerID;
+					int wonderPlayerID = (wonderCityID < 0 || wonderCityID >= this.parent.GameData.Cities.Length) ? -1 : this.parent.GameData.Cities[wonderCityID].PlayerID;
 					string wonderText;
 
-					if (this.parent.GameData.WonderCityID[i] != 128)
+					if (this.parent.GameData.WonderCityID[i] != this.parent.GameData.Cities.Length)
 					{
 						/*if (i < 8)
 						{
@@ -349,7 +353,7 @@ namespace OpenCiv1
 					}
 
 					// Instruction address 0x0000:0x08a9, size: 5
-					this.parent.DrawTools.DrawRectangle(8, y, 303, 15, this.parent.Array_1946_PlayerColours[wonderPlayerID]);
+					this.parent.DrawTools.DrawRectangle(8, y, 303, 15, this.parent.PlayerTextColours[wonderPlayerID]);
 
 					// Instruction address 0x0000:0x08c8, size: 5
 					this.parent.CityWorker.F0_1d12_7045_DrawWonderOrImprovement(i + 24, 16, y + 3);
@@ -403,7 +407,7 @@ namespace OpenCiv1
 				playerGrades[i] = 0;
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID != -1 && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -472,8 +476,9 @@ namespace OpenCiv1
 
 					if (selectedPlayerID != -1)
 					{
-						if (this.parent.GlobalPreferences.Debug.DebugMode || this.parent.GameData.DifficultyLevel == 0 || selectedPlayerID == this.parent.GameData.HumanPlayerID ||
-							this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Diplomacy[selectedPlayerID].HasFlag(DiplomacyFlagsEnum.EmbassyEstablished))
+						// (only the first seven are named)
+						if (rank < reportGrades.Length && (this.parent.GlobalPreferences.Debug.DebugMode || this.parent.GameData.DifficultyLevel == 0 || selectedPlayerID == this.parent.GameData.HumanPlayerID ||
+							this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Diplomacy[selectedPlayerID].HasFlag(DiplomacyFlagsEnum.EmbassyEstablished)))
 						{
 							// Instruction address 0x0000:0x0ca5, size: 5
 							this.parent.CommonTools.WaitTimer(60);
@@ -484,7 +489,7 @@ namespace OpenCiv1
 								128, y - 13);
 
 							// Instruction address 0x0000:0x0ce8, size: 5
-							this.parent.DrawTools.DrawRectangle(8, y, 303, 15, this.parent.Array_1946_PlayerColours[selectedPlayerID]);
+							this.parent.DrawTools.DrawRectangle(8, y, 303, 15, this.parent.PlayerTextColours[selectedPlayerID]);
 
 							// Instruction address 0x0000:0x0d03, size: 5
 							this.parent.DrawTools.DrawStringToScreen0(
@@ -494,7 +499,7 @@ namespace OpenCiv1
 							y += 24;
 						}
 
-						this.parent.GameData.Players[selectedPlayerID].HistoryRankingScore += (short)(7 - rank);
+						this.parent.GameData.Players[selectedPlayerID].HistoryRankingScore += (short)Math.Max(7 - rank, 0);
 
 						rank++;
 
@@ -574,7 +579,7 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -976,7 +981,7 @@ namespace OpenCiv1
 
 					// Instruction address 0x0000:0x1b4a, size: 5
 					this.parent.DrawTools.DrawStringToScreen0(
-						stats, 318 - this.parent.DrawTools.GetStringWidth(stats), Math.Abs(y), this.parent.Array_1946_PlayerColours[selectedPlayerID]);
+						stats, 318 - this.parent.DrawTools.GetStringWidth(stats), Math.Abs(y), this.parent.PlayerTextColours[selectedPlayerID]);
 				}
 			}
 		}
@@ -998,7 +1003,7 @@ namespace OpenCiv1
 				cityScores[i] = -1;
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -1053,7 +1058,7 @@ namespace OpenCiv1
 					this.parent.DrawTools.DrawCenteredStringToScreen0(
 						$"{i + 1}. {this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} " +
 						$"({this.parent.GameData.Players[this.parent.GameData.Cities[cityID].PlayerID].Nationality})", 160, y + 3,
-						this.parent.Array_1946_PlayerColours[this.parent.GameData.Cities[cityID].PlayerID]);
+						this.parent.PlayerTextColours[this.parent.GameData.Cities[cityID].PlayerID]);
 
 					// Instruction address 0x0000:0x0b9d, size: 5
 					this.parent.CityWorker.F0_1d12_0045_ProcessCityState(cityID, -1);
@@ -1081,7 +1086,7 @@ namespace OpenCiv1
 					}
 
 					// Instruction address 0x0000:0x0c4b, size: 5
-					this.parent.DrawTools.DrawRectangle(8, y, 303, 25, this.parent.Array_1946_PlayerColours[this.parent.GameData.Cities[cityID].PlayerID]);
+					this.parent.DrawTools.DrawRectangle(8, y, 303, 25, this.parent.PlayerTextColours[this.parent.GameData.Cities[cityID].PlayerID]);
 
 					y += 32;
 				}
@@ -1329,13 +1334,13 @@ namespace OpenCiv1
 					{
 						if (j != playerID)
 						{
-							xPosition += 28;
+							xPosition += this.parent.GameData.IsBigGame ? 16 : 28;
 
 							if (this.parent.GameData.Players[j].LostUnits[i] > 0)
 							{
 								// Instruction address 0x0000:0x07a2, size: 5
 								this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Players[j].LostUnits[i]}",
-									xPosition, yPosition, this.parent.Array_1946_PlayerColours[j]);
+									xPosition, yPosition, this.parent.PlayerTextColours[j]);
 							}
 						}
 					}
@@ -1345,7 +1350,7 @@ namespace OpenCiv1
 			}
 
 			// Instruction address 0x0000:0x07e0, size: 5
-			this.parent.DrawTools.DrawRectangle(100, 25, 18, yPosition - 25, this.parent.Array_1946_PlayerColours[this.parent.GameData.HumanPlayerID]);
+			this.parent.DrawTools.DrawRectangle(100, 25, 18, yPosition - 25, this.parent.PlayerTextColours[this.parent.GameData.HumanPlayerID]);
 
 			this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
 
@@ -1397,7 +1402,7 @@ namespace OpenCiv1
 
 			int yPosition = 40;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{
@@ -1553,17 +1558,44 @@ namespace OpenCiv1
 			// function body
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
 
+			// The original's report has 7 civilizations with room for two lines of treaties and wars each. In a big game there are
+			// 5 on a page, with three lines
+			int rowHeight = this.parent.GameData.IsBigGame ? 32 : 24;
+			int rowsPerPage = this.parent.GameData.IsBigGame ? 5 : 7;
+			int firstPlayerID = 1;
+
+			while (firstPlayerID < this.parent.GameData.PlayerCount)
+			{
+				firstPlayerID = ShowIntelligencePage(firstPlayerID, rowHeight, rowsPerPage);
+			}
+
+			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
+		}
+
+		/// <summary>
+		/// Shows a page of the Intelligence report until it is closed
+		/// </summary>
+		/// <returns>The first player of the next page, or the number of players when there is none</returns>
+		private int ShowIntelligencePage(int firstPlayerID, int rowHeight, int rowsPerPage)
+		{
 			F14_0000_001c_DrawReportScreen("INTELLIGENCE REPORT", 1);
 
 			int activePlayerCount = 0;
 			int[] embassyPlayerIDs = new int[this.parent.GameData.PlayerCount];
 			int yPosition = 32;
+			int nextPlayerID = this.parent.GameData.PlayerCount;
 
-			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
+			for (int i = firstPlayerID; i < this.parent.GameData.PlayerCount; i++)
 			{
+				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0 && activePlayerCount == rowsPerPage)
+				{
+					nextPlayerID = i;
+					break;
+				}
+
 				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 				{
-					yPosition = activePlayerCount * 24 + 32;
+					yPosition = activePlayerCount * rowHeight + 32;
 
 					// Instruction address 0x0000:0x1024, size: 5
 					this.parent.Graphics.F0_VGA_0599_DrawLine(this.parent.Var_aa_Screen0_Rectangle, 4, yPosition - 2, 316, yPosition - 2, 9);
@@ -1581,13 +1613,13 @@ namespace OpenCiv1
 							this.parent.DrawTools.DrawStringToScreen0(
 								$"{this.parent.Array_1966_GovernmentNames[(int)this.parent.GameData.Players[i].GovernmentType]}, " +
 								$"{this.parent.GameData.Players[i].Coins}$, {this.parent.GameData.Players[i].UnitCount} units.",
-								160, yPosition, this.parent.Array_1946_PlayerColours[i]);
+								160, yPosition, this.parent.PlayerTextColours[i]);
 						}
 						else
 						{
 							this.parent.DrawTools.DrawStringToScreen0(
 								$"{this.parent.Array_1966_GovernmentNames[(int)this.parent.GameData.Players[i].GovernmentType]}, " +
-								$"{this.parent.GameData.Players[i].Coins}$", 160, yPosition, this.parent.Array_1946_PlayerColours[i]);
+								$"{this.parent.GameData.Players[i].Coins}$", 160, yPosition, this.parent.PlayerTextColours[i]);
 						}
 
 						yPosition += 8;
@@ -1600,6 +1632,12 @@ namespace OpenCiv1
 							{
 								xOffset = 16;
 								yPosition += 8;
+							}
+
+							if (this.parent.GameData.IsBigGame && yPosition >= (activePlayerCount * rowHeight) + 64)
+							{
+								// no room for more than nine
+								break;
 							}
 
 							if (this.parent.GameData.Players[i].Diplomacy[j].HasFlag(DiplomacyFlagsEnum.Peace))
@@ -1634,15 +1672,15 @@ namespace OpenCiv1
 						if (i != this.parent.GameData.HumanPlayerID)
 						{
 							// Instruction address 0x0000:0x0fe3, size: 5
-							this.parent.DrawTools.DrawFilledRectangleWithCenteredText(281, activePlayerCount * 24 + 20, 318, activePlayerCount * 24 + 29,
-								$"INFO{activePlayerCount}", this.parent.Array_1946_PlayerColours[i]);
+							this.parent.DrawTools.DrawFilledRectangleWithCenteredText(281, (activePlayerCount - 1) * rowHeight + 44, 318, (activePlayerCount - 1) * rowHeight + 53,
+								$"INFO{activePlayerCount}", this.parent.PlayerTextColours[i]);
 						}
 
 					}
 					else
 					{
 						// Instruction address 0x0000:0x106b, size: 5
-						this.parent.DrawTools.DrawStringToScreen0("No embassy established.", 96, yPosition, this.parent.Array_1946_PlayerColours[i]);
+						this.parent.DrawTools.DrawStringToScreen0("No embassy established.", 96, yPosition, this.parent.PlayerTextColours[i]);
 
 						embassyPlayerIDs[activePlayerCount] = -1;
 
@@ -1683,7 +1721,7 @@ namespace OpenCiv1
 
 				if (selectedPlayerID == -1 && mouseEvent.Buttons == MouseButtonsEnum.Left && mouseEvent.Position.X > 281)
 				{
-					selectedPlayerID = (mouseEvent.Position.Y - 28) / 24;
+					selectedPlayerID = (mouseEvent.Position.Y - 28) / rowHeight;
 				}
 
 				if (selectedPlayerID >= 0 && selectedPlayerID < activePlayerCount)
@@ -1704,7 +1742,7 @@ namespace OpenCiv1
 				this.parent.CommonTools.ClearKeyboardAndMouseEvents();
 			}
 
-			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
+			return nextPlayerID;
 		}
 
 		/// <summary>
@@ -1786,7 +1824,7 @@ namespace OpenCiv1
 
 			int capitalCityID = -1;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID == playerID &&
 					this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
@@ -1897,7 +1935,7 @@ namespace OpenCiv1
 			int yPosition = 32;
 			int playerCount = 0;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{
@@ -1985,7 +2023,7 @@ namespace OpenCiv1
 
 			int yPosition = 32;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{

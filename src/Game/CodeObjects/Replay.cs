@@ -8,8 +8,8 @@ namespace OpenCiv1
 	{
 		private OpenCiv1Game parent;
 
-		private int[] playerIDs = new int[128];
-		private GPoint[] playerPositions = new GPoint[128];
+		private int[] playerIDs = new int[256];
+		private GPoint[] playerPositions = new GPoint[256];
 		private StreamWriter? replayWriter = null;
 		private bool displayingHailTheConquerorMessage = false;
 
@@ -81,7 +81,7 @@ namespace OpenCiv1
 
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.playerIDs.Length; i++)
 				{
 					this.playerIDs[i] = -1;
 				}
@@ -95,7 +95,11 @@ namespace OpenCiv1
 				{
 					if (i != this.parent.GameData.HumanPlayerID)
 					{
-						if ((this.parent.GameData.PlayerIdentityFlags & (0x1 << i)) != 0)
+						if (this.parent.GameData.IsBigGame)
+						{
+							this.parent.GameData.Players[i].NationalityID = (short)GameData.NationOfPlayer(i);
+						}
+						else if ((this.parent.GameData.PlayerIdentityFlags & (0x1 << i)) != 0)
 						{
 							this.parent.GameData.Players[i].NationalityID = (short)(i + 8);
 						}
@@ -184,7 +188,7 @@ namespace OpenCiv1
 								{
 									if (replayType == 1)
 									{
-										for (int i = 0; i < 128; i++)
+										for (int i = 0; i < this.playerIDs.Length; i++)
 										{
 											if (this.playerIDs[i] == -1)
 											{
@@ -201,7 +205,7 @@ namespace OpenCiv1
 									{
 										GPoint pt = new(positionX, positionY);
 
-										for (int i = 0; i < 128; i++)
+										for (int i = 0; i < this.playerIDs.Length; i++)
 										{
 											if (this.playerPositions[i] == pt)
 											{
@@ -221,7 +225,7 @@ namespace OpenCiv1
 
 									GPoint pt = new(positionX, positionY);
 
-									for (int i = 0; i < 128; i++)
+									for (int i = 0; i < this.playerIDs.Length; i++)
 									{
 										if (this.playerPositions[i] == pt)
 										{
@@ -464,7 +468,7 @@ namespace OpenCiv1
 			distance = 999;
 			int playerPositionIndex = -1;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.playerIDs.Length; i++)
 			{
 				if (this.playerIDs[i] != -1)
 				{
@@ -521,7 +525,7 @@ namespace OpenCiv1
 								{
 									// Instruction address 0x0000:0x0b84, size: 5
 									this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, j * 4, (i * 4) + 4, 4, 4, 
-										this.parent.Array_1946_PlayerColours[this.playerIDs[playerPositionIndex]]);
+										this.parent.PlayerMapColours[this.playerIDs[playerPositionIndex]]);
 								}
 								else
 								{
@@ -561,7 +565,7 @@ namespace OpenCiv1
 					{
 						bool cityFound = false;
 
-						for (int k = 0; k < 128; k++)
+						for (int k = 0; k < this.parent.GameData.Cities.Length; k++)
 						{
 							City city = this.parent.GameData.Cities[k];
 
@@ -824,7 +828,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_1866_250e_AddReplayData({replayID}, {data1})");
 
 			// function body
-			if (this.parent.GameData.ReplayDataLength + 3 < 0x1000)
+			if (this.parent.GameData.ReplayDataLength + 3 < this.parent.GameData.ReplayData.Length)
 			{
 				ushort usTemp = (ushort)((replayID << 12) | ((ushort)this.parent.GameData.TurnCount & 0xfff));
 
@@ -846,7 +850,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_1866_250e_AddReplayData({replayID}, {data1}, {data2})");
 
 			// function body
-			if (this.parent.GameData.ReplayDataLength + 4 < 0x1000)
+			if (this.parent.GameData.ReplayDataLength + 4 < this.parent.GameData.ReplayData.Length)
 			{
 				ushort usTemp = (ushort)((replayID << 12) | ((ushort)this.parent.GameData.TurnCount & 0xfff));
 
@@ -870,7 +874,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_1866_250e_AddReplayData({replayID}, {data1}, {data2}, {data3})");
 
 			// function body
-			if (this.parent.GameData.ReplayDataLength + 5 < 0x1000)
+			if (this.parent.GameData.ReplayDataLength + 5 < this.parent.GameData.ReplayData.Length)
 			{
 				ushort usTemp = (ushort)((replayID << 12) | ((ushort)this.parent.GameData.TurnCount & 0xfff));
 
@@ -896,7 +900,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_1866_250e_AddReplayData({replayID}, {data1}, {data2}, {data3}, {data4})");
 
 			// function body
-			if (this.parent.GameData.ReplayDataLength + 6 < 0x1000)
+			if (this.parent.GameData.ReplayDataLength + 6 < this.parent.GameData.ReplayData.Length)
 			{
 				ushort usTemp = (ushort)((replayID << 12) | ((ushort)this.parent.GameData.TurnCount & 0xfff));
 

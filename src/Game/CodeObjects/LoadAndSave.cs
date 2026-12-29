@@ -83,19 +83,22 @@ namespace OpenCiv1
 			{
 				FileStream reader = new FileStream($"{OpenCiv1Game.ResourcePath}{filename}", FileMode.Open, FileAccess.Read);
 
-				reader.Seek(2, SeekOrigin.Begin);
+				int players = ReadPlayerCount(reader);
+				long start = reader.Position;
+
+				reader.Seek(start + 2, SeekOrigin.Begin);
 				int humanPlayerID = ReadInt16(reader);
 
-				reader.Seek(8, SeekOrigin.Begin);
+				reader.Seek(start + 8, SeekOrigin.Begin);
 				int currentYear = ReadInt16(reader);
 
-				reader.Seek(10, SeekOrigin.Begin);
+				reader.Seek(start + 10, SeekOrigin.Begin);
 				int gameDifficulty = ReadInt16(reader);
 
-				reader.Seek(16 + (humanPlayerID * 14), SeekOrigin.Begin);
+				reader.Seek(start + 16 + (humanPlayerID * 14), SeekOrigin.Begin);
 				string humanPlayerName = ReadString(reader, 14);
 
-				reader.Seek(128 + (humanPlayerID * 12), SeekOrigin.Begin);
+				reader.Seek(start + 16 + (players * 14) + (humanPlayerID * 12), SeekOrigin.Begin);
 				string humanNationName = ReadString(reader, 12);
 
 				reader.Close();
@@ -111,6 +114,37 @@ namespace OpenCiv1
 
 				return " (EMPTY)\n";
 			}
+		}
+
+		// The start of a saved game with more than 7 civilizations. The rest is as in the original's file, with longer tables:
+		// a line for each of the players, and more cities. (A file of the original starts with the turn's number.)
+		private static readonly byte[] BigGameSignature = "OC14"u8.ToArray();
+
+		/// <summary>
+		/// Reads the start of a saved game: how many players it has
+		/// </summary>
+		private static int ReadPlayerCount(Stream reader)
+		{
+			byte[] signature = new byte[BigGameSignature.Length];
+
+			if (reader.Read(signature, 0, signature.Length) == signature.Length && signature.AsSpan().SequenceEqual(BigGameSignature))
+			{
+				return GameData.MaxCivilizations + 1;
+			}
+
+			reader.Seek(0, SeekOrigin.Begin);
+
+			return 8;
+		}
+
+		/// <summary>
+		/// Reads the number of a city: -1 for none, and more than 127 only in a big game
+		/// </summary>
+		public static short ReadCityID(Stream reader, bool bigGame)
+		{
+			byte cityID = ReadUInt8(reader);
+
+			return (bigGame && cityID != 0xff) ? cityID : (sbyte)cityID;
 		}
 
 		/// <summary>
@@ -137,7 +171,7 @@ namespace OpenCiv1
 			}
 
 			this.parent.Var_3484 = -3;
-			this.parent.GameData.SpaceshipFlags &= 0x7ffe;
+			this.parent.GameData.SpaceshipFlags &= this.parent.GameData.IsBigGame ? ~0x1 : 0x7ffe;
 
 			return result;
 		}
@@ -245,6 +279,9 @@ namespace OpenCiv1
 
 				// read sve file
 				FileStream reader = new FileStream($"{OpenCiv1Game.ResourcePath}{filenameWithoutExtension}.SVE", FileMode.Open);
+				this.parent.GameData.SetCivilizations(ReadPlayerCount(reader) - 1);
+				bool bigGame = this.parent.GameData.IsBigGame;
+
 				this.parent.GameData.TurnCount = ReadInt16(reader);
 				this.parent.GameData.HumanPlayerID = ReadInt16(reader);
 				this.parent.GameData.PlayerFlags = ReadInt16(reader);
@@ -254,17 +291,17 @@ namespace OpenCiv1
 				this.parent.GameData.ActiveCivilizations = ReadInt16(reader);
 				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID = ReadInt16(reader);
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[i].Name = ReadString(reader, 14);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[i].Nation = ReadString(reader, 12);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[i].Nationality = ReadString(reader, 11);
 				}
@@ -300,7 +337,7 @@ namespace OpenCiv1
 					this.parent.GameData.Players[i].DiscoveredTechnologyCount = ReadInt16(reader);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 5; j++)
 					{
@@ -321,9 +358,9 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
-					for (int j = 0; j < 8; j++)
+					for (int j = 0; j < this.parent.GameData.PlayerCount; j++)
 					{
 						this.parent.GameData.Players[i].Diplomacy[j] = (DiplomacyFlagsEnum)ReadUInt16(reader);
 					}
@@ -389,7 +426,7 @@ namespace OpenCiv1
 					this.parent.GameData.Players[i].NationalityID = ReadInt16(reader);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -397,7 +434,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -430,7 +467,7 @@ namespace OpenCiv1
 					this.parent.GameData.Continents[i].BuildSiteCount = ReadInt16(reader);
 				}
 
-				for (int i = 0; i < 1200; i++)
+				for (int i = 0; i < this.parent.GameData.ScoreGraphData.Length; i++)
 				{
 					this.parent.GameData.ScoreGraphData[i] = ReadUInt8(reader);
 				}
@@ -442,7 +479,7 @@ namespace OpenCiv1
 
 				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
-					this.parent.GameData.Cities[i] = City.FromStream(i, reader);
+					this.parent.GameData.Cities[i] = City.FromStream(i, reader, bigGame);
 				}
 
 				for (int i = 0; i < 28; i++)
@@ -450,11 +487,11 @@ namespace OpenCiv1
 					this.parent.GameData.Units[i] = UnitDefinition.FromStream(reader);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 128; j++)
 					{
-						this.parent.GameData.Players[i].Units[j] = Unit.FromStream(j, reader);
+						this.parent.GameData.Players[i].Units[j] = Unit.FromStream(j, reader, bigGame);
 					}
 				}
 
@@ -462,11 +499,11 @@ namespace OpenCiv1
 				{
 					for (int j = 0; j < 50; j++)
 					{
-						this.parent.GameData.MapVisibility[i, j] = (ushort)((short)((sbyte)ReadUInt8(reader)));
+						this.parent.GameData.MapVisibility[i, j] = bigGame ? ReadUInt16(reader) : ReadUInt8(reader);
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -474,7 +511,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -482,7 +519,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -490,7 +527,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -503,9 +540,9 @@ namespace OpenCiv1
 					this.parent.GameData.TechnologyFirstDiscoveredBy[i] = ReadInt16(reader);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
-					for (int j = 0; j < 8; j++)
+					for (int j = 0; j < this.parent.GameData.PlayerCount; j++)
 					{
 						this.parent.GameData.Players[i].UnitsDestroyed[j] = ReadInt16(reader);
 					}
@@ -577,7 +614,7 @@ namespace OpenCiv1
 					this.parent.GameData.Players[i].HistoryRankingScore = ReadInt16(reader);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					byte[] buffer = new byte[180];
 					reader.Read(buffer, 0, 180);
@@ -591,7 +628,7 @@ namespace OpenCiv1
 					}
 				}
 
-				this.parent.GameData.SpaceshipFlags = ReadInt16(reader);
+				this.parent.GameData.SpaceshipFlags = bigGame ? (int)ReadUInt32(reader) : ReadUInt16(reader);
 				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].SpaceshipSuccessRate = ReadInt16(reader);
 				this.parent.GameData.AISpaceshipSuccessRate = ReadInt16(reader);
 
@@ -800,6 +837,11 @@ namespace OpenCiv1
 
 				// write sve file
 				FileStream writer = new FileStream($"{OpenCiv1Game.ResourcePath}{filenameWithoutExtension}.SVE", FileMode.Create);
+				bool bigGame = this.parent.GameData.IsBigGame;
+
+				if (bigGame)
+					writer.Write(BigGameSignature, 0, BigGameSignature.Length);
+
 				WriteInt16(writer, this.parent.GameData.TurnCount);
 				WriteInt16(writer, this.parent.GameData.HumanPlayerID);
 				WriteInt16(writer, this.parent.GameData.PlayerFlags);
@@ -809,17 +851,17 @@ namespace OpenCiv1
 				WriteInt16(writer, this.parent.GameData.ActiveCivilizations);
 				WriteInt16(writer, this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID);
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					WriteString(writer, this.parent.GameData.Players[i].Name, 14);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					WriteString(writer, this.parent.GameData.Players[i].Nation, 12);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					WriteString(writer, this.parent.GameData.Players[i].Nationality, 11);
 				}
@@ -855,7 +897,7 @@ namespace OpenCiv1
 					WriteInt16(writer, this.parent.GameData.Players[i].DiscoveredTechnologyCount);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 5; j++)
 					{
@@ -876,9 +918,9 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
-					for (int j = 0; j < 8; j++)
+					for (int j = 0; j < this.parent.GameData.PlayerCount; j++)
 					{
 						WriteUInt16(writer, (ushort)this.parent.GameData.Players[i].Diplomacy[j]);
 					}
@@ -944,7 +986,7 @@ namespace OpenCiv1
 					WriteInt16(writer, this.parent.GameData.Players[i].NationalityID);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -952,7 +994,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -960,7 +1002,7 @@ namespace OpenCiv1
 					}
 				}
 				
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -993,7 +1035,7 @@ namespace OpenCiv1
 					WriteInt16(writer, this.parent.GameData.Continents[i].BuildSiteCount);
 				}
 
-				for (int i = 0; i < 1200; i++)
+				for (int i = 0; i < this.parent.GameData.ScoreGraphData.Length; i++)
 				{
 					writer.WriteByte(this.parent.GameData.ScoreGraphData[i]);
 				}
@@ -1013,11 +1055,11 @@ namespace OpenCiv1
 					this.parent.GameData.Units[i].ToStream(writer);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 128; j++)
 					{
-						this.parent.GameData.Players[i].Units[j].ToStream(writer);
+						this.parent.GameData.Players[i].Units[j].ToStream(writer, bigGame);
 					}
 				}
 
@@ -1025,11 +1067,14 @@ namespace OpenCiv1
 				{
 					for (int j = 0; j < 50; j++)
 					{
-						writer.WriteByte((byte)((sbyte)((short)this.parent.GameData.MapVisibility[i, j])));
+						if (bigGame)
+							WriteUInt16(writer, this.parent.GameData.MapVisibility[i, j]);
+						else
+							writer.WriteByte((byte)this.parent.GameData.MapVisibility[i, j]);
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -1037,7 +1082,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -1045,7 +1090,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -1053,7 +1098,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					for (int j = 0; j < 16; j++)
 					{
@@ -1066,9 +1111,9 @@ namespace OpenCiv1
 					WriteInt16(writer, this.parent.GameData.TechnologyFirstDiscoveredBy[i]);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
-					for (int j = 0; j < 8; j++)
+					for (int j = 0; j < this.parent.GameData.PlayerCount; j++)
 					{
 						WriteInt16(writer, this.parent.GameData.Players[i].UnitsDestroyed[j]);
 					}
@@ -1137,7 +1182,7 @@ namespace OpenCiv1
 					WriteInt16(writer, this.parent.GameData.Players[i].HistoryRankingScore);
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					byte[] buffer = new byte[180];
 
@@ -1152,7 +1197,11 @@ namespace OpenCiv1
 					writer.Write(buffer, 0, 180);
 				}
 
-				WriteInt16(writer, this.parent.GameData.SpaceshipFlags);
+				if (bigGame)
+					WriteUInt32(writer, (uint)this.parent.GameData.SpaceshipFlags);
+				else
+					WriteInt16(writer, (short)this.parent.GameData.SpaceshipFlags);
+
 				WriteInt16(writer, this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].SpaceshipSuccessRate);
 				WriteInt16(writer, this.parent.GameData.AISpaceshipSuccessRate);
 

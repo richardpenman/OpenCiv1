@@ -76,6 +76,7 @@ namespace OpenCiv1
 					CustomAssets.HasReplacement(Path.ChangeExtension(filename1, ".PIC"));
 
 				palette = (replaced || OpenCiv1Game.IsBuiltInPalette(filename)) ? CustomAssets.DefaultPaletteStruct() : CurrentPaletteStruct();
+				PlayerPalette.Apply(palette);
 
 				return;
 			}
@@ -106,6 +107,8 @@ namespace OpenCiv1
 			{
 				GBitmap.ReadPaletteFromPICFile(filename1, out palette);
 			}
+
+			PlayerPalette.Apply(palette);
 		}
 
 		/// <summary>

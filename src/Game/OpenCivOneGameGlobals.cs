@@ -104,6 +104,10 @@ namespace OpenCiv1
 		public CRectangle Var_19e8_Screen2_Rectangle = new CRectangle(2, 0, 0, 319, 199, 0x0, 15, 0, 4, 0, 0);
 
 		public byte[] Array_1946_PlayerColours = { 12, 15, 10, 9, 14, 11, 13, 7 };
+		// for texts and lines: the same, but brighter for the dark colours of a big game
+		public byte[] PlayerTextColours = { 12, 15, 10, 9, 14, 11, 13, 7 };
+		// for the small squares on the maps
+		public byte[] PlayerMapColours = { 12, 15, 10, 9, 14, 11, 13, 7 };
 		public byte[] Array_1956 = { 4, 7, 2, 1, 10, 3, 4, 8 };
 		public string[] Array_1966_GovernmentNames = { "Anarchy", "Despotism", "Monarchy", "Communist", "Republic", "Democratic" };
 
@@ -262,7 +266,7 @@ namespace OpenCiv1
 		public int Var_70ea_MiniMapY = 0;
 #endregion
 
-		public int[] Array_d4ce = new int[320];
+		public int[] Array_d4ce = new int[64 + (16 * 32)];
 		public bool Var_d760_HumanPlayerMessageFlag = false;
 		public bool Var_d76a_EarthMap = false;
 		public int Var_d804 = 0;

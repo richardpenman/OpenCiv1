@@ -361,7 +361,7 @@ namespace OpenCiv1
 				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, left + 1, top + 1, sizeWidth - 1, 9, this.parent.Array_1956[city.PlayerID]);
 				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, left + sizeWidth, top + 1, nameWidth - 1, 9, this.parent.Array_1946_PlayerColours[city.PlayerID]);
 				this.parent.DrawTools.DrawStringToScreen0(size, left + 3, top + 2, 15);
-				this.parent.DrawTools.DrawStringToScreen0(name, left + sizeWidth + 2, top + 2, 0);
+				this.parent.DrawTools.DrawStringToScreen0(name, left + sizeWidth + 2, top + 2, BannerTextColour(city.PlayerID));
 			}
 
 			// the squares the banner covers besides the city's own (to draw again if the city goes)
@@ -402,7 +402,7 @@ namespace OpenCiv1
 
 			GFont font = this.parent.Graphics.GetFont(this.parent.Var_aa_Screen0_Rectangle.FontID);
 			PutText(cells, width, font, size, 3, 2, 15);
-			PutText(cells, width, font, name, sizeWidth + 2, 2, 0);
+			PutText(cells, width, font, name, sizeWidth + 2, 2, BannerTextColour(playerID));
 
 			uint[] pixels = new uint[width * scale * 11 * scale];
 
@@ -418,12 +418,22 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The colour of a city's name on its owner's colour: black, or white on the dark colours of a big game
+		/// </summary>
+		private byte BannerTextColour(int playerID)
+		{
+			Avalonia.Media.Color colour = PlayerPalette.GetColour(this.parent.Array_1946_PlayerColours[playerID]);
+
+			return (byte)((this.parent.GameData.IsBigGame && ((colour.R * 3) + (colour.G * 6) + colour.B) / 10 < 110) ? 15 : 0);
+		}
+
+		/// <summary>
 		/// A colour of the banner, from the game's own palette (not the screen's, which may be another picture's for a
 		/// moment, as the newspaper's when the map is drawn again behind it: the banner would then be drawn black)
 		/// </summary>
 		private static uint BannerColour(byte index)
 		{
-			Avalonia.Media.Color color = GBitmapPalette.DefaultPalette[index];
+			Avalonia.Media.Color color = PlayerPalette.GetColour(index);
 
 			return 0xff000000 | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
 		}
@@ -867,7 +877,7 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -881,7 +891,7 @@ namespace OpenCiv1
 					{
 						// Instruction address 0x2aea:0x0355, size: 3
 						this.parent.Graphics.F0_VGA_0550_SetPixel(this.parent.Var_aa_Screen0_Rectangle.ScreenID, cellXPos, cellYPos + 8,
-							this.parent.Array_1946_PlayerColours[city.PlayerID]);
+							this.parent.PlayerMapColours[city.PlayerID]);
 					}
 				}
 			}
@@ -1690,14 +1700,31 @@ namespace OpenCiv1
 			this.gameData.Map.SetPixel(this.AdjustXPosition(x), y, (byte)this.parent.TerrainTypeToPixelValues[(int)terrainType]);
 		}
 
+		/// <summary>
+		/// The land's owner (0 to 7), or for land without an owner how good a city would be there (8 to 15).
+		/// The players from 8 on have 24 to 30: see LandOwner.
+		/// </summary>
 		public int GetPlayerLandOwnership(int x, int y)
 		{
 			return this.gameData.Map.GetPixel(80 + this.AdjustXPosition(x), y);
 		}
 
+		/// <summary>
+		/// The player that owns the land, from the value of GetPlayerLandOwnership, or -1 for land without an owner
+		/// </summary>
+		public static int LandOwner(int ownership) => (ownership < 8) ? ownership : (ownership < 16) ? -1 : ownership - 16;
+
 		public void SetPlayerLandOwnership(int x, int y, int playerID)
 		{
-			this.gameData.Map.SetPixel(80 + this.AdjustXPosition(x), y, (byte)playerID);
+			this.gameData.Map.SetPixel(80 + this.AdjustXPosition(x), y, (byte)((playerID < 8) ? playerID : playerID + 16));
+		}
+
+		/// <summary>
+		/// The land has no owner: how good a city would be there (8 to 15)
+		/// </summary>
+		public void SetLandRating(int x, int y, int rating)
+		{
+			this.gameData.Map.SetPixel(80 + this.AdjustXPosition(x), y, (byte)rating);
 		}
 
 		/// <summary>
@@ -1711,7 +1738,7 @@ namespace OpenCiv1
 			x = AdjustXPosition(x);
 
 			// function body
-			return (this.gameData.Map.GetPixel(x + 160, y) & 0x7);
+			return GameData.UnpackPlayer(this.gameData.Map.GetPixel(x + 160, y));
 		}
 
 		/// <summary>
@@ -1729,7 +1756,7 @@ namespace OpenCiv1
 			ushort oldValue = this.gameData.Map.GetPixel(x + 160, y);
 
 			// Instruction address 0x2aea:0x13c0, size: 3
-			this.gameData.Map.SetPixel(x + 160, y, (byte)((oldValue & 0x8) | playerID), 0);
+			this.gameData.Map.SetPixel(x + 160, y, (byte)((oldValue & 0x8) | GameData.PackPlayer(playerID)), 0);
 		}
 
 		/// <summary>
@@ -1756,7 +1783,7 @@ namespace OpenCiv1
 			}
 		
 			// Instruction address 0x2aea:0x140b, size: 3
-			this.gameData.Map.SetPixel(x + 160, y, (byte)(playerID | 0x8));
+			this.gameData.Map.SetPixel(x + 160, y, (byte)(GameData.PackPlayer(playerID) | 0x8));
 		}
 
 		/// <summary>
@@ -1781,7 +1808,7 @@ namespace OpenCiv1
 			else
 			{
 				// Instruction address 0x2aea:0x144f, size: 3
-				this.gameData.Map.SetPixel(x + 160, y, (byte)playerID);
+				this.gameData.Map.SetPixel(x + 160, y, (byte)GameData.PackPlayer(playerID));
 			}
 		}
 
@@ -1836,7 +1863,7 @@ namespace OpenCiv1
 
 			if ((value & 8) != 0)
 			{
-				value &= 0x7;
+				value = GameData.UnpackPlayer(value);
 			}
 			else
 			{
@@ -1855,7 +1882,7 @@ namespace OpenCiv1
 		{
 			// function body
 			// Instruction address 0x2aea:0x1539, size: 3
-			this.gameData.Map.SetPixel(x + 160, y, (byte)((this.gameData.Map.GetPixel(x + 160, y) & 0x7) | 0x8), 0);
+			this.gameData.Map.SetPixel(x + 160, y, (byte)(this.gameData.Map.GetPixel(x + 160, y) | 0x8), 0);
 		}
 
 		/// <summary>
@@ -2050,7 +2077,7 @@ namespace OpenCiv1
 
 			// function body
 			// Instruction address 0x2aea:0x1768, size: 3
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -2442,7 +2469,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2dc4_00ba({x}, {y})");
 
 			// function body
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -2479,7 +2506,7 @@ namespace OpenCiv1
 			int minDistance = 999;
 			int cityID = -1;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
