@@ -226,7 +226,7 @@ namespace OpenCiv1
 			this.AIPlayerFlags ^= 0x1 << playerID;
 			this.MakeContactWithPlayer = false;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if ((this.parent.GameData.Players[playerID].Diplomacy[i] & (DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Peace)) == DiplomacyFlagsEnum.Contact)
 				{
@@ -243,7 +243,7 @@ namespace OpenCiv1
 				int playerAttackStrength = 0;
 				UnitStrategyTypeEnum oldStrategy = this.parent.GameData.Players[playerID].Continents[i].Strategy;
 
-				for (int j = 1; j < 8; j++)
+				for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 				{
 					if (this.parent.GameData.Players[j].Continents[i].Attack != 0)
 					{
@@ -2534,7 +2534,7 @@ namespace OpenCiv1
 			int cityX = this.parent.GameData.Cities[cityID].Position.X;
 			int cityY = this.parent.GameData.Cities[cityID].Position.Y;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (i != this.parent.GameData.HumanPlayerID && !this.parent.GameData.Players[i].Diplomacy[this.parent.GameData.HumanPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
 				{

@@ -228,7 +228,7 @@ namespace OpenCiv1
 			// play against a bot (see tests/Arena/README.md)
 			if (Environment.GetEnvironmentVariable("OPENCIV1_BOT") is string bot && bot.Length > 0)
 			{
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.GameData.PlayerCount; i++)
 				{
 					this.Bots[i] = global::OpenCiv1.Bots.BotList.Create(bot);
 				}

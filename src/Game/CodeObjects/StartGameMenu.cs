@@ -215,7 +215,7 @@ namespace OpenCiv1
 			// the world may still be in the making (see MapInitAndIntro.StartNewMap)
 			this.parent.MapInitAndIntro.WaitForNewMap();
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				F5_0000_07c7_InitPlayerData(i);
 			}
@@ -234,7 +234,7 @@ namespace OpenCiv1
 
 			this.parent.GameData.PlayerIdentityFlags = 0;
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (this.parent.GameData.Players[i].NationalityID >= 8)
 				{
@@ -332,7 +332,7 @@ namespace OpenCiv1
 				this.parent.GameData.WonderCityID[i] = -1;
 			}
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				this.parent.GameData.Players[i].NationalityID = -1;
 
@@ -403,7 +403,7 @@ namespace OpenCiv1
 			if (humanSeat != 0)
 				this.parent.GameData.Players[humanSeat].NationalityID = (short)humanSeat;
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				F5_0000_07c7_InitPlayerData(i);
 			}
@@ -423,7 +423,7 @@ namespace OpenCiv1
 
 			this.parent.GameData.PlayerIdentityFlags = 0;
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (this.parent.GameData.Players[i].NationalityID >= 8)
 				{
@@ -462,7 +462,7 @@ namespace OpenCiv1
 					this.parent.GameData.Players[playerID].Continents[i].Strategy = 0;
 					cityCount[i] = 0;
 
-					for (int j = 1; j < 8; j++)
+					for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 					{
 						cityCount[i] += this.parent.GameData.Players[j].Continents[i].CityCount;
 					}
@@ -496,13 +496,13 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x08ff, size: 5
 				this.parent.AIEngine.ClearPlayerContinentPolicies(playerID);
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[playerID].Diplomacy[i] = DiplomacyFlagsEnum.None;
 					this.parent.GameData.Players[i].Diplomacy[playerID] = DiplomacyFlagsEnum.None;
 				}
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[playerID].UnitsDestroyed[i] = 0;
 				}
@@ -518,8 +518,8 @@ namespace OpenCiv1
 					{
 						// Instruction address 0x0000:0x0967, size: 5
 						if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, (TechnologyAdvanceEnum)i) &&
-							(this.parent.GameData.TechnologyFirstDiscoveredBy[i] & 0x7) != 0 &&
-							(this.parent.GameData.TechnologyFirstDiscoveredBy[i] & 0x7) != this.parent.GameData.HumanPlayerID &&
+							this.parent.GameData.GetFirstDiscoverer(i) != 0 &&
+							this.parent.GameData.GetFirstDiscoverer(i) != this.parent.GameData.HumanPlayerID &&
 							this.parent.GameRNG.Next(2) == 0)
 						{
 							// Instruction address 0x0000:0x09b2, size: 5
@@ -550,7 +550,7 @@ namespace OpenCiv1
 										flag = false;
 									}
 
-									for (int i = 0; i < 8; i++)
+									for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 									{
 										if (i != playerID && this.parent.GameData.Players[i].NationalityID == this.parent.GameData.Players[playerID].NationalityID)
 										{
@@ -819,10 +819,10 @@ namespace OpenCiv1
 		private void F5_0000_0fe6_CompensatePoorStarts()
 		{
 			GameData data = this.parent.GameData;
-			int[] ratings = new int[8];
+			int[] ratings = new int[this.parent.GameData.PlayerCount];
 			int bestRating = 0;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (data.Players[i].Units[0].UnitType == UnitTypeEnum.None)
 					continue;
@@ -831,7 +831,7 @@ namespace OpenCiv1
 				int groupID = this.parent.MapManagement.F0_2aea_1942_GetGroupID(start.X, start.Y);
 				int nearest = int.MaxValue;
 
-				for (int j = 1; j < 8; j++)
+				for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 				{
 					GPoint other = data.Players[j].Units[0].Position;
 
@@ -868,7 +868,7 @@ namespace OpenCiv1
 				bestRating = Math.Max(bestRating, ratings[i]);
 			}
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (data.Players[i].Units[0].UnitType == UnitTypeEnum.None)
 					continue;
@@ -1052,7 +1052,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x19aa, size: 5
 			this.parent.Var_df0c = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 176, 128, 20, 9);
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				// Instruction address 0x0000:0x1a32, size: 5
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 160, 320, 32, this.parent.Var_19d4_Screen1_Rectangle, 0, 128);

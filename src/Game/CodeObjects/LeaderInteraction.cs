@@ -237,7 +237,7 @@ namespace OpenCiv1
 
 			int breakTreatyWithPlayerID = -1;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (i != visitingPlayerID)
 				{
@@ -849,9 +849,9 @@ namespace OpenCiv1
 							// Instruction address 0x0000:0x13b6, size: 5
 							attackPlayerText.Append("You must attack the evil:\n ");
 
-							int[] attackPlayers = new int[8];
+							int[] attackPlayers = new int[this.parent.GameData.PlayerCount];
 
-							for (int i = 1, j = 0; i < 8; i++)
+							for (int i = 1, j = 0; i < this.parent.GameData.PlayerCount; i++)
 							{
 								if (i != visitingPlayerID && i != playerID && (this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 								{

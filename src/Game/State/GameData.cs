@@ -34,6 +34,18 @@ namespace OpenCiv1
 		// Players
 		public Player[] Players = new Player[8];
 
+		/// <summary>
+		/// How many players the game has room for: the barbarians (player 0) and the civilizations
+		/// </summary>
+		public int PlayerCount => this.Players.Length;
+
+		/// <summary>
+		/// The player who discovered an advance first, or 0 when nobody has
+		/// </summary>
+		public int GetFirstDiscoverer(int technologyID) => this.TechnologyFirstDiscoveredBy[technologyID] & 0x7;
+
+		public int GetFirstDiscoverer(TechnologyAdvanceEnum technology) => GetFirstDiscoverer((int)technology);
+
 		// Nations
 		private NationDefinition[] nationTypes =
 		{

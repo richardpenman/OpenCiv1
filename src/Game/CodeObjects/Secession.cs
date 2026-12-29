@@ -24,7 +24,7 @@ namespace OpenCiv1
 
 			int newPlayerID = -1;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (this.parent.GameData.Players[i].UnitCount == 0 && this.parent.GameData.Players[i].CityCount == 0)
 				{

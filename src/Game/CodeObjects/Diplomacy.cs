@@ -57,7 +57,7 @@ namespace OpenCiv1
 				F0_2517_04a1_ChangeCurrentGovernment(playerID, this.parent.GameData.Players[playerID].GovernmentType);
 			}
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (this.parent.GameData.Players[playerID].Diplomacy[i].HasFlag(DiplomacyFlagsEnum.PeaceTreaty) && this.parent.GameRNG.Next(3) == 0)
 				{
@@ -102,7 +102,7 @@ namespace OpenCiv1
 
 			if (playerID != 0 && (this.parent.GameData.TurnCount & 0x1f) == playerID * 4 && playerID != this.parent.GameData.HumanPlayerID)
 			{
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
 					if (this.parent.GameData.Players[playerID].Diplomacy[i].HasFlag(DiplomacyFlagsEnum.EverFought) &&
 						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Diplomacy[i].HasFlag(DiplomacyFlagsEnum.Peace) &&
@@ -330,7 +330,7 @@ namespace OpenCiv1
 				// Instruction address 0x2517:0x070a, size: 5
 				this.parent.Replay.AddReplayData(8, (byte)playerID, (byte)this.parent.GameData.Players[playerID].GovernmentType);
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[playerID].Diplomacy[i] |= DiplomacyFlagsEnum.Vendetta;
 					this.parent.GameData.Players[playerID].Diplomacy[i] ^= DiplomacyFlagsEnum.Vendetta;
@@ -540,7 +540,7 @@ namespace OpenCiv1
 						{
 							int peaceScore = 0;
 
-							for (int i = 1; i < 8; i++)
+							for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 							{
 								if (i != playerID1 && i != playerID2)
 								{

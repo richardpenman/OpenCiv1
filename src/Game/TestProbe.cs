@@ -524,7 +524,7 @@ namespace OpenCiv1
 				json.Append("],\"near\":[");
 				firstItem = true;
 
-				for (int p = 0; p < 8; p++)
+				for (int p = 0; p < game.GameData.PlayerCount; p++)
 				{
 					if (p == human)
 						continue;
@@ -897,7 +897,7 @@ namespace OpenCiv1
 					// units and leaves the game, so taking PLAYER's last city conquers the world (a test tool)
 					int rival = int.Parse(argument, System.Globalization.CultureInfo.InvariantCulture);
 
-					for (int playerID = 1; playerID < 8; playerID++)
+					for (int playerID = 1; playerID < game.GameData.PlayerCount; playerID++)
 					{
 						if (playerID == rival || playerID == game.GameData.HumanPlayerID)
 							continue;
@@ -940,7 +940,7 @@ namespace OpenCiv1
 		/// </summary>
 		public static int AddUnitNextToCity(OpenCiv1Game game, string typeName, int player)
 		{
-			if (!Enum.TryParse(typeName, true, out UnitTypeEnum type) || player < 1 || player > 7)
+			if (!Enum.TryParse(typeName, true, out UnitTypeEnum type) || player < 1 || player >= game.GameData.PlayerCount)
 				return -1;
 
 			int human = game.GameData.HumanPlayerID & 7;

@@ -3398,7 +3398,7 @@ namespace OpenCiv1
 					if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID && this.parent.GameData.DifficultyLevel == 0)
 					{
 						if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID >= 0 &&
-							(this.parent.GameData.TechnologyFirstDiscoveredBy[this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID] & 7) != 0)
+							this.parent.GameData.GetFirstDiscoverer(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID) != 0)
 						{
 							this.parent.GameData.Players[this.Var_6548_PlayerID].ResearchProgress += (short)newResearchPoints;
 						}

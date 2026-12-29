@@ -23,7 +23,7 @@ namespace OpenCiv1
 
 			playerList.Append("Which army?\n ");
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				playerList.Append($"{this.parent.GameData.Players[i].Nationality}\n ");
 			}
@@ -351,7 +351,7 @@ namespace OpenCiv1
 
 			yOffset = 24;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (i != playerID && (this.parent.GameData.Players[playerID].Diplomacy[i] & (DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.Vendetta)) != DiplomacyFlagsEnum.None)
 				{
@@ -398,7 +398,7 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x04e2, size: 5
 				if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, (TechnologyAdvanceEnum)i))
 				{
-					if ((this.parent.GameData.TechnologyFirstDiscoveredBy[i] & 0x7) != playerID)
+					if (this.parent.GameData.GetFirstDiscoverer(i) != playerID)
 					{
 						this.parent.DrawTools.DrawStringToScreen0(this.parent.GameData.TechnologyAdvances[i].Name, 8 + ((column % 3) * 100), yOffset, 7);
 					}
@@ -442,7 +442,7 @@ namespace OpenCiv1
 			{
 				bool playerHasUnits = false;
 
-				for (int j = 1; j < 8; j++)
+				for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 				{
 					if (this.parent.GameData.Players[j].ActiveUnits[i] != 0 || this.parent.GameData.Players[j].UnitsInProduction[i] != 0)
 					{
@@ -465,7 +465,7 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Players[i].Ranking}", (i * 30) + 84, 1, 15);
 
@@ -478,7 +478,7 @@ namespace OpenCiv1
 				{
 					bool anyPlayerHasUnits = false;
 
-					for (int k = 1; k < 8; k++)
+					for (int k = 1; k < this.parent.GameData.PlayerCount; k++)
 					{
 						if (this.parent.GameData.Players[k].ActiveUnits[j] != 0 || this.parent.GameData.Players[k].UnitsInProduction[j] != 0)
 						{
@@ -506,7 +506,7 @@ namespace OpenCiv1
 			// Show destroyed unit statistics
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 4);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				this.parent.DrawTools.DrawStringWithShadowToScreen0(
 					this.parent.GameData.Players[i].Nationality, i * 40, 8, this.parent.Array_1946_PlayerColours[i]);
@@ -517,9 +517,9 @@ namespace OpenCiv1
 					this.parent.GameData.Players[i].Nationality, 4, i * 12 + 32, this.parent.Array_1946_PlayerColours[i]);
 			}
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
-				for (int j = 1; j < 8; j++)
+				for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 				{
 					if (i != j)
 					{

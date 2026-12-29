@@ -35,7 +35,7 @@ namespace OpenCiv1
 
 			// function body
 			int replyTypeSelection = 0;
-			int[] nationalityIDs = new int[8];
+			int[] nationalityIDs = new int[this.parent.GameData.PlayerCount];
 
 			while (replyTypeSelection < 3)
 			{
@@ -86,12 +86,12 @@ namespace OpenCiv1
 					this.playerIDs[i] = -1;
 				}
 
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
 					nationalityIDs[i] = this.parent.GameData.Players[i].NationalityID;
 				}
 
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
 					if (i != this.parent.GameData.HumanPlayerID)
 					{
@@ -394,7 +394,7 @@ namespace OpenCiv1
 						break;
 				}
 
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[i].NationalityID = (short)nationalityIDs[i];
 

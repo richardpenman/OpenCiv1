@@ -1528,7 +1528,7 @@ namespace OpenCiv1
 				case 0x4100:
 					if (this.parent.GlobalPreferences.Debug.DebugMode)
 					{
-						for (int i = 1; i < 8; i++)
+						for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 						{
 							this.parent.ShowDebugDetails.ShowPlayerDetails(i);
 						}

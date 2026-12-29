@@ -886,7 +886,7 @@ namespace OpenCiv1
 
 				if ((this.parent.GameData.SpaceshipFlags & (0x1 << (playerID + 8))) == 0)
 				{
-					for (int i = 1; i < 8; i++)
+					for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 					{
 						if ((this.parent.GameData.SpaceshipFlags & (0x1 << (i + 8))) != 0)
 						{
@@ -921,7 +921,7 @@ namespace OpenCiv1
 
 				nationList.Append("Which nation?\n ");
 
-				for (int local_4 = 1; local_4 < 8; local_4++)
+				for (int local_4 = 1; local_4 < this.parent.GameData.PlayerCount; local_4++)
 				{
 					// Instruction address 0x0000:0x155a, size: 5
 					nationList.Append($"{this.parent.GameData.Players[local_4].Nationality}\n ");

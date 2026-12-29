@@ -36,7 +36,7 @@ namespace OpenCiv1
 			this.parent.Var_6b92 = 0;
 			this.parent.GameData.MaximumTechnologyCount = 0;
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 				{
@@ -69,7 +69,7 @@ namespace OpenCiv1
 				this.parent.CommonTools.PlayTune(1, 0);
 			}
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				Player currentPlayer = this.parent.GameData.Players[i];
 				currentPlayer.Score = 0;
@@ -272,7 +272,7 @@ namespace OpenCiv1
 			{
 				// boost research after AD event
 
-				for (int i = 0; i < 8; i++)
+				for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.Players[i].ResearchProgress *= 2;
 				}
@@ -290,7 +290,7 @@ namespace OpenCiv1
 
 				this.parent.GameData.MaximumTechnologyCount = 0;
 
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
 					this.parent.GameData.MaximumTechnologyCount = Math.Max(this.parent.GameData.MaximumTechnologyCount, this.parent.GameData.Players[i].DiscoveredTechnologyCount);
 				}
@@ -314,7 +314,7 @@ namespace OpenCiv1
 
 				Array.Fill(playerRankings, 0);
 
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
 					if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 					{
@@ -456,7 +456,7 @@ namespace OpenCiv1
 			// ID of player that reached Alpha Centauri
 			int playerIDSpaceVictory = -1;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				// A turn takes several years before 1750 (and two before 1850), so the year of arrival can fall between two turns.
 				// The original only compared for the same year, and such a ship never arrived
@@ -592,7 +592,7 @@ namespace OpenCiv1
 			if ((5 - this.parent.GameData.DifficultyLevel) * 30 <= this.parent.GameData.TurnCount)
 			{
 				if (((this.parent.GameData.TurnCount + 1) & 0x7) == 0 &&
-					(this.parent.GameData.TechnologyFirstDiscoveredBy[(int)TechnologyAdvanceEnum.Automobile] & 0x7) == 0)
+					this.parent.GameData.GetFirstDiscoverer(TechnologyAdvanceEnum.Automobile) == 0)
 				{
 					int x;
 					int y;
@@ -618,7 +618,7 @@ namespace OpenCiv1
 					{
 						UnitTypeEnum unitType;
 
-						if ((this.parent.GameData.TechnologyFirstDiscoveredBy[(int)TechnologyAdvanceEnum.Explosives] & 0x7) == 0)
+						if (this.parent.GameData.GetFirstDiscoverer(TechnologyAdvanceEnum.Explosives) == 0)
 						{
 							unitType = UnitTypeEnum.Legion;
 						}
@@ -685,12 +685,12 @@ namespace OpenCiv1
 
 							this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.TravelersReport;
 
-							if ((this.parent.GameData.TechnologyFirstDiscoveredBy[35] & 7) != 0)
+							if (this.parent.GameData.GetFirstDiscoverer(35) != 0)
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
 									$"Travellers report:\nGuerrilla uprising\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
 							}
-							else if ((this.parent.GameData.TechnologyFirstDiscoveredBy[68] & 7) != 0)
+							else if (this.parent.GameData.GetFirstDiscoverer(68) != 0)
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
 									$"Travellers report:\nNative unrest\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
@@ -709,7 +709,7 @@ namespace OpenCiv1
 						{
 							UnitTypeEnum unitType;
 
-							if ((this.parent.GameData.TechnologyFirstDiscoveredBy[(int)TechnologyAdvanceEnum.Industrialization] & 0x7) == 0)
+							if (this.parent.GameData.GetFirstDiscoverer(TechnologyAdvanceEnum.Industrialization) == 0)
 							{
 								if ((i & 0x4) != 0)
 								{
@@ -764,9 +764,9 @@ namespace OpenCiv1
 			// this.CPU.Log.EnterBlock("F0_1238_0da1()");
 
 			// function body
-			int[] rankingScores = new int[8];
+			int[] rankingScores = new int[this.parent.GameData.PlayerCount];
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				Player player = this.parent.GameData.Players[i];
 
@@ -789,7 +789,7 @@ namespace OpenCiv1
 			
 				int peaceFlags = 0;
 
-				for (int j = 0; j < 8; j++)
+				for (int j = 0; j < this.parent.GameData.PlayerCount; j++)
 				{
 					if ((player.Diplomacy[j] & (DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Peace)) == DiplomacyFlagsEnum.Contact)
 					{
@@ -803,12 +803,12 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				int selectedPlayerID = 0;
 				int highestScore = -1;
 
-				for (int j = 1; j < 8; j++)
+				for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 				{
 					if (highestScore < rankingScores[j])
 					{
@@ -835,7 +835,7 @@ namespace OpenCiv1
 			{
 				this.parent.Var_8078 = 1;
 
-				for (int i = 1; i < 8; i++)
+				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
 					if (i != this.parent.GameData.HumanPlayerID)
 					{
@@ -1840,7 +1840,7 @@ namespace OpenCiv1
 						this.parent.GameData.WonderCityID[i - 24] == -1)
 					{
 						if (this.parent.GameData.GetImprovementType(i).ObsoletesAfterDiscovery != TechnologyAdvanceEnum.None &&
-							(this.parent.GameData.TechnologyFirstDiscoveredBy[(int)this.parent.GameData.GetImprovementType(i).ObsoletesAfterDiscovery] & 7) != 0)
+							this.parent.GameData.GetFirstDiscoverer((int)this.parent.GameData.GetImprovementType(i).ObsoletesAfterDiscovery) != 0)
 						{
 							// Instruction address 0x1ade:0x087e, size: 5
 							improvementTextList.Append("*");
@@ -1981,7 +1981,7 @@ namespace OpenCiv1
 
 				if (playerID == 0)
 				{
-					if ((this.parent.GameData.TechnologyFirstDiscoveredBy[(int)TechnologyAdvanceEnum.Explosives] & 0x7) == 0)
+					if (this.parent.GameData.GetFirstDiscoverer(TechnologyAdvanceEnum.Explosives) == 0)
 					{
 						return 3;
 					}
@@ -2905,7 +2905,7 @@ namespace OpenCiv1
 							this.parent.MenuBoxDialog.ShowDialog(researchText.ToString(), 100, 80);
 						}
 					}
-					else if ((this.parent.GameData.TechnologyFirstDiscoveredBy[(int)technology] & 0x7) == 0 &&
+					else if (this.parent.GameData.GetFirstDiscoverer((int)technology) == 0 &&
 						F0_1ade_22b5_PlayerHasTechnology(playerID1, TechnologyAdvanceEnum.Navigation) &&
 						!F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, technology) &&
 						this.parent.GameRNG.Next(3) == 0 && this.parent.LeaderInteraction.F6_0000_16cd_MeetWithEmissary(playerID1, -1, 0) != -1)
@@ -2994,7 +2994,7 @@ namespace OpenCiv1
 						}
 					}
 
-					if ((this.parent.GameData.TechnologyFirstDiscoveredBy[(int)technology] & 0x7) == 0)
+					if (this.parent.GameData.GetFirstDiscoverer((int)technology) == 0)
 					{
 						this.parent.GameData.TechnologyFirstDiscoveredBy[(int)technology] = (short)playerID1;
 
@@ -3030,7 +3030,7 @@ namespace OpenCiv1
 							{
 								int playerCount = 0;
 
-								for (int i = 1; i < 8; i++)
+								for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 								{
 									// Instruction address 0x1ade:0x2282, size: 3
 									if (F0_1ade_22b5_PlayerHasTechnology(i, technology))

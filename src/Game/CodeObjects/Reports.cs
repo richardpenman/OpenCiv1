@@ -165,7 +165,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x03d2, size: 5
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 4);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				// Instruction address 0x0000:0x03f9, size: 5
 				this.parent.DrawTools.DrawStringWithShadowToScreen0(
@@ -182,7 +182,7 @@ namespace OpenCiv1
 				// Instruction address 0x0000:0x054e, size: 5
 				this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Continents[i].Size}", 8, y, 0);
 
-				for (int j = 1; j < 8; j++)
+				for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 				{
 					if (this.parent.GameData.Players[j].Continents[i].Attack != 0)
 					{
@@ -260,7 +260,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x072b, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("CIVILIZATION POWERGraph", 100, 2, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0 || i <= this.parent.GameData.AIOpponentCount + 1)
 				{
@@ -396,9 +396,9 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x0aac, size: 5
 			this.parent.DrawTools.DrawCenteredStringToScreen0($"'The {reportTypes[reportType]} Leaders in the World'.", 160, 12, 15);
 
-			int[] playerGrades = new int[8];
+			int[] playerGrades = new int[this.parent.GameData.PlayerCount];
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				playerGrades[i] = 0;
 			}
@@ -422,7 +422,7 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				switch (reportType)
 				{
@@ -451,14 +451,14 @@ namespace OpenCiv1
 			int y = 32;
 			int rank = 0;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 				{
 					int maximumGrade = 0;
 					int selectedPlayerID = -1;
 
-					for (int j = 1; j < 8; j++)
+					for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 					{
 						if (playerGrades[j] >= maximumGrade)
 						{
@@ -531,20 +531,20 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x0dd1, size: 5
 			this.parent.DrawTools.DrawCenteredStringToScreen0($"{this.parent.GameData.Players[playerID].Nationality} Demographics", 160, 4, 15);
 
-			int[] cityGrowthCounts = new int[8];
-			int[] happyValues = new int[8];
-			int[] productivityValues = new int[8];
-			int[] populationGrowthValues = new int[8];
-			int[] educationCounts = new int[8];
-			int[] productionValues = new int[8];
-			int[] incomeValues = new int[8];
-			int[] pollutionValues = new int[8];
-			int[] citySizes = new int[8];
-			int[] cityCounts = new int[8];
+			int[] cityGrowthCounts = new int[this.parent.GameData.PlayerCount];
+			int[] happyValues = new int[this.parent.GameData.PlayerCount];
+			int[] productivityValues = new int[this.parent.GameData.PlayerCount];
+			int[] populationGrowthValues = new int[this.parent.GameData.PlayerCount];
+			int[] educationCounts = new int[this.parent.GameData.PlayerCount];
+			int[] productionValues = new int[this.parent.GameData.PlayerCount];
+			int[] incomeValues = new int[this.parent.GameData.PlayerCount];
+			int[] pollutionValues = new int[this.parent.GameData.PlayerCount];
+			int[] citySizes = new int[this.parent.GameData.PlayerCount];
+			int[] cityCounts = new int[this.parent.GameData.PlayerCount];
 
-			int[] rankData = new int[8];
+			int[] rankData = new int[this.parent.GameData.PlayerCount];
 
-			for (int i = 0; i < 8; i++)
+			for (int i = 0; i < this.parent.GameData.PlayerCount; i++)
 			{
 				citySizes[i] = 1;
 				populationGrowthValues[i] = 0;
@@ -628,7 +628,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x0fbb, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Approval Rating:", 8, 24, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = (50 * happyValues[i]) / citySizes[i];
 
@@ -646,7 +646,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x1064, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Population:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				int populationCount = this.parent.GameEngine.GetPlayerPopulationCount(i);
 
@@ -667,7 +667,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x10d8, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("GNP:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = incomeValues[i];
 
@@ -685,7 +685,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x117c, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Mfg. Goods:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = productionValues[i];
 
@@ -703,7 +703,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x121b, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Land Area:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = cityCounts[i];
 
@@ -721,7 +721,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x12c0, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Literacy:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = ((citySizes[i] * 2 + educationCounts[i]) * 2) / citySizes[i];
 
@@ -761,7 +761,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x13f7, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Disease:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = (50 * citySizes[i]) / (citySizes[i] + cityGrowthCounts[i]);
 
@@ -786,7 +786,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x14e2, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Pollution:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = pollutionValues[i];
 				cityGrowthCounts[i] -= (10 * pollutionValues[i]) / citySizes[i];
@@ -805,7 +805,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x1596, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Life Expectancy:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = this.parent.CommonTools.CheckValueRange(cityGrowthCounts[i], 20, 99);
 
@@ -823,7 +823,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x1645, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Family Size:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = ((40 * populationGrowthValues[i]) / citySizes[i]) + 20;
 
@@ -843,7 +843,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x1749, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Military Service:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = (this.parent.GameData.Players[i].UnitCount * 10) / citySizes[i];
 
@@ -861,7 +861,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x17f1, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Annual Income:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (30000 / (this.parent.GameData.Players[i].DiscoveredTechnologyCount + 1) <= incomeValues[i])
 				{
@@ -886,7 +886,7 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x18c9, size: 5
 			this.parent.DrawTools.DrawStringWithShadowToScreen0("Productivity:", 8, yPosition, 15);
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				rankData[i] = (productivityValues[i] * 10) / citySizes[i];
 
@@ -920,7 +920,7 @@ namespace OpenCiv1
 			int maximumValue = -9999;
 			int selectedPlayerID = this.parent.GameData.HumanPlayerID;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 				{
@@ -1194,7 +1194,7 @@ namespace OpenCiv1
 				{
 					// Instruction address 0x0000:0x032f, size: 5
 					this.parent.DrawTools.DrawStringToScreen0(this.parent.GameData.TechnologyAdvances[i].Name, ((column % 3) * 100) + 8, yPosition,
-						(byte)(((this.parent.GameData.TechnologyFirstDiscoveredBy[i] & 0x7) != playerID) ? 11 : 15));
+						(byte)((this.parent.GameData.GetFirstDiscoverer(i) != playerID) ? 11 : 15));
 
 					column++;
 
@@ -1295,7 +1295,7 @@ namespace OpenCiv1
 			{
 				bool untiCategoryHasLosses = false;
 
-				for (int j = 0; j < 8; j++)
+				for (int j = 0; j < this.parent.GameData.PlayerCount; j++)
 				{
 					if (this.parent.GameData.Players[j].LostUnits[i] != 0)
 					{
@@ -1325,7 +1325,7 @@ namespace OpenCiv1
 
 					int xPosition = 104;
 
-					for (int j = 1; j < 8; j++)
+					for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 					{
 						if (j != playerID)
 						{
@@ -1556,10 +1556,10 @@ namespace OpenCiv1
 			F14_0000_001c_DrawReportScreen("INTELLIGENCE REPORT", 1);
 
 			int activePlayerCount = 0;
-			int[] embassyPlayerIDs = new int[8];
+			int[] embassyPlayerIDs = new int[this.parent.GameData.PlayerCount];
 			int yPosition = 32;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 				{
@@ -1594,7 +1594,7 @@ namespace OpenCiv1
 
 						int xOffset = 16;
 
-						for (int j = 1; j < 8; j++)
+						for (int j = 1; j < this.parent.GameData.PlayerCount; j++)
 						{
 							if (xOffset > 240)
 							{
@@ -1825,7 +1825,7 @@ namespace OpenCiv1
 
 			yPosition += 8;
 
-			for (int i = 1; i < 8; i++)
+			for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 			{
 				if (this.parent.GameData.Players[playerID].Diplomacy[i].HasFlag(DiplomacyFlagsEnum.Contact))
 				{

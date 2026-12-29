@@ -712,7 +712,7 @@ namespace OpenCiv1
 			// function body
 			Unit unit;
 
-			if (playerID < 0 || playerID > 7 || unitID < 0 || unitID > 127 ||
+			if (playerID < 0 || playerID >= this.parent.GameData.PlayerCount || unitID < 0 || unitID > 127 ||
 				(unit = this.parent.GameData.Players[playerID].Units[unitID]).UnitType == UnitTypeEnum.None || unit.GoToDestination.X == -1)
 			{
 				return -1;
