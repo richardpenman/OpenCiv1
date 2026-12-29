@@ -69,24 +69,28 @@ namespace OpenCiv1
 
 			if (count != this.Players.Length)
 			{
-				this.Players = new Player[count];
+				Player[] players = new Player[count];
 
 				for (int i = 0; i < count; i++)
 				{
-					this.Players[i] = new Player(count);
+					players[i] = new Player(count);
 				}
+
+				this.Players = players;
 			}
 
 			int cityCount = (count > 8) ? 255 : 128;
 
 			if (cityCount != this.Cities.Length)
 			{
-				this.Cities = new City[cityCount];
+				City[] cities = new City[cityCount];
 
 				for (int i = 0; i < cityCount; i++)
 				{
-					this.Cities[i] = new City(i);
+					cities[i] = new City(i);
 				}
+
+				this.Cities = cities;
 			}
 
 			this.ReplayData = new byte[(count > 8) ? 16384 : 4096];

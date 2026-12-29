@@ -498,6 +498,8 @@ namespace OpenCiv1
 			json.Append($",\"fogOfWar\":{(game.GlobalPreferences.FogOfWar ? "true" : "false")}");
 			json.Append($",\"draws\":{game.GameRNG.Draws}");
 
+			int complete = json.Length;
+
 			try
 			{
 				GameData data = game.GameData;
@@ -560,7 +562,9 @@ namespace OpenCiv1
 			}
 			catch (Exception e)
 			{
-				// the game changes its state while this reads it: the next report will be complete
+				// the game changes its state while this reads it: the next report will be complete, and this one is without
+				// the half of the details that was read
+				json.Length = complete;
 				json.Append($",\"stateError\":{Text(e.Message)}");
 			}
 
