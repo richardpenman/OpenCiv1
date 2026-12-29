@@ -71,7 +71,11 @@ namespace OpenCiv1
 					screen.FillRectangle(new GRectangle(x, y, screen.Width - x, screen.Height - y), 0, PixelWriteModeEnum.Normal);
 				}
 
-				palette = OpenCiv1Game.IsBuiltInPalette(filename) ? CustomAssets.DefaultPaletteStruct() : CurrentPaletteStruct();
+				// (replacement pictures use the built-in palette; the current colours may be black, in the middle of a fade)
+				bool replaced = Path.GetExtension(filename1).Equals(".PAL", StringComparison.OrdinalIgnoreCase) &&
+					CustomAssets.HasReplacement(Path.ChangeExtension(filename1, ".PIC"));
+
+				palette = (replaced || OpenCiv1Game.IsBuiltInPalette(filename)) ? CustomAssets.DefaultPaletteStruct() : CurrentPaletteStruct();
 
 				return;
 			}
