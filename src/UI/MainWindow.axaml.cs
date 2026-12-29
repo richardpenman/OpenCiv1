@@ -676,7 +676,8 @@ namespace OpenCiv1.UI
 
 		private void RedrawScreens(bool forceRedraw)
 		{
-			if (this.game != null)
+			// (a new view of the map is shown when all of it is drawn)
+			if (this.game != null && (forceRedraw || !this.game.IsDrawingMap))
 			{
 				lock (OpenCiv1Game.KeyboardAndMouseLock)
 				{

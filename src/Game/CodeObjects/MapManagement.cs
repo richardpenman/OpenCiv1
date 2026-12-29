@@ -198,6 +198,9 @@ namespace OpenCiv1
 		/// </summary>
 		private int UnexploredAround(int x, int y)
 		{
+			if (y == this.enteredSquare.Y && AdjustXPosition(x) == this.enteredSquare.X)
+				return 0;
+
 			int unexplored = 0;
 			int[] dx = { 0, 1, 1, 1, 0, -1, -1, -1 }, dy = { -1, -1, 0, 1, 1, 1, 0, -1 };
 
@@ -616,11 +619,80 @@ namespace OpenCiv1
 				return;
 			}
 
+			DrawAtOnce(() => DrawWholeMap(playerID, x, y));
+		}
+
+		/// <summary>
+		/// Draws many squares of the map so that the player sees them change together, not one after the other
+		/// (nothing in it may wait for the player)
+		/// </summary>
+		public void DrawAtOnce(Action draw)
+		{
+			lock (OpenCiv1Game.GraphicsLock)
+			{
+				this.parent.IsDrawingMap = true;
+			}
+
+			try
+			{
+				draw();
+			}
+			finally
+			{
+				lock (OpenCiv1Game.GraphicsLock)
+				{
+					this.parent.IsDrawingMap = false;
+				}
+			}
+		}
+
+		// the square a unit of the human player is stepping on, drawn without the darkness of the unexplored land around it
+		private GPoint enteredSquare = OpenCiv1Game.InvalidPosition;
+
+		/// <summary>
+		/// Lights the square that a unit of the human player steps on: at the edge of the known world it is half dark,
+		/// and the unit would walk into the darkness before it sees the land around
+		/// </summary>
+		public void DrawEnteredSquare(int x, int y)
+		{
+			this.enteredSquare = new GPoint(AdjustXPosition(x), y);
+			F0_2aea_11d4_DrawCellWithUnit(x, y);
+			this.enteredSquare = OpenCiv1Game.InvalidPosition;
+		}
+
+		/// <summary>
+		/// Draws the land around a unit of the human player that has just moved (or appeared) and what it sees now, all at once
+		/// </summary>
+		public void DrawSeenLand(int x, int y)
+		{
+			DrawAtOnce(() =>
+			{
+				UpdateSight(true);
+
+				for (int i = 0; i < 49; i++)
+				{
+					int newX = AdjustXPosition(x + this.parent.MoveDirections[i].X);
+					int newY = y + this.parent.MoveDirections[i].Y;
+
+					if (ValidateMapCoordinates(newX, newY) &&
+						(this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
+					{
+						F0_2aea_11d4_DrawCellWithUnit(newX, newY);
+					}
+				}
+			});
+		}
+
+		private void DrawWholeMap(int playerID, int x, int y)
+		{
 			this.parent.Menus.F0_1238_0fea_DrawMainMenu();
 			this.parent.GameEngine.F0_1238_107e_ReportHumanTaxAndPopulation();
 
 			this.parent.Var_d4cc_MapViewX = this.parent.MapManagement.AdjustXPosition(x);
 			this.parent.Var_d75e_MapViewY = this.parent.CommonTools.CheckValueRange(y, 0, 38);
+
+			// the squares of the old view that wait for their finished pictures are drawn over now
+			this.Renderer?.ForgetShown();
 
 			// Another error, the code modified first parameter (playerID) to a
 			// Visibility Mask and that conflicts with other code which expects playerID.

@@ -2256,7 +2256,8 @@ namespace OpenCiv1
 							// Instruction address 0x1403:0x2cb3, size: 5
 							this.parent.MapManagement.F0_1866_16a9_CenterMap(this.parent.GameData.HumanPlayerID, newX, newY);
 							// Instruction address 0x1403:0x2cc4, size: 5
-							this.parent.UnitManagement.F0_1866_1d55_AnimateUnitMove(playerID, unitID, newMoveDirection);
+							this.parent.UnitManagement.F0_1866_1d55_AnimateUnitMove(playerID, unitID, newMoveDirection,
+								playerID == this.parent.GameData.HumanPlayerID);
 						}
 					}
 

@@ -92,6 +92,24 @@ namespace OpenCiv1
 		// Graphics
 		public static readonly object GraphicsLock = new();
 
+		// when the game began to draw the whole map view (Environment.TickCount64), or 0
+		private long mapDrawingSince = 0;
+
+		/// <summary>
+		/// The game is drawing the whole map view: what is on the window stays there until it is finished, or the new map would
+		/// be seen to come in column by column. (Not for long: a very slow drawing is shown as it goes.)
+		/// </summary>
+		public bool IsDrawingMap
+		{
+			get
+			{
+				long since = Volatile.Read(ref this.mapDrawingSince);
+
+				return since != 0 && Environment.TickCount64 - since < 1500;
+			}
+			set => Volatile.Write(ref this.mapDrawingSince, value ? Environment.TickCount64 : 0);
+		}
+
 		// Keyboard
 		public static readonly object KeyboardAndMouseLock = new();
 		private Queue<int> keys = new Queue<int>();

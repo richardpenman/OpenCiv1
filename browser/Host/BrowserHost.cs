@@ -121,17 +121,32 @@ namespace OpenCiv1.Browser
 					if (changed || ++framesSinceRedraw >= 30)
 					{
 						long start = System.Diagnostics.Stopwatch.GetTimestamp();
+						GPoint view = new GPoint(0, 0);
+						bool complete;
 
 						lock (OpenCiv1Game.GraphicsLock)
 						{
-							// cleared before copying: drawing that happens during the copy marks the screen again
-							screen.Modified = false;
-							Render(screen, frame, width);
+							// a new view of the map is shown when all of it is drawn
+							complete = !game.IsDrawingMap;
 
-							if (screen.PresentOffset == 0 && screen.Width * screen.Height == mapMask.Length)
-								screen.CopyMapMask(mapMask);
-							else
-								Array.Clear(mapMask);
+							if (complete)
+							{
+								// cleared before copying: drawing that happens during the copy marks the screen again
+								screen.Modified = false;
+								view = new GPoint(game.Var_d4cc_MapViewX, game.Var_d75e_MapViewY);
+								Render(screen, frame, width);
+
+								if (screen.PresentOffset == 0 && screen.Width * screen.Height == mapMask.Length)
+									screen.CopyMapMask(mapMask);
+								else
+									Array.Clear(mapMask);
+							}
+						}
+
+						if (!complete)
+						{
+							await NextFrame();
+							continue;
 						}
 
 						framesSinceRedraw = 0;
@@ -140,7 +155,7 @@ namespace OpenCiv1.Browser
 						// the map square at the view's top left, and the active unit's (-1, -1 without one): the zoomed map follows them
 						GPoint focus = game.MapFocus;
 						Present((int)frameAddress, width, height, (int)mapAddress, OpenCiv1Game.ScreenWidth,
-							game.Var_d4cc_MapViewX, game.Var_d75e_MapViewY, focus.X, focus.Y);
+							view.X, view.Y, focus.X, focus.Y);
 						framesShown += changed ? 1 : 0;
 						first = false;
 						frames++;

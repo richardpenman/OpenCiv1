@@ -54,7 +54,11 @@ namespace OpenCiv1
 		private readonly AutoResetEvent wake = new(false);
 
 		// roughly painted squares on the screen (where, and with which pixels), to be replaced by their finished pictures
-		private sealed record ShownSquare(int X, int Y, GBitmap Screen, int ScreenX, int ScreenY, uint[] Pixels, int Unexplored, float[]? Light);
+		private sealed record ShownSquare(int X, int Y, GBitmap Screen, int ScreenX, int ScreenY, uint[] Pixels, int Unexplored, float[]? Light)
+		{
+			// the finished picture, kept until all the squares on the screen have theirs
+			public uint[]? Finished { get; set; }
+		}
 
 		private readonly List<ShownSquare> shown = new();
 
@@ -426,7 +430,7 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// A roughly painted square has been put on the screen: the painter finishes it first and swaps it in
+		/// A roughly painted square has been put on the screen: the painter finishes those first and swaps them in, all at once
 		/// </summary>
 		public void Shown(int x, int y, GBitmap screen, int screenX, int screenY, uint[] pixels, int unexplored, float[]? light)
 		{
@@ -437,6 +441,17 @@ namespace OpenCiv1
 			}
 
 			this.wake.Set();
+		}
+
+		/// <summary>
+		/// The whole view is about to be drawn again: nothing on it waits for a finished picture any more
+		/// </summary>
+		public void ForgetShown()
+		{
+			lock (this.shown)
+			{
+				this.shown.Clear();
+			}
 		}
 
 		/// <summary>
@@ -511,27 +526,39 @@ namespace OpenCiv1
 			{
 				while (!this.stopping)
 				{
-					// first the rough squares on the screen
+					// first the rough squares on the screen (not while the game still draws them); when all have their finished
+					// pictures these go on the screen together, or they would be seen to change one after the other
 					ShownSquare? next;
+					ShownSquare[]? ready = null;
 
 					lock (this.shown)
 					{
-						next = this.shown.Count > 0 ? this.shown[0] : null;
+						next = this.shown.Find(item => item.Finished == null);
 
-						if (next != null)
-							this.shown.RemoveAt(0);
+						if (next == null && this.shown.Count > 0 && !game.IsDrawingMap)
+						{
+							ready = this.shown.ToArray();
+							this.shown.Clear();
+						}
 					}
 
 					if (next != null)
 					{
 						busy.Start();
-						uint[] pixels = Finish(map, next.X, next.Y);
+						next.Finished = Dim(FadeToUnexplored(Finish(map, next.X, next.Y), next.Unexplored), next.Light);
 						busy.Stop();
 						count++;
+						continue;
+					}
 
+					if (ready != null)
+					{
 						lock (OpenCiv1Game.GraphicsLock)
 						{
-							next.Screen.ReplaceHiResRegion(next.ScreenX, next.ScreenY, 16, 16, next.Pixels, Dim(FadeToUnexplored(pixels, next.Unexplored), next.Light));
+							foreach (ShownSquare square in ready)
+							{
+								square.Screen.ReplaceHiResRegion(square.ScreenX, square.ScreenY, 16, 16, square.Pixels, square.Finished!);
+							}
 						}
 
 						continue;

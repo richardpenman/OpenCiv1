@@ -174,6 +174,12 @@ namespace OpenCiv1
 						this.parent.MapManagement.F0_2aea_1601_UpdateVisibleCellStatus(newX, newY);
 					}
 				}
+
+				// the new land comes into sight at once; below, square by square with what is found there
+				if (flag)
+				{
+					this.parent.MapManagement.DrawSeenLand(x, y);
+				}
 			}
 
 			for (int i = 1; i < 9; i++)
@@ -1790,12 +1796,19 @@ namespace OpenCiv1
 		/// <param name="playerID"></param>
 		/// <param name="unitID"></param>
 		/// <param name="moveDirection"></param>
-		public void F0_1866_1d55_AnimateUnitMove(int playerID, int unitID, int moveDirection)
+		/// <param name="stays">The unit stays on the screen where it arrives (the caller draws that square again)</param>
+		public void F0_1866_1d55_AnimateUnitMove(int playerID, int unitID, int moveDirection, bool stays = false)
 		{
 			//this.oCPU.Log.EnterBlock($"F0_1866_1d55({playerID}, {unitID}, {moveDirection})");
 
 			// function body
 			GPoint direction = this.parent.MoveDirections[moveDirection];
+
+			if (playerID == this.parent.GameData.HumanPlayerID)
+			{
+				this.parent.MapManagement.DrawEnteredSquare(this.parent.GameData.Players[playerID].Units[unitID].Position.X + direction.X,
+					this.parent.GameData.Players[playerID].Units[unitID].Position.Y + direction.Y);
+			}
 
 			// Instruction address 0x1866:0x1dae, size: 5
 			if (this.parent.MapManagement.F0_2aea_03ba_DrawCell(this.parent.GameData.Players[playerID].Units[unitID].Position.X,
@@ -1833,6 +1846,9 @@ namespace OpenCiv1
 						// Instruction address 0x1866:0x1f16, size: 5
 						this.parent.CommonTools.WaitTimer(1);
 
+						if (stays && i == 16)
+							break;
+
 						int newX = mapX + direction.X * i;
 						int newY = mapY + direction.Y * i;
 
@@ -1851,6 +1867,9 @@ namespace OpenCiv1
 
 						// Instruction address 0x1866:0x1f16, size: 5
 						this.parent.CommonTools.WaitTimer(1);
+
+						if (stays && i == 16)
+							break;
 
 						int newX = mapX + direction.X * i;
 						int newY = mapY + direction.Y * i;
