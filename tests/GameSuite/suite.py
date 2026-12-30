@@ -649,9 +649,9 @@ def write_png(path, width, height, rgb):
 # Each takes a fresh Game (no saved games) and raises Failure when something is wrong.
 
 # Earth start squares (map squares of the replacement Earth map) by nationality ID, see ReplacementEarthStarts
-EARTH_STARTS = {1: ('Romans', 35, 17), 2: ('Babylonians', 45, 22), 3: ('Germans', 35, 13), 4: ('Egyptians', 41, 23),
+EARTH_STARTS = {1: ('Romans', 35, 18), 2: ('Babylonians', 45, 22), 3: ('Germans', 35, 13), 4: ('Egyptians', 41, 23),
 	5: ('Americans', 12, 19), 6: ('Greeks', 38, 19), 7: ('Indians', 57, 24), 9: ('Russians', 45, 13), 10: ('Zulus', 40, 41),
-	11: ('French', 32, 16), 12: ('Aztecs', 5, 23), 13: ('Chinese', 66, 19), 14: ('English', 69, 39), 15: ('Mongols', 64, 15)}
+	11: ('French', 32, 16), 12: ('Aztecs', 5, 23), 13: ('Chinese', 66, 19), 14: ('English', 74, 41), 15: ('Mongols', 64, 15)}
 
 # every two tribes start at least this many squares apart on the replacement Earth map
 EARTH_SPACING = 3
@@ -959,6 +959,29 @@ def test_earth_germans_turns(game):
 	for turn in range(5):
 		end_turn(game)
 		game.snap(f'turn {turn + 2}', animated=True)
+
+
+def test_disabled_choices(game):
+	"""A choice that cannot be taken now (View Replay, SpaceShips) is still there after the selection has passed over it."""
+	game.open()
+	game.start()
+	game.dismiss_notes()
+	for menu, other, disabled in (('Alt+g', 'q', 'v'), ('Alt+w', 'd', 's')):
+		game.key(menu)
+		game.settle(limit=6)
+		game.key(other)
+		game.settle(limit=6)
+		before = game.screen()
+		game.key(disabled)
+		game.settle(limit=6)
+		game.snap(f'disabled choice {disabled} selected')
+		game.key(other)
+		game.settle(limit=6)
+		changed = differing(game.screen(), before)
+		if changed > 40:                 # (a few: a unit on the map that blinks beside the menu)
+			raise Failure(f'{changed} pixels of the menu changed when the selection passed over a disabled choice')
+		game.key('Escape')
+		game.settle(limit=6)
 
 
 def test_whole_map(game):
@@ -2239,6 +2262,7 @@ TESTS = {
 	'more-screens': test_more_screens,
 	'end-turn': test_end_turn,
 	'whole-map': test_whole_map,
+	'disabled-choices': test_disabled_choices,
 	'save-load': test_save_load,
 	'load-while-playing': test_load_while_playing,
 	'preferences': test_preferences,

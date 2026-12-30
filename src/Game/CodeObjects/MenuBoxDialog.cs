@@ -542,6 +542,17 @@ namespace OpenCiv1
 
 					if (selectedOptionIndex != oldSelectedOptionIndex)
 					{
+						// a disabled option is written in a colour of the selection bar, which would wipe it out: it is written
+						// again after each change, dark grey on the bar
+						void WriteDisabledOption(int option, byte color)
+						{
+							if ((this.parent.Var_b276_MenuBoxDisabledOptions & (0x1 << option)) != 0)
+							{
+								int line = optionIndexes[option];
+								this.parent.DrawTools.DrawStringToScreen0(menuItems[line], contentLeft, contentTop + (line * lineHeight) - ((line == 0) ? titleRaise : 0), color);
+							}
+						}
+
 						if (oldSelectedOptionIndex != -1)
 						{
 							int oldLineIndex = optionIndexes[oldSelectedOptionIndex];
@@ -556,6 +567,8 @@ namespace OpenCiv1
 								this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
 									contentLeft - 2, contentTop + (oldLineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, 3, (byte)highlightColor);
 							}
+
+							WriteDisabledOption(oldSelectedOptionIndex, 3);
 						}
 
 						if (selectedOptionIndex != -1)
@@ -578,6 +591,8 @@ namespace OpenCiv1
 								this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
 									contentLeft - 2, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, (byte)highlightColor, 3);
 							}
+
+							WriteDisabledOption(selectedOptionIndex, 8);
 						}
 
 						oldSelectedOptionIndex = selectedOptionIndex;
