@@ -541,7 +541,9 @@ namespace OpenCiv1
 				}
 				#endregion
 
-				// !!! This needs to be reworked, not generating rivers properly (logically)
+				// A river ends at the sea, or where it meets an earlier river. The original also ended one where it ran into
+				// itself, short of the sea, and let one pass right beside another, so that the two were one river with two
+				// mouths: here a river that comes to lie beside an earlier one runs into it, and the others are not made.
 				#region Stage 5 - Generate rivers
 				int riverValue = (this.parent.Var_7ef6_PlanetLandMass + this.parent.Var_7efa_PlanetClimate) * 2 + 6;
 				int riverCellCount = 0;
@@ -590,6 +592,7 @@ namespace OpenCiv1
 					int newRiverX = riverX;
 					int newRiverY = riverY;
 					bool riverEnds = false;
+					bool joinsRiver = false;
 					TerrainTypeEnum cellValue;
 					int newDirection = rng.Next(4) * 2;
 					int oldDirection = newDirection;
@@ -606,6 +609,10 @@ namespace OpenCiv1
 							if (this.map.GetTerrainType(newRiverX + direction.X, newRiverY + direction.Y) == TerrainTypeEnum.Water)
 							{
 								riverEnds = true;
+							}
+							else if (mapCopy[this.map.AdjustXPosition(newRiverX + direction.X), Math.Clamp(newRiverY + direction.Y, 0, 49)] == TerrainTypeEnum.River)
+							{
+								joinsRiver = true;
 							}
 						}
 
@@ -628,9 +635,9 @@ namespace OpenCiv1
 
 						riverStepCount++;
 					}
-					while (!riverEnds && cellValue != TerrainTypeEnum.Water && cellValue != TerrainTypeEnum.River && cellValue != TerrainTypeEnum.Mountains);
+					while (!riverEnds && !joinsRiver && cellValue != TerrainTypeEnum.Water && cellValue != TerrainTypeEnum.River && cellValue != TerrainTypeEnum.Mountains);
 
-					if ((!riverEnds && cellValue != TerrainTypeEnum.River) || riverStepCount < 5)
+					if (riverEnds == joinsRiver || riverStepCount < 5)
 					{
 						// restore map copy
 						for (int j = 0; j < 80; j++)
