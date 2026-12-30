@@ -1,5 +1,6 @@
 using OpenCiv1.Graphics;
 using OpenCiv1.UI;
+using System.Diagnostics;
 
 namespace OpenCiv1
 {
@@ -1910,7 +1911,13 @@ namespace OpenCiv1
 
 			int step = this.parent.GlobalPreferences.Debug.FastMode ? 2 : 1;
 
-			for (int i = 0; i < 17; i += step)
+			// a step takes the original's time (a tick of the timer for each of its 17 places), however long the drawing takes: a
+			// slow machine leaves places out. (A test that records the animation gets every one.)
+			const float Tick = 1000f / CommonTools.TicksPerSecond;
+			GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(0);
+			Stopwatch walk = Stopwatch.StartNew();
+
+			for (int i = 0; i < 17; )
 			{
 				if (fade != null)
 				{
@@ -1932,8 +1939,22 @@ namespace OpenCiv1
 
 				this.parent.IsDrawingMap = false;
 
-				// Instruction address 0x1866:0x1f16, size: 5
-				this.parent.CommonTools.WaitTimer(1);
+				if (TestProbe.Recording || this.parent.BotsOnly)
+				{
+					// Instruction address 0x1866:0x1f16, size: 5
+					this.parent.CommonTools.WaitTimer(1);
+				}
+				else
+				{
+					// until the next place is due and the window has taken this one (if it does so soon)
+					long shown = walk.ElapsedMilliseconds;
+
+					do
+					{
+						Thread.Sleep(1);
+					}
+					while (walk.ElapsedMilliseconds < ((i / step) + 1) * Tick || (screen.Modified && walk.ElapsedMilliseconds - shown < 50));
+				}
 
 				if (stays && i == 16)
 					break;
@@ -1942,6 +1963,15 @@ namespace OpenCiv1
 
 				// Instruction address 0x1866:0x1f4a, size: 5
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, newX, newY, 16, 16, this.parent.Var_aa_Screen0_Rectangle, newX, newY);
+
+				int next = i + step;
+
+				if (!TestProbe.Recording && !this.parent.BotsOnly && i < 16)
+				{
+					next = Math.Min(Math.Max(next, (int)(walk.ElapsedMilliseconds / Tick) * step), 16);
+				}
+
+				i = next;
 			}
 		}
 
