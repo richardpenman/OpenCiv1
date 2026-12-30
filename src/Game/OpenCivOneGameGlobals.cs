@@ -103,12 +103,12 @@ namespace OpenCiv1
 		public CRectangle Var_19d4_Screen1_Rectangle = new CRectangle(1, 0, 0, 319, 199, 0x0, 15, 0, 4, 0, 0);
 		public CRectangle Var_19e8_Screen2_Rectangle = new CRectangle(2, 0, 0, 319, 199, 0x0, 15, 0, 4, 0, 0);
 
-		public byte[] Array_1946_PlayerColours = { 12, 15, 10, 9, 14, 11, 13, 7 };
+		public byte[] Array_1946_PlayerColours = PlayerPalette.NormalLight;
 		// for texts and lines: the same, but brighter for the dark colours of a big game
-		public byte[] PlayerTextColours = { 12, 15, 10, 9, 14, 11, 13, 7 };
+		public byte[] PlayerTextColours = PlayerPalette.NormalLight;
 		// for the small squares on the maps
-		public byte[] PlayerMapColours = { 12, 15, 10, 9, 14, 11, 13, 7 };
-		public byte[] Array_1956 = { 4, 7, 2, 1, 10, 3, 4, 8 };
+		public byte[] PlayerMapColours = PlayerPalette.NormalLight;
+		public byte[] Array_1956 = PlayerPalette.NormalDark;
 		public string[] Array_1966_GovernmentNames = { "Anarchy", "Despotism", "Monarchy", "Communist", "Republic", "Democratic" };
 
 		public char Var_1a30_SoundDriverType = 'N';

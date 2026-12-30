@@ -986,6 +986,80 @@ def test_save_load(game):
 	save_and_load(game, 'Tester', 'Savetown')
 
 
+def save_in_slot(game, slot):
+	"""Saves the game with Game, Save Game in a slot (from 0)."""
+	game.dismiss_notes()
+	game.key('Alt+g')
+	game.choose('Save Game')
+	game.choose_index('Select Save File', slot)
+	game.menu_gone('Select Save File')
+	game.settle(limit=5)
+	game.key('Enter')                    # "Game has been saved. Press key to continue."
+	game.settle()
+
+
+def load_game(game, leader, city, label):
+	"""Loads a leader's game with Game, Load Game while another one is played."""
+	game.dismiss_notes()
+	game.key('Alt+g')
+	game.choose('Load Game')
+	game.wait_menu('Select Load File')
+	game.settle()
+	game.snap(f'{label} menu')
+	game.choose(leader)
+	game.wait(f'the game of {leader}', lambda s: s.get('leader') == leader and any(c['name'] == city for c in s.get('cities', [])) and not s.get('menu'), 60)
+	game.settle()
+	game.snap(label, animated=True)
+	game.check()
+
+
+def test_load_while_playing(game):
+	"""Game, Load Game: a cancelled choice and an empty file leave the game as it is; an earlier turn comes back; and
+	between a game with 7 civilizations and one with 14, whose players have other colours."""
+	game.open()
+	game.start()
+	found_city(game, 'Savetown')
+	game.dismiss_notes()
+	save_in_slot(game, 0)
+	saved = game.state()
+	end_turn(game)
+	end_turn(game)
+	game.dismiss_notes()
+	later = game.state().get('year')
+	if later == saved.get('year'):
+		raise Failure('the turns did not end')
+	for answer in ('Escape', 'EMPTY'):
+		game.key('Alt+g')
+		game.choose('Load Game')
+		game.wait_menu('Select Load File')
+		game.key('Escape') if answer == 'Escape' else game.choose(answer)
+		game.menu_gone('Select Load File')
+		game.settle()
+		game.snap(f'not loaded {answer}', animated=True)
+		if game.state().get('year') != later:
+			raise Failure(f'the year changed though no game was loaded ({answer})')
+	load_game(game, 'Tester', 'Savetown', 'loaded')
+	state = game.state()
+	if state.get('year') != saved.get('year') or len(state.get('units', [])) != len(saved.get('units', [])):
+		raise Failure(f'loaded year {state.get("year")}, saved year {saved.get("year")}')
+	end_turn(game)                       # the loaded game goes on
+	game.dismiss_notes()
+	if game.state().get('year') == saved.get('year'):
+		raise Failure('the loaded game does not go on')
+	game.restart()
+	game.start(civilizations='14 Civilizations', tribe='Zulu', name='Shaka')
+	found_city(game, 'Zulutown')
+	game.dismiss_notes()
+	save_in_slot(game, 1)
+	load_game(game, 'Tester', 'Savetown', 'seven after fourteen')
+	end_turn(game)
+	load_game(game, 'Shaka', 'Zulutown', 'fourteen after seven')
+	if game.state().get('nation') != 'Zulus':
+		raise Failure(f'the nation of the loaded game is {game.state().get("nation")}')
+	end_turn(game)
+	game.snap('fourteen goes on', animated=True)
+
+
 def save_and_load(game, leader, city):
 	"""Saves the game, restarts and loads it again."""
 	saved = game.state()
@@ -2166,6 +2240,7 @@ TESTS = {
 	'end-turn': test_end_turn,
 	'whole-map': test_whole_map,
 	'save-load': test_save_load,
+	'load-while-playing': test_load_while_playing,
 	'preferences': test_preferences,
 	'retire': test_retire,
 	'fourteen': test_fourteen,

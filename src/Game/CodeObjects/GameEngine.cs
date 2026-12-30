@@ -17,6 +17,17 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// Forgets what is only known of the game played until now, before another game that was loaded goes on
+		/// </summary>
+		public void ForgetGame()
+		{
+			this.populationHighRange = false;
+			this.nextPopulationThreshold = 1;
+			this.parent.Var_b884 = 0;
+			this.parent.Var_d76a_EarthMap = false;
+		}
+
+		/// <summary>
 		/// Handles a single game turn.
 		/// Performs active player's turns, checks for disasters, victory and loss conditions.
 		/// </summary>
@@ -136,6 +147,10 @@ namespace OpenCiv1
 						// Instruction address 0x1238:0x022f, size: 5
 						this.parent.PlayerTurn.F0_1403_000e_PlayerTurn(i);
 					}
+
+					// The human loaded another game, which starts with a turn of its own
+					if (this.parent.Var_dc48_GameEndType == StartGame.AnotherGameLoaded)
+						return;
 
 					this.parent.Var_df60 = 0;
 

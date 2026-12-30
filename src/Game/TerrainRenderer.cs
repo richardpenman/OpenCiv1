@@ -702,6 +702,25 @@ namespace OpenCiv1
 			}
 		}
 
+		/// <summary>
+		/// Another map is played from now on: its rivers run elsewhere, and nothing painted before is of use
+		/// </summary>
+		public void ForgetMap(MapManagement map)
+		{
+			ForgetShown();
+
+			// (found again at once, not only forgotten: the painter in the background may be using it)
+			lock (this.flowLock)
+			{
+				FindRiverFlowOnce(map);
+			}
+
+			for (int i = 0; i < this.painted.Length; i++)
+			{
+				Volatile.Write(ref this.painted[i], null);
+			}
+		}
+
 		private void FindRiverFlowOnce(MapManagement map)
 		{
 			const int Width = 80, Height = 50;

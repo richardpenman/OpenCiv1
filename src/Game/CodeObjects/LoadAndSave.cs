@@ -69,6 +69,25 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// Shows the load game dialog over the map while a game is played
+		/// </summary>
+		/// <returns>True if another game was loaded. If not, the game goes on and the map is shown again.</returns>
+		public bool LoadGameWhilePlaying()
+		{
+			int oldGameIndex = this.gameIndex;
+
+			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
+
+			if (ShowLoadGameDialog() != -1)
+				return true;
+
+			this.gameIndex = oldGameIndex;
+			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
+
+			return false;
+		}
+
+		/// <summary>
 		/// Reads an information from a saved game
 		/// </summary>
 		/// <param name="filename"></param>

@@ -28,6 +28,12 @@ namespace OpenCiv1.Graphics
 			Color.FromRgb(0x30, 0xb8, 0x68),                                  // Chinese
 		};
 
+		/// <summary>The original's light shades of its 8 players</summary>
+		public static readonly byte[] NormalLight = { 12, 15, 10, 9, 14, 11, 13, 7 };
+
+		/// <summary>The original's dark shades of its 8 players</summary>
+		public static readonly byte[] NormalDark = { 4, 7, 2, 1, 10, 3, 4, 8 };
+
 		/// <summary>The light shades of the players in a big game: barbarians, Romans, Babylonians, Germans, Egyptians, Americans,
 		/// Greeks, Indians, Russians, Zulus, French, Aztecs, Chinese, English and Mongols</summary>
 		public static readonly byte[] BigGameLight = { 12, 15, 10, First, 14, 11, 13, First + 3, First + 5, First + 7, 9, First + 9, First + 11, First + 13, 7 };

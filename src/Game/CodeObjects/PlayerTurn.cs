@@ -1330,6 +1330,16 @@ namespace OpenCiv1
 					//}
 					break;
 
+				// Load game
+				case 'L':
+					if (this.parent.LoadAndSave.LoadGameWhilePlaying())
+					{
+						// nothing of this turn goes on: the players and units are those of the other game now
+						this.parent.Var_dc48_GameEndType = StartGame.AnotherGameLoaded;
+						return;
+					}
+					break;
+
 				// Temporarily remove units from a map
 				case 't':
 					this.parent.Var_dcfc = 1;

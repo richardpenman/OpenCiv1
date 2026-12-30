@@ -933,6 +933,13 @@ namespace OpenCiv1
 				this.parent.PlayerTextColours = PlayerPalette.BigGameText;
 				this.parent.PlayerMapColours = PlayerPalette.BigGameMap;
 			}
+			else
+			{
+				this.parent.Array_1946_PlayerColours = PlayerPalette.NormalLight;
+				this.parent.Array_1956 = PlayerPalette.NormalDark;
+				this.parent.PlayerTextColours = PlayerPalette.NormalLight;
+				this.parent.PlayerMapColours = PlayerPalette.NormalLight;
+			}
 
 			this.parent.Graphics.SetPlayerPalette(this.parent.GameData.IsBigGame);
 

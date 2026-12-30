@@ -6,6 +6,11 @@ namespace OpenCiv1
 {
 	public class StartGame
 	{
+		/// <summary>
+		/// The value of Var_dc48_GameEndType when the human has loaded another game: the turn stops, and that game goes on
+		/// </summary>
+		public const int AnotherGameLoaded = 3;
+
 		private OpenCiv1Game parent;
 
 		public StartGame(OpenCiv1Game parent)
@@ -52,11 +57,7 @@ namespace OpenCiv1
 
 			if (this.parent.Var_6b32_SelectedGameType == 1)
 			{
-				this.parent.Var_d4cc_MapViewX = this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart - OpenCiv1Game.MapViewMiddle;
-				this.parent.Var_d75e_MapViewY = 19;
-
-				// Instruction address 0x11a8:0x016a, size: 5
-				this.parent.GameEngine.F0_1238_1b44_RedrawMapWithBlankingEffect();
+				ShowMapOfLoadedGame();
 			}
 
 			this.parent.Var_dc48_GameEndType = 0;
@@ -65,6 +66,11 @@ namespace OpenCiv1
 			{
 				// Instruction address 0x11a8:0x0175, size: 5
 				this.parent.GameEngine.F0_1238_0092_GameTurn();
+
+				if (this.parent.Var_dc48_GameEndType == AnotherGameLoaded)
+				{
+					ContinueLoadedGame();
+				}
 			}
 		
 			// Instruction address 0x11a8:0x0191, size: 3
@@ -77,6 +83,49 @@ namespace OpenCiv1
 			this.parent.CommonTools.StopGameMainTimer();
 
 			this.parent.Graphics.FreeResource(this.parent.Var_6e92_MouseIconHandle, "Mouse icon");
+		}
+
+		/// <summary>
+		/// Shows the map of a game that was loaded, around the place where the human player started
+		/// </summary>
+		private void ShowMapOfLoadedGame()
+		{
+			this.parent.Var_d4cc_MapViewX = this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart - OpenCiv1Game.MapViewMiddle;
+			this.parent.Var_d75e_MapViewY = 19;
+
+			// (the original shows the middle of the map, which may be far from the player's land)
+			City? city = this.parent.GameData.Cities.FirstOrDefault(c => c.Status != CityStatusEnum.Invalid && c.PlayerID == this.parent.GameData.HumanPlayerID);
+
+			if (city != null && this.parent.MapManagement.Renderer != null)
+			{
+				this.parent.Var_d4cc_MapViewX = city.Position.X - OpenCiv1Game.MapViewMiddle;
+				this.parent.Var_d75e_MapViewY = city.Position.Y - 6;
+			}
+
+			// Instruction address 0x11a8:0x016a, size: 5
+			this.parent.GameEngine.F0_1238_1b44_RedrawMapWithBlankingEffect();
+		}
+
+		/// <summary>
+		/// Goes on with a game that was loaded while another one was played
+		/// </summary>
+		private void ContinueLoadedGame()
+		{
+			this.parent.Var_6b32_SelectedGameType = 1;
+			this.parent.GameEngine.ForgetGame();
+			this.parent.MapManagement.Renderer?.ForgetMap(this.parent.MapManagement);
+
+			// the units and cities are drawn in the colours of a game with 7 civilizations, or of one with 14
+			if (PlayerPalette.Active != this.parent.GameData.IsBigGame)
+			{
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 0);
+				this.parent.StartGameMenu.F5_0000_1455_LoadBitmaps();
+			}
+
+			this.parent.StartGameMenu.F5_0000_1af6_LoadGovernmentImage();
+			ShowMapOfLoadedGame();
+
+			this.parent.Var_dc48_GameEndType = 0;
 		}
 
 		/// <summary>

@@ -119,10 +119,10 @@ namespace OpenCiv1
 			}
 
 			// Instruction address 0x2c84:0x00f4, size: 5
-			this.parent.Var_b276_MenuBoxDisabledOptions = ((this.parent.GameData.SpaceshipFlags & 0x100) != 0) ? 0 : 1 << 7;
+			this.parent.Var_b276_MenuBoxDisabledOptions = ((this.parent.GameData.SpaceshipFlags & 0x100) != 0) ? 0 : 1 << 8;
 
 			int selectedOption = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(
-				$" Tax Rate\n Luxuries Rate\n FindCity\n Preferences\n Save Game\n REVOLUTION!\n \n View Replay\n Retire\n QUIT\n",
+				$" Tax Rate\n Luxuries Rate\n FindCity\n Preferences\n Save Game\n Load Game\n REVOLUTION!\n \n View Replay\n Retire\n QUIT\n",
 				16, 8, true, false, false);
 
 			// Instruction address 0x2c84:0x00ff, size: 5
@@ -223,15 +223,20 @@ namespace OpenCiv1
 					break;
 
 				case 5:
+					// Load Game (an addition: the original loads a game only from its title screen)
+					this.Var_d4ca_MenuShortcutKey = 'L';
+					break;
+
+				case 6:
 					// Revolution
 					this.Var_d4ca_MenuShortcutKey = -2;
 					break;
 
 					// spacer
-				case 6:
+				case 7:
 					break;
 
-				case 7:
+				case 8:
 					// View replay
 					if ((this.parent.GameData.SpaceshipFlags & 0x100) != 0)
 					{
@@ -239,13 +244,13 @@ namespace OpenCiv1
 					}
 					break;
 
-				case 8:
+				case 9:
 					// Retire
 					this.parent.Var_dc48_GameEndType = 2;
 					this.Var_d4ca_MenuShortcutKey = 0x1000;
 					break;
 
-				case 9:
+				case 10:
 					// Quit
 					this.parent.Var_dc48_GameEndType = 1;
 					this.Var_d4ca_MenuShortcutKey = 0x1000;
