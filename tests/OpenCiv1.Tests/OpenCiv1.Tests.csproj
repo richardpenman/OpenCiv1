@@ -23,6 +23,7 @@
 		<Compile Include="../../src/**/*.cs" Exclude="../../src/bin/**;../../src/obj/**;../../src/UI/**;../../src/Program.cs;../../src/App.axaml.cs" />
 		<Compile Include="../../src/UI/MouseEvent.cs" />
 		<Compile Include="../../src/UI/MessageBox/MessageBoxButtons.cs;../../src/UI/MessageBox/MessageBoxDefaultButton.cs;../../src/UI/MessageBox/MessageBoxIcon.cs;../../src/UI/MessageBox/MessageBoxResult.cs" />
+		<None Include="../../art/SP257.png" Link="MapSymbols.png" CopyToOutputDirectory="PreserveNewest" />
 		<None Include="../../art/MAP.png" Link="EarthMap.png" CopyToOutputDirectory="PreserveNewest" />
 		<EmbeddedResource Include="../../src/Resources/CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
 	</ItemGroup>

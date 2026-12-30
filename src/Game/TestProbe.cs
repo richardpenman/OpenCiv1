@@ -1322,7 +1322,8 @@ namespace OpenCiv1
 			lock (OpenCiv1Game.GraphicsLock)
 			{
 				foreach (TerrainImprovementFlagsEnum flag in new[] { TerrainImprovementFlagsEnum.Irrigation, TerrainImprovementFlagsEnum.Mines,
-					TerrainImprovementFlagsEnum.Road, TerrainImprovementFlagsEnum.RailRoad })
+					TerrainImprovementFlagsEnum.Road, TerrainImprovementFlagsEnum.RailRoad, TerrainImprovementFlagsEnum.Fortress,
+					TerrainImprovementFlagsEnum.Pollution })
 				{
 					if ((flags & (int)flag) != 0)
 						game.MapManagement.F0_2aea_1653_SetTerrainImprovements(x, y, flag);
