@@ -5,13 +5,30 @@
 // again with those headers, and the page loads once more, now isolated.
 if (typeof window === 'undefined') {
 	// the service worker
+
+	// a file, asked for up to three more times when the server is busy for a moment (GitHub Pages now and then answers 503)
+	const fetchAgain = async request => {
+		for (let wait = 500; ; wait *= 3) {
+			const last = request.method !== 'GET' || wait > 5000;
+			try {
+				const response = await fetch(request.clone());
+				if (last || (response.status < 500 && response.status !== 429))
+					return response;
+			} catch (error) {
+				if (last)
+					throw error;
+			}
+			await new Promise(resolve => setTimeout(resolve, wait));
+		}
+	};
+
 	self.addEventListener('install', () => self.skipWaiting());
 	self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 	self.addEventListener('fetch', event => {
 		const request = event.request;
 		if (request.cache === 'only-if-cached' && request.mode !== 'same-origin')
 			return;
-		event.respondWith(fetch(request).then(response => {
+		event.respondWith(fetchAgain(request).then(response => {
 			if (response.status === 0 || new URL(request.url).origin !== self.location.origin)
 				return response;
 			const headers = new Headers(response.headers);
