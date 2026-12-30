@@ -67,6 +67,7 @@ namespace OpenCiv1
 
 			StringBuilder competitionList = new();
 			competitionList.Append("Level of Competition...\n ");
+			competitionList.Append($"{GameData.MaxCivilizations} Civilizations\n ");
 
 			for (int i = 7; i > 2; i--)
 			{
@@ -74,19 +75,19 @@ namespace OpenCiv1
 				competitionList.Append($"{i} Civilizations\n ");
 			}
 
-			// (last, so that the original's choices keep their places)
-			competitionList.Append($"{GameData.MaxCivilizations} Civilizations\n ");
-
 			do
 			{
+				// 7 civilizations, the original's first choice
+				this.parent.Var_2f9a_MenuBoxDefaultOptionIndex = 1;
+
 				// Instruction address 0x0000:0x0188, size: 5
 				this.parent.GameData.AIOpponentCount = (short)this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(competitionList.ToString(), 160, 35, false, false, true);
 			}
 			while (this.parent.GameData.AIOpponentCount == -1);
 
 			// Instruction address 0x0000:0x01a8, size: 5
-			this.parent.GameData.AIOpponentCount = (short)((this.parent.GameData.AIOpponentCount == 5) ? GameData.MaxCivilizations - 1 :
-				this.parent.CommonTools.CheckValueRange(6 - this.parent.GameData.AIOpponentCount, 2, 6));
+			this.parent.GameData.AIOpponentCount = (short)((this.parent.GameData.AIOpponentCount == 0) ? GameData.MaxCivilizations - 1 :
+				this.parent.CommonTools.CheckValueRange(7 - this.parent.GameData.AIOpponentCount, 2, 6));
 			this.parent.GameData.SetCivilizations(this.parent.GameData.AIOpponentCount + 1);
 			this.parent.GameData.ActiveCivilizations = (short)((0x1 << (this.parent.GameData.AIOpponentCount + 2)) - 1);
 

@@ -45,8 +45,8 @@ START = [
 	('still', None, 'title', [(96, 136, 130, 56)]),   # the menu: the logo's colours cycle
 	enter('creation story', 'random'),            # animated
 	enter('difficulty'),
-	# (OpenCiv1's list has one more line, for 14 civilizations: without the lower edge of the box and its shadow)
-	enter('competition', [(0, 0, 320, 86), (0, 86, 156, 114), (156, 106, 164, 94)]),
+	# (OpenCiv1's list has one more line, at the top for 14 civilizations: without the lines and the box's lower edge)
+	enter('competition', [(0, 0, 320, 45), (0, 45, 156, 155), (156, 106, 164, 94)]),
 	enter('tribes'),
 	enter('name', [(0, 0, 320, 104), (0, 104, 200, 12), (0, 116, 320, 84)]),   # not where the cursor blinks
 	enter('intro', 'random'),                    # the starting technologies are random

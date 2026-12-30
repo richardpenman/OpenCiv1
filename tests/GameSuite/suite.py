@@ -367,7 +367,7 @@ class Game:
 		self.snap('title', f'title menu after {took:.0f} s')
 		return took
 
-	def start(self, earth=False, tribe=None, difficulty='Chieftain', civilizations='7 Civilizations', name='Tester'):
+	def start(self, earth=False, tribe=None, difficulty='Chieftain', civilizations=None, name='Tester'):
 		"""From the title menu to the first turn; returns the seconds to the difficulty menu."""
 		self.choose('EARTH' if earth else 'Start a New Game')
 		# with the original pictures the creation story plays first: a key skips it
@@ -390,7 +390,11 @@ class Game:
 		self.choose(difficulty)
 		self.wait_menu('Level of Competition')
 		self.settle()
-		self.choose(civilizations)
+		self.snap('competition')
+		if civilizations:
+			self.choose(civilizations)
+		else:
+			self.key('Enter')                 # 7 civilizations are selected, although 14 are above them
 		self.wait_menu('Pick your tribe')
 		self.settle()
 		self.snap('tribes')
@@ -424,6 +428,8 @@ class Game:
 		self.wait('the first turn', lambda s: s.get('units') and s.get('year') == -4000, 30)
 		self.dismiss_notes()
 		self.snap('first turn', animated=True)          # the active unit blinks
+		if self.state().get('civilizations') != int((civilizations or '7').split()[0]):
+			raise Failure(f'{civilizations or "the default"} was picked, but {self.state().get("civilizations")} civilizations play')
 		return took
 
 	def dismiss_notes(self, watch=2.0):

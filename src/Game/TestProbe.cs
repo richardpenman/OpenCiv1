@@ -507,7 +507,7 @@ namespace OpenCiv1
 				Player player = data.Players[human];
 
 				json.Append($",\"year\":{data.Year},\"turn\":{data.TurnCount},\"difficulty\":{data.DifficultyLevel},\"earth\":{(game.Var_d76a_EarthMap ? "true" : "false")}");
-				json.Append($",\"human\":{human},\"nationality\":{player.NationalityID},\"nation\":{Text(player.Nation)},\"leader\":{Text(player.Name)}");
+				json.Append($",\"human\":{human},\"civilizations\":{data.AIOpponentCount + 1},\"nationality\":{player.NationalityID},\"nation\":{Text(player.Nation)},\"leader\":{Text(player.Name)}");
 				json.Append(",\"units\":[");
 
 				bool firstItem = true;
