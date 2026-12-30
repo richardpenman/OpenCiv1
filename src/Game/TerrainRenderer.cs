@@ -358,19 +358,15 @@ namespace OpenCiv1
 
 		// the light on explored land that nobody sees now
 		private const float UnseenLight = 0.55f;
-		private static readonly float[]?[] lights = new float[]?[257];
+		private static readonly float[]?[] lights = new float[]?[256];
 
 		/// <summary>
-		/// The light on each pixel of a square: null for full light everywhere, the same low light everywhere for a square not
-		/// seen now, and otherwise sinking to it towards the neighbours not seen now (a bit each, see FadeToUnexplored)
+		/// The light on each pixel of a square that is not seen now: low, and rising to full light towards the neighbours that are
+		/// seen (a bit each, see FadeToUnexplored)
 		/// </summary>
-		public static float[]? LightOf(bool seen, int unseen)
+		public static float[] LightOf(int seenNeighbours)
 		{
-			if (seen && unseen == 0)
-				return null;
-
-			int index = seen ? unseen : 256;
-			float[]? light = lights[index];
+			float[]? light = lights[seenNeighbours];
 
 			if (light == null)
 			{
@@ -378,11 +374,11 @@ namespace OpenCiv1
 
 				for (int i = 0; i < light.Length; i++)
 				{
-					float near = seen ? DistanceTo(unseen, i % Size, i / Size) : 0f;
+					float near = 1f - DistanceTo(seenNeighbours, i % Size, i / Size);
 					light[i] = UnseenLight + ((1f - UnseenLight) * near * near * (3f - (2f * near)));
 				}
 
-				lights[index] = light;
+				lights[seenNeighbours] = light;
 			}
 
 			return light;
@@ -576,7 +572,7 @@ namespace OpenCiv1
 					int middleX = game.Var_d4cc_MapViewX + OpenCiv1Game.MapViewMiddle;
 					int middleY = game.Var_d75e_MapViewY + 6;
 					bool all = game.GlobalPreferences.Debug.DebugMode;
-					int mask = 1 << (game.GameData.HumanPlayerID & 7);
+					int mask = 1 << (game.GameData.IsBigGame ? game.GameData.HumanPlayerID : game.GameData.HumanPlayerID & 7);
 					GPoint focus = game.MapFocus;
 
 					if (focus.X >= 0 && focus.Y >= 0)

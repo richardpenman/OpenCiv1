@@ -1825,6 +1825,24 @@ namespace OpenCiv1
 			}
 		}
 
+		// the square a unit sets off from, without it (but with the next unit there, if any)
+		private bool DrawSquareLeft(int playerID, Unit unit)
+		{
+			MapManagement map = this.parent.MapManagement;
+
+			if (!map.F0_2aea_03ba_DrawCell(unit.Position.X, unit.Position.Y))
+				return false;
+
+			if (unit.NextUnitID != -1 && (map.GetTerrainType(unit.Position.X, unit.Position.Y) != TerrainTypeEnum.Water ||
+				this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unit.NextUnitID].UnitType].MovementType == UnitMovementTypeEnum.Water))
+			{
+				// Instruction address 0x1866:0x1e59, size: 5
+				map.F0_2aea_0e29_DrawUnit(playerID, unit.NextUnitID);
+			}
+
+			return true;
+		}
+
 		private void MoveUnitOnScreen(int playerID, int unitID, GPoint direction, bool stays)
 		{
 			Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
@@ -1846,6 +1864,18 @@ namespace OpenCiv1
 				int bottom = Math.Clamp(mapY + ((direction.Y + 4) * 16), 8, 200);
 				around = new(left, top, right - left, bottom - top);
 
+				// from the land as it is without the unit, the square it leaves too, so that this changes with those around it
+				map.Renderer.InFull = true;
+
+				try
+				{
+					DrawSquareLeft(playerID, unit);
+				}
+				finally
+				{
+					map.Renderer.InFull = false;
+				}
+
 				lock (OpenCiv1Game.GraphicsLock)
 				{
 					fade = new HiResFade(this.parent.Graphics.Screens.GetValueByKey(0), around);
@@ -1855,18 +1885,11 @@ namespace OpenCiv1
 			}
 
 			// Instruction address 0x1866:0x1dae, size: 5
-			if (!map.F0_2aea_03ba_DrawCell(unit.Position.X, unit.Position.Y) ||
+			if (!DrawSquareLeft(playerID, unit) ||
 				!this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(unit.Position.X, unit.Position.Y) ||
 				!this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(unit.Position.X + direction.X, unit.Position.Y + direction.Y))
 			{
 				return;
-			}
-
-			if (unit.NextUnitID != -1 && (map.GetTerrainType(unit.Position.X, unit.Position.Y) != TerrainTypeEnum.Water ||
-				this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unit.NextUnitID].UnitType].MovementType == UnitMovementTypeEnum.Water))
-			{
-				// Instruction address 0x1866:0x1e59, size: 5
-				map.F0_2aea_0e29_DrawUnit(playerID, unit.NextUnitID);
 			}
 
 			// Instruction address 0x1866:0x1e7f, size: 5
@@ -1876,7 +1899,7 @@ namespace OpenCiv1
 			{
 				lock (OpenCiv1Game.GraphicsLock)
 				{
-					fade.EndsWith(this.parent.Graphics.Screens.GetValueByKey(0), new(mapX, mapY, 16, 16));
+					fade.EndsWith(this.parent.Graphics.Screens.GetValueByKey(0));
 				}
 
 				if (!fade.ChangesAnything)

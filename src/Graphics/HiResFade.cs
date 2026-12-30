@@ -26,20 +26,14 @@ namespace OpenCiv1.Graphics
 		}
 
 		/// <summary>
-		/// The screen shows now what the fade ends with. The unchanged square (where the unit sets off) is not faded.
+		/// The screen shows now what the fade ends with
 		/// </summary>
-		public void EndsWith(GBitmap screen, GRectangle unchanged)
+		public void EndsWith(GBitmap screen)
 		{
 			this.to = screen.ReadHiResBlocks(this.region);
 
 			for (int i = 0; i < this.region.Width * this.region.Height; i++)
 			{
-				int x = this.region.X + (i % this.region.Width);
-				int y = this.region.Y + (i / this.region.Width);
-
-				if (x >= unchanged.X && x < unchanged.X + unchanged.Width && y >= unchanged.Y && y < unchanged.Y + unchanged.Height)
-					continue;
-
 				if (!this.from.AsSpan(i * Block, Block).SequenceEqual(this.to.AsSpan(i * Block, Block)))
 				{
 					this.changing.Add(i);

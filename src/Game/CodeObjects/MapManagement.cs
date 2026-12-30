@@ -90,7 +90,8 @@ namespace OpenCiv1
 			!this.parent.GlobalPreferences.Debug.DebugMode && !this.HidesBanners;
 
 		/// <summary>
-		/// The light on a square of the painted map (null for full light): low where nobody sees it now
+		/// The light on a square of the painted map (null for full light): low where nobody sees it now. What is seen is in full
+		/// light up to its edges; the soft change is in the unseen squares beside it.
 		/// </summary>
 		private float[]? LightOn(int x, int y)
 		{
@@ -99,10 +100,10 @@ namespace OpenCiv1
 
 			x = AdjustXPosition(x);
 
-			if (!this.sight[x, y])
-				return TerrainRenderer.LightOf(false, 0);
+			if (this.sight[x, y])
+				return null;
 
-			int unseen = 0;
+			int seen = 0;
 
 			for (int i = 0; i < 8; i++)
 			{
@@ -110,11 +111,11 @@ namespace OpenCiv1
 				GPoint direction = this.parent.MoveDirections[i + 1];
 				int newY = y + direction.Y;
 
-				if (newY >= 0 && newY < 50 && !this.sight[AdjustXPosition(x + direction.X), newY])
-					unseen |= 1 << i;
+				if (newY >= 0 && newY < 50 && this.sight[AdjustXPosition(x + direction.X), newY])
+					seen |= 1 << i;
 			}
 
-			return TerrainRenderer.LightOf(true, unseen);
+			return TerrainRenderer.LightOf(seen);
 		}
 
 		/// <summary>

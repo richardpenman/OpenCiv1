@@ -107,7 +107,15 @@ namespace OpenCiv1
 
 				return since != 0 && Environment.TickCount64 - since < 1500;
 			}
-			set => Volatile.Write(ref this.mapDrawingSince, value ? Environment.TickCount64 : 0);
+			set
+			{
+				// (the window may just be copying the screen, which takes a while in the browser: what is drawn next must not get into
+				// that copy, or a walking unit is seen half erased)
+				lock (GraphicsLock)
+				{
+					Volatile.Write(ref this.mapDrawingSince, value ? Environment.TickCount64 : 0);
+				}
+			}
 		}
 
 		// Keyboard
