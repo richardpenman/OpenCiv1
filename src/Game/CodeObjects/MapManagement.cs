@@ -152,6 +152,19 @@ namespace OpenCiv1
 			if (!redraw)
 				return;
 
+			foreach (GPoint square in LightChanges(before))
+			{
+				F0_2aea_11d4_DrawCellWithUnit(square.X, square.Y);
+			}
+		}
+
+		/// <summary>
+		/// The explored squares of the view whose light is no longer the same as with the sight before
+		/// </summary>
+		private List<GPoint> LightChanges(bool[,] before)
+		{
+			List<GPoint> squares = new();
+
 			for (int i = 0; i < OpenCiv1Game.MapViewWidth; i++)
 			{
 				for (int j = 0; j < 12; j++)
@@ -159,7 +172,7 @@ namespace OpenCiv1
 					int x = AdjustXPosition(this.parent.Var_d4cc_MapViewX + i);
 					int y = this.parent.Var_d75e_MapViewY + j;
 
-					if (y >= 50 || (this.parent.GameData.MapVisibility[x, y] & (0x1 << playerID)) == 0)
+					if (y >= 50 || (this.parent.GameData.MapVisibility[x, y] & (0x1 << this.parent.GameData.HumanPlayerID)) == 0)
 						continue;
 
 					// a square's light depends on itself and its neighbours
@@ -168,15 +181,61 @@ namespace OpenCiv1
 						int newX = AdjustXPosition(x + this.parent.MoveDirections[k].X);
 						int newY = y + this.parent.MoveDirections[k].Y;
 
-						if (newY >= 0 && newY < 50 && before[newX, newY] != seen[newX, newY])
+						if (newY >= 0 && newY < 50 && before[newX, newY] != this.sight[newX, newY])
 						{
-							F0_2aea_11d4_DrawCellWithUnit(x, y);
+							squares.Add(new GPoint(x, y));
 							break;
 						}
 					}
 				}
 			}
+
+			return squares;
 		}
+
+		// the explored squares around x, y that look different once a unit sees from there
+		private List<GPoint> ExploredAround(int x, int y)
+		{
+			List<GPoint> squares = new();
+
+			for (int i = 0; i < 49; i++)
+			{
+				int newX = AdjustXPosition(x + this.parent.MoveDirections[i].X);
+				int newY = y + this.parent.MoveDirections[i].Y;
+
+				if (ValidateMapCoordinates(newX, newY) &&
+					(this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
+				{
+					squares.Add(new GPoint(newX, newY));
+				}
+			}
+
+			return squares;
+		}
+
+		/// <summary>
+		/// The map shows from now on what is seen when a unit of the human player gets to x, y: the squares of the view to draw
+		/// again for it (each once), which the caller does
+		/// </summary>
+		public List<GPoint> SeeFrom(int x, int y)
+		{
+			bool[,] before = this.sight;
+			UpdateSight(false);
+			List<GPoint> squares = ExploredAround(x, y);
+			squares.RemoveAll(square => !IsInView(square));
+
+			foreach (GPoint square in LightChanges(before))
+			{
+				if (!squares.Contains(square))
+					squares.Add(square);
+			}
+
+			return squares;
+		}
+
+		private bool IsInView(GPoint square) => AdjustXPosition(square.X - this.parent.Var_d4cc_MapViewX) < OpenCiv1Game.MapViewWidth &&
+			square.Y >= this.parent.Var_d75e_MapViewY && square.Y < this.parent.Var_d75e_MapViewY + 12;
+
 
 		/// <summary>
 		/// Marks what is seen from a square: the 8 squares around it, and with far also the ring beyond (its water only with waterOnly)
@@ -690,16 +749,9 @@ namespace OpenCiv1
 				{
 					UpdateSight(true);
 
-					for (int i = 0; i < 49; i++)
+					foreach (GPoint square in ExploredAround(x, y))
 					{
-						int newX = AdjustXPosition(x + this.parent.MoveDirections[i].X);
-						int newY = y + this.parent.MoveDirections[i].Y;
-
-						if (ValidateMapCoordinates(newX, newY) &&
-							(this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
-						{
-							F0_2aea_11d4_DrawCellWithUnit(newX, newY);
-						}
+						F0_2aea_11d4_DrawCellWithUnit(square.X, square.Y);
 					}
 				}
 				finally

@@ -10,56 +10,51 @@ namespace OpenCiv1.Graphics
 	{
 		private const int Block = GBitmap.HiResScale * GBitmap.HiResScale;
 
-		private readonly GRectangle region;
-		private readonly uint[] from;
-		private uint[] to = Array.Empty<uint>();
-		// the blocks that change: their places in the region, row by row
-		private readonly List<int> changing = new();
+		// the blocks that change: their places on the screen, and both pictures of each, one after the other
+		private readonly List<GPoint> places = new();
+		private readonly List<uint> from = new();
+		private readonly List<uint> to = new();
 
 		/// <summary>
-		/// Keeps what the screen shows now in the region (in low resolution pixels, inside the screen)
+		/// Adds what changes in a part of the screen (in low resolution pixels, inside the screens) from one picture to the other
 		/// </summary>
-		public HiResFade(GBitmap screen, GRectangle region)
+		public void Add(GBitmap before, GBitmap after, GRectangle part)
 		{
-			this.region = region;
-			this.from = screen.ReadHiResBlocks(region);
-		}
+			uint[] old = before.ReadHiResBlocks(part);
+			uint[] next = after.ReadHiResBlocks(part);
 
-		/// <summary>
-		/// The screen shows now what the fade ends with
-		/// </summary>
-		public void EndsWith(GBitmap screen)
-		{
-			this.to = screen.ReadHiResBlocks(this.region);
-
-			for (int i = 0; i < this.region.Width * this.region.Height; i++)
+			for (int i = 0; i < part.Width * part.Height; i++)
 			{
-				if (!this.from.AsSpan(i * Block, Block).SequenceEqual(this.to.AsSpan(i * Block, Block)))
+				Span<uint> oldBlock = old.AsSpan(i * Block, Block), nextBlock = next.AsSpan(i * Block, Block);
+
+				if (!oldBlock.SequenceEqual(nextBlock))
 				{
-					this.changing.Add(i);
+					this.places.Add(new GPoint(part.X + (i % part.Width), part.Y + (i / part.Width)));
+					this.from.AddRange(oldBlock);
+					this.to.AddRange(nextBlock);
 				}
 			}
 		}
 
 		/// <summary>Whether anything changes at all (a step through known land uncovers nothing)</summary>
-		public bool ChangesAnything => this.changing.Count > 0;
+		public bool ChangesAnything => this.places.Count > 0;
 
 		/// <summary>
-		/// Draws the region as it is after a part (0 to 1) of the fade
+		/// Draws what changes as it is after a part (0 to 1) of the fade
 		/// </summary>
 		public void Draw(GBitmap screen, float part)
 		{
 			uint share = (uint)(Math.Clamp(part, 0, 1) * 256);
 			uint[] mixed = new uint[Block];
 
-			foreach (int block in this.changing)
+			for (int block = 0; block < this.places.Count; block++)
 			{
 				for (int i = 0; i < Block; i++)
 				{
 					mixed[i] = Mix(this.from[(block * Block) + i], this.to[(block * Block) + i], share);
 				}
 
-				screen.WriteHiResBlock(this.region.X + (block % this.region.Width), this.region.Y + (block / this.region.Width), mixed);
+				screen.WriteHiResBlock(this.places[block].X, this.places[block].Y, mixed);
 			}
 		}
 

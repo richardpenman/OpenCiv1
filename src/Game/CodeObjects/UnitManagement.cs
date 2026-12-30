@@ -187,8 +187,19 @@ namespace OpenCiv1
 				// the new land comes into sight at once; below, square by square with what is found there
 				if (flag)
 				{
-					this.parent.MapManagement.DrawSeenLand(x, y);
+					if (this.landShownFrom == new GPoint(x, y))
+					{
+						// it came up while the unit walked here
+						this.parent.MapManagement.UpdateSight(true);
+						this.parent.MapManagement.F0_2aea_11d4_DrawCellWithUnit(x, y);
+					}
+					else
+					{
+						this.parent.MapManagement.DrawSeenLand(x, y);
+					}
 				}
+
+				this.landShownFrom = OpenCiv1Game.InvalidPosition;
 			}
 
 			for (int i = 1; i < 9; i++)
@@ -1849,45 +1860,30 @@ namespace OpenCiv1
 		{
 			Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
 			MapManagement map = this.parent.MapManagement;
+			this.landShownFrom = OpenCiv1Game.InvalidPosition;
 
 			// Instruction address 0x1866:0x1ea2, size: 5
 			int mapX = map.AdjustXPosition(unit.Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
 			int mapY = (unit.Position.Y - this.parent.Var_d75e_MapViewY) * 16 + 8;
 
-			// the land the unit will see comes up while it goes there
-			HiResFade? fade = null;
-			GRectangle around = new(0, 0, 0, 0);
-
-			if (stays && map.Renderer != null && !this.parent.BotsOnly)
-			{
-				int left = Math.Clamp(mapX + ((direction.X - 3) * 16), 80, OpenCiv1Game.ScreenWidth);
-				int right = Math.Clamp(mapX + ((direction.X + 4) * 16), 80, OpenCiv1Game.ScreenWidth);
-				int top = Math.Clamp(mapY + ((direction.Y - 3) * 16), 8, 200);
-				int bottom = Math.Clamp(mapY + ((direction.Y + 4) * 16), 8, 200);
-				around = new(left, top, right - left, bottom - top);
-
-				// from the land as it is without the unit, the square it leaves too, so that this changes with those around it
+			// from the land as it is without the unit
+			if (map.Renderer != null)
 				map.Renderer.InFull = true;
 
-				try
-				{
-					DrawSquareLeft(playerID, unit);
-				}
-				finally
-				{
+			bool shown;
+
+			try
+			{
+				// Instruction address 0x1866:0x1dae, size: 5
+				shown = DrawSquareLeft(playerID, unit);
+			}
+			finally
+			{
+				if (map.Renderer != null)
 					map.Renderer.InFull = false;
-				}
-
-				lock (OpenCiv1Game.GraphicsLock)
-				{
-					fade = new HiResFade(this.parent.Graphics.Screens.GetValueByKey(0), around);
-				}
-
-				map.DrawSeenLand(unit.Position.X + direction.X, unit.Position.Y + direction.Y);
 			}
 
-			// Instruction address 0x1866:0x1dae, size: 5
-			if (!DrawSquareLeft(playerID, unit) ||
+			if (!shown ||
 				!this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(unit.Position.X, unit.Position.Y) ||
 				!this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(unit.Position.X + direction.X, unit.Position.Y + direction.Y))
 			{
@@ -1897,42 +1893,51 @@ namespace OpenCiv1
 			// Instruction address 0x1866:0x1e7f, size: 5
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, OpenCiv1Game.ScreenWidth - 80, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
 
-			if (fade != null)
-			{
-				lock (OpenCiv1Game.GraphicsLock)
-				{
-					fade.EndsWith(this.parent.Graphics.Screens.GetValueByKey(0));
-				}
+			// the land the unit will see: painted on a hidden screen between the places of the walk (the unit does not wait for
+			// it), then it comes up while the unit goes on
+			LandAhead? land = (stays && map.Renderer != null && !this.parent.BotsOnly) ?
+				new LandAhead(this, playerID, unit, map.AdjustXPosition(unit.Position.X + direction.X), unit.Position.Y + direction.Y) : null;
 
-				if (!fade.ChangesAnything)
-				{
-					fade = null;
-				}
-			}
+			// a test that records the animation gets every place, and the land from the first on
+			bool everyPlace = TestProbe.Recording || this.parent.BotsOnly;
+
+			if (everyPlace)
+				land?.Finish();
 
 			int step = this.parent.GlobalPreferences.Debug.FastMode ? 2 : 1;
 
 			// a step takes the original's time (a tick of the timer for each of its 17 places), however long the drawing takes: a
-			// slow machine leaves places out. (A test that records the animation gets every one.)
+			// slow machine leaves places out
 			const float Tick = 1000f / CommonTools.TicksPerSecond;
+			// the shortest time the land takes to come up, if it is ready late: the unit stands there already
+			const int ShortestFade = 6;
 			GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(0);
 			Stopwatch walk = Stopwatch.StartNew();
+			int fadeFrom = -1;
 
-			for (int i = 0; i < 17; )
+			for (int i = 0; ; )
 			{
-				if (fade != null)
-				{
-					lock (OpenCiv1Game.GraphicsLock)
-					{
-						fade.Draw(this.parent.Graphics.Screens.GetValueByKey(1), i / 16f);
-					}
+				int place = Math.Min(i, 16);
+				bool last = place == 16;
 
-					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, around.X, around.Y, around.Width, around.Height,
-						this.parent.Var_aa_Screen0_Rectangle, around.X, around.Y);
+				if (land != null)
+				{
+					if (last)
+						land.Finish();
+
+					if (land.Ready)
+					{
+						if (fadeFrom == -1)
+							fadeFrom = i;
+
+						float share = land.ChangesAnything ? (float)(i - fadeFrom) / Math.Max(16 - fadeFrom, ShortestFade) : 1;
+						last = last && share >= 1;
+						land.Show(last ? 1 : Math.Min(share, 1), last);
+					}
 				}
 
-				int newX = mapX + (direction.X * i);
-				int newY = mapY + (direction.Y * i);
+				int newX = mapX + (direction.X * place);
+				int newY = mapY + (direction.Y * place);
 
 				// Instruction address 0x1866:0x1f0a, size: 5
 				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, newX + 1, newY + 1,
@@ -1940,7 +1945,7 @@ namespace OpenCiv1
 
 				this.parent.IsDrawingMap = false;
 
-				if (TestProbe.Recording || this.parent.BotsOnly)
+				if (everyPlace)
 				{
 					// Instruction address 0x1866:0x1f16, size: 5
 					this.parent.CommonTools.WaitTimer(1);
@@ -1948,16 +1953,17 @@ namespace OpenCiv1
 				else
 				{
 					// until the next place is due and the window has taken this one (if it does so soon)
-					long shown = walk.ElapsedMilliseconds;
+					long shownAt = walk.ElapsedMilliseconds;
 
 					do
 					{
-						Thread.Sleep(1);
+						if (land == null || !land.PaintSome())
+							Thread.Sleep(1);
 					}
-					while (walk.ElapsedMilliseconds < ((i / step) + 1) * Tick || (screen.Modified && walk.ElapsedMilliseconds - shown < 50));
+					while (walk.ElapsedMilliseconds < ((i / step) + 1) * Tick || (screen.Modified && walk.ElapsedMilliseconds - shownAt < 50));
 				}
 
-				if (stays && i == 16)
+				if (stays && last)
 					break;
 
 				this.parent.IsDrawingMap = true;
@@ -1965,14 +1971,183 @@ namespace OpenCiv1
 				// Instruction address 0x1866:0x1f4a, size: 5
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, newX, newY, 16, 16, this.parent.Var_aa_Screen0_Rectangle, newX, newY);
 
+				if (last)
+					break;
+
 				int next = i + step;
 
-				if (!TestProbe.Recording && !this.parent.BotsOnly && i < 16)
+				if (!everyPlace)
 				{
-					next = Math.Min(Math.Max(next, (int)(walk.ElapsedMilliseconds / Tick) * step), 16);
+					next = Math.Max(next, (int)(walk.ElapsedMilliseconds / Tick) * step);
 				}
 
-				i = next;
+				// (the place where the unit arrives is always shown)
+				i = (i < 16) ? Math.Min(next, 16) : next;
+			}
+
+			if (land != null)
+				this.landShownFrom = new GPoint(map.AdjustXPosition(unit.Position.X + direction.X), unit.Position.Y + direction.Y);
+		}
+
+		// where the unit goes that has just walked, if the land seen from there is on the screen already
+		private GPoint landShownFrom = OpenCiv1Game.InvalidPosition;
+
+		/// <summary>
+		/// The land a unit of the human player sees where it goes: painted little by little on a hidden screen, then shown
+		/// </summary>
+		private sealed class LandAhead
+		{
+			// (screens 0 to 3 are the original's)
+			private const int HiddenScreen = 4;
+
+			private readonly UnitManagement units;
+			private readonly OpenCiv1Game game;
+			private readonly int playerID;
+			private readonly Unit unit;
+			private readonly CRectangle hidden;
+			private readonly Queue<GPoint> toPaint;
+			private readonly Queue<GRectangle> toCompare = new();
+			private readonly GRectangle region;
+			private readonly HiResFade fade = new();
+			private bool started = false;
+			private bool leftDrawn = false;
+
+			public LandAhead(UnitManagement units, int playerID, Unit unit, int x, int y)
+			{
+				this.units = units;
+				this.game = units.parent;
+				this.playerID = playerID;
+				this.unit = unit;
+
+				lock (OpenCiv1Game.GraphicsLock)
+				{
+					this.game.Graphics.AllocateScreen(HiddenScreen);
+					GBitmap screen = this.game.Graphics.Screens.GetValueByKey(HiddenScreen);
+					screen.CopyPalette(this.game.Graphics.Screens.GetValueByKey(1));
+				}
+
+				List<GPoint> squares = this.game.MapManagement.SeeFrom(x, y);
+				this.toPaint = new Queue<GPoint>(squares);
+
+				int left = OpenCiv1Game.ScreenWidth, top = 200, right = 80, bottom = 8;
+				squares.Add(unit.Position);
+
+				foreach (GPoint square in squares)
+				{
+					// (a city's banner reaches over the squares around it)
+					int squareX = (this.game.MapManagement.AdjustXPosition(square.X - this.game.Var_d4cc_MapViewX) * 16) + 80;
+					int squareY = ((square.Y - this.game.Var_d75e_MapViewY) * 16) + 8;
+					left = Math.Min(left, squareX);
+					top = Math.Min(top, squareY);
+					right = Math.Max(right, squareX + 16);
+					bottom = Math.Max(bottom, squareY + 16);
+				}
+
+				right = Math.Min(right, OpenCiv1Game.ScreenWidth);
+				bottom = Math.Min(bottom, 200);
+				this.region = new GRectangle(left, top, right - left, bottom - top);
+
+				for (int i = left; i < right; i += 16)
+				{
+					for (int j = top; j < bottom; j += 16)
+					{
+						this.toCompare.Enqueue(new GRectangle(i, j, Math.Min(16, right - i), Math.Min(16, bottom - j)));
+					}
+				}
+
+				CRectangle map = this.game.Var_19d4_Screen1_Rectangle;
+				this.hidden = new CRectangle(HiddenScreen, map.Left, map.Top, map.Width, map.Height, 0, 0, 0, 0, 0, 0);
+			}
+
+			/// <summary>All is painted: it can be shown</summary>
+			public bool Ready => this.toCompare.Count == 0;
+
+			public bool ChangesAnything => this.fade.ChangesAnything;
+
+			/// <summary>Paints one square more; false if there is nothing left to do</summary>
+			public bool PaintSome()
+			{
+				if (this.Ready)
+					return false;
+
+				if (!this.started)
+				{
+					// (the land as it is now, without the unit)
+					this.game.Graphics.F0_VGA_07d8_DrawImage(this.game.Var_19d4_Screen1_Rectangle, this.region.X, this.region.Y, this.region.Width, this.region.Height,
+						this.hidden, this.region.X, this.region.Y);
+					this.started = true;
+					return true;
+				}
+
+				if (this.leftDrawn)
+				{
+					this.fade.Add(this.game.Graphics.Screens.GetValueByKey(1), this.game.Graphics.Screens.GetValueByKey(HiddenScreen), this.toCompare.Dequeue());
+					return true;
+				}
+
+				MapManagement map = this.game.MapManagement;
+				int screenID = this.game.Var_aa_Screen0_Rectangle.ScreenID;
+				this.game.Var_aa_Screen0_Rectangle.ScreenID = HiddenScreen;
+
+				if (map.Renderer != null)
+					map.Renderer.InFull = true;
+
+				try
+				{
+					if (this.toPaint.TryDequeue(out GPoint square))
+					{
+						map.F0_2aea_11d4_DrawCellWithUnit(square.X, square.Y);
+					}
+					else
+					{
+						// the unit still counts as being where it left
+						this.units.DrawSquareLeft(this.playerID, this.unit);
+						this.leftDrawn = true;
+					}
+				}
+				finally
+				{
+					if (map.Renderer != null)
+						map.Renderer.InFull = false;
+
+					this.game.Var_aa_Screen0_Rectangle.ScreenID = screenID;
+				}
+
+				return true;
+			}
+
+			public void Finish()
+			{
+				while (PaintSome())
+				{ }
+			}
+
+			/// <summary>
+			/// Shows the land after a part (0 to 1) of its coming up, in the end the painted land itself
+			/// </summary>
+			public void Show(float share, bool last)
+			{
+				CRectangle behind = this.game.Var_19d4_Screen1_Rectangle;
+
+				if (last)
+				{
+					this.game.Graphics.F0_VGA_07d8_DrawImage(this.hidden, this.region.X, this.region.Y, this.region.Width, this.region.Height,
+						behind, this.region.X, this.region.Y);
+				}
+				else if (this.fade.ChangesAnything)
+				{
+					lock (OpenCiv1Game.GraphicsLock)
+					{
+						this.fade.Draw(this.game.Graphics.Screens.GetValueByKey(1), share);
+					}
+				}
+				else
+				{
+					return;
+				}
+
+				this.game.Graphics.F0_VGA_07d8_DrawImage(behind, this.region.X, this.region.Y, this.region.Width, this.region.Height,
+					this.game.Var_aa_Screen0_Rectangle, this.region.X, this.region.Y);
 			}
 		}
 

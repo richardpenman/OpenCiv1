@@ -24,12 +24,13 @@ namespace OpenCiv1.Tests
 		[Fact]
 		public void TheWholeRegionFadesTogether()
 		{
-			GBitmap screen = new(32, 16);
+			GBitmap screen = new(32, 16), after = new(32, 16);
 			screen.SetHiResRegion(0, 0, 32, 16, Enumerable.Repeat(0xff646464u, 2 * Side * Side).ToArray());
-			HiResFade fade = new(screen, new GRectangle(0, 0, 32, 16));
+			after.SetHiResRegion(0, 0, 32, 16, Enumerable.Repeat(0xff323232u, 2 * Side * Side).ToArray());
 
-			screen.SetHiResRegion(0, 0, 32, 16, Enumerable.Repeat(0xff323232u, 2 * Side * Side).ToArray());
-			fade.EndsWith(screen);
+			HiResFade fade = new();
+			fade.Add(screen, after, new GRectangle(0, 0, 16, 16));
+			fade.Add(screen, after, new GRectangle(16, 0, 16, 16));
 			Assert.True(fade.ChangesAnything);
 
 			fade.Draw(screen, 0);
