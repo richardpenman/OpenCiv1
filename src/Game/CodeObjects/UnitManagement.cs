@@ -567,18 +567,8 @@ namespace OpenCiv1
 				// Instruction address 0x1866:0x0c00, size: 5
 				if (this.parent.kbhit() == 0 && (!this.parent.HasNewMouseEvent() || this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None))
 				{
-					if (this.parent.GlobalPreferences.Debug.FastMode)
-					{
-						// unit blinks faster if fast mode is activated
-						for (int i = 0; i < 7 && this.parent.kbhit() == 0 && (!this.parent.HasNewMouseEvent() || this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None); i++)
-						{
-							this.parent.CommonTools.WaitTimer(1);
-						}
-					}
-					else
-					{
-						this.parent.CommonTools.WaitTimer(10);
-					}
+					// unit blinks faster if fast mode is activated
+					WaitForOrder(this.parent.GlobalPreferences.Debug.FastMode ? 7 : 10);
 				}
 
 				if (unitID >= 128)
@@ -617,23 +607,34 @@ namespace OpenCiv1
 				// Instruction address 0x1866:0x0cbe, size: 5
 				if (this.parent.kbhit() == 0 && (!this.parent.HasNewMouseEvent() || this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None))
 				{
-					if (this.parent.GlobalPreferences.Debug.FastMode)
-					{
-						// unit blinks faster if fast mode is activated
-						for (int i = 0; i < 7 && this.parent.kbhit() == 0 && (!this.parent.HasNewMouseEvent() || this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None); i++)
-						{
-							this.parent.CommonTools.WaitTimer(1);
-						}
-					}
-					else
-					{
-						this.parent.CommonTools.WaitTimer(10);
-					}
+					// unit blinks faster if fast mode is activated
+					WaitForOrder(this.parent.GlobalPreferences.Debug.FastMode ? 7 : 10);
 				}
 			}
 			while (this.parent.kbhit() == 0 && !this.parent.HasNewMouseEvent());
 
 			TestProbe.WaitingForOrders = false;
+		}
+
+		/// <summary>
+		/// Waits while the active unit is shown or hidden, but no longer than until the player presses a key or a button: the
+		/// unit starts to move at once
+		/// </summary>
+		private void WaitForOrder(int ticks)
+		{
+			if (this.parent.BotsOnly)
+				return;
+
+			TestProbe.RecordFrame(this.parent);
+			this.parent.CommonTools.ResetWaitTimer();
+
+			Stopwatch shown = Stopwatch.StartNew();
+
+			while (shown.ElapsedMilliseconds < ticks * 1000 / CommonTools.TicksPerSecond && this.parent.kbhit() == 0 &&
+				(!this.parent.HasNewMouseEvent() || this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None))
+			{
+				Thread.Sleep(1);
+			}
 		}
 
 		/// <summary>
