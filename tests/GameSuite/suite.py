@@ -649,9 +649,9 @@ def write_png(path, width, height, rgb):
 # Each takes a fresh Game (no saved games) and raises Failure when something is wrong.
 
 # Earth start squares (map squares of the replacement Earth map) by nationality ID, see ReplacementEarthStarts
-EARTH_STARTS = {1: ('Romans', 35, 18), 2: ('Babylonians', 45, 22), 3: ('Germans', 35, 13), 4: ('Egyptians', 41, 23),
-	5: ('Americans', 12, 19), 6: ('Greeks', 38, 19), 7: ('Indians', 57, 24), 9: ('Russians', 43, 12), 10: ('Zulus', 41, 42),
-	11: ('French', 32, 16), 12: ('Aztecs', 5, 26), 13: ('Chinese', 66, 19), 14: ('English', 30, 13), 15: ('Mongols', 63, 16)}
+EARTH_STARTS = {1: ('Romans', 35, 17), 2: ('Babylonians', 45, 22), 3: ('Germans', 35, 13), 4: ('Egyptians', 41, 23),
+	5: ('Americans', 12, 19), 6: ('Greeks', 38, 19), 7: ('Indians', 57, 24), 9: ('Russians', 45, 13), 10: ('Zulus', 40, 41),
+	11: ('French', 32, 16), 12: ('Aztecs', 5, 23), 13: ('Chinese', 66, 19), 14: ('English', 69, 39), 15: ('Mongols', 64, 15)}
 
 # every two tribes start at least this many squares apart on the replacement Earth map
 EARTH_SPACING = 3

@@ -650,7 +650,7 @@ namespace OpenCiv1
 
 						if (this.parent.GameData.TurnCount == 0 && this.parent.Var_d76a_EarthMap)
 						{
-							GPoint[] earthStarts = CustomAssets.HasReplacement("MAP.PIC") ? this.parent.ReplacementEarthStarts : this.parent.Array_35da;
+							GPoint[] earthStarts = CustomAssets.HasReplacement("MAP.PIC") ? OpenCiv1Game.ReplacementEarthStarts : this.parent.Array_35da;
 
 							xStart = earthStarts[this.parent.GameData.Players[playerID].NationalityID].X;
 							yStart = earthStarts[this.parent.GameData.Players[playerID].NationalityID].Y;

@@ -38,11 +38,37 @@ namespace OpenCiv1.Tests
 			return reached;
 		}
 
+		// the terrain colours of the map: grassland, plains and river
+		private static readonly SKColor[] GoodLand = { new(97, 226, 101), new(141, 89, 40), new(121, 141, 255) };
+
+		[Fact]
+		public void EveryTribeStartsOnGoodLandAwayFromTheOthers()
+		{
+			using SKCodec codec = SKCodec.Create(Path.Combine(AppContext.BaseDirectory, "EarthMap.png"))!;
+			SKImageInfo info = new(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+			using SKBitmap map = new(info);
+			Assert.Equal(SKCodecResult.Success, codec.GetPixels(info, map.GetPixels()));
+			int scale = info.Width / 320;
+
+			// (0 and 8 are the barbarians')
+			(int X, int Y)[] starts = OpenCiv1Game.ReplacementEarthStarts.Select(start => (start.X, start.Y)).Where(start => start != (0, 0)).ToArray();
+			Assert.Equal(14, starts.Length);
+
+			for (int i = 0; i < starts.Length; i++)
+			{
+				SKColor land = map.GetPixel(starts[i].X * scale, starts[i].Y * scale);
+				Assert.True(GoodLand.Any(good => good.Equals(land)), $"The start at {starts[i]} is {land}");
+
+				for (int j = 0; j < i; j++)
+					Assert.True(Math.Max(Math.Abs(starts[i].X - starts[j].X), Math.Abs(starts[i].Y - starts[j].Y)) >= 3, $"{starts[i]} is next to {starts[j]}");
+			}
+		}
+
 		[Fact]
 		public void TheAmericasAreJoinedAtPanama()
 		{
 			// from the Aztecs' home to Brazil and to the south of Argentina
-			HashSet<(int X, int Y)> reached = LandReachedFrom(5, 26);
+			HashSet<(int X, int Y)> reached = LandReachedFrom(5, 23);
 
 			Assert.Contains((15, 35), reached);
 			Assert.Contains((13, 47), reached);

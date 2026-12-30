@@ -178,12 +178,12 @@ namespace OpenCiv1
 
 		/// <summary>
 		/// Earth start squares for the replacement Earth map (MAP.PIC from the custom art). That map is made from Natural Earth data
-		/// in a projection fitted to the original map, so the starts are each tribe's historic capital, e.g. Rome, Berlin, Memphis,
-		/// Washington, Tenochtitlan, much where the original puts them; Athens falls in the sea, so the Greeks start on land beside it,
-		/// and the English (in Britain) and the French move a square so that every two tribes start at least 3 squares apart.
+		/// in a projection fitted to the original map, so the starts are near each tribe's historic home, much where the original puts
+		/// them, on grassland, plains or a river as in a random game (never on a mountain: settlers would leave it for a better place),
+		/// and every two tribes start at least 3 squares apart. The English start in Australia, away from crowded Europe.
 		/// </summary>
-		public GPoint[] ReplacementEarthStarts = { new(0, 0), new(35, 18), new(45, 22), new(35, 13), new(41, 23), new(12, 19), new(38, 19), new(57, 24),
-			new(0, 0), new(43, 12), new(41, 42), new(32, 16), new(5, 26), new(66, 19), new(30, 13), new(63, 16) };
+		public static readonly GPoint[] ReplacementEarthStarts = { new(0, 0), new(35, 17), new(45, 22), new(35, 13), new(41, 23), new(12, 19), new(38, 19), new(57, 24),
+			new(0, 0), new(45, 13), new(40, 41), new(32, 16), new(5, 23), new(66, 19), new(69, 39), new(64, 15) };
 
 		public int Var_3934 = -1;
 
