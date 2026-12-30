@@ -670,6 +670,64 @@ namespace OpenCiv1
 		/// to the square dx, dy from the human player's first unit, to look at them on the map. Returns false if there is no unit.
 		/// </summary>
 		/// <summary>
+		/// Gives the first other leader a reason to send an emissary: a stronger enemy who is at peace with the human (help,
+		/// war), or an advance that nobody else has (boast)
+		/// </summary>
+		private static string PrepareVisit(OpenCiv1Game game, string kind)
+		{
+			GameData data = game.GameData;
+			int human = data.HumanPlayerID;
+			int[] others = Enumerable.Range(1, data.PlayerCount - 1).Where(i => i != human && (data.ActiveCivilizations & (1 << i)) != 0).ToArray();
+
+			if (others.Length < 2 || others[0] < human)
+				return "no";
+
+			int visitorID = others[0];
+			int enemyID = others[^1];
+			Player visitor = data.Players[visitorID];
+			Player enemy = data.Players[enemyID];
+
+			switch (kind)
+			{
+				case "help":
+				case "war":
+					foreach (int i in others)
+					{
+						visitor.Diplomacy[i] &= ~DiplomacyFlagsEnum.EverFought;
+					}
+
+					visitor.Diplomacy[human] &= ~DiplomacyFlagsEnum.EverFought;
+					visitor.Diplomacy[enemyID] |= DiplomacyFlagsEnum.EverFought;
+					enemy.Diplomacy[human] |= DiplomacyFlagsEnum.Peace;
+					data.Players[human].Diplomacy[enemyID] |= DiplomacyFlagsEnum.Peace;
+					visitor.MilitaryPower = 20;
+					enemy.MilitaryPower = (short)((kind == "help") ? 400 : 30);
+					visitor.Coins = 500;
+
+					while ((data.TurnCount & 0x1f) != (visitorID * 4))
+					{
+						data.TurnCount++;
+					}
+
+					return "ok";
+
+				case "boast":
+					foreach (int i in others)
+					{
+						int navigation = (int)TechnologyAdvanceEnum.Navigation;
+						data.Players[i].DiscoveredTechnologyFlags[navigation >> 4] |= (ushort)(1 << (navigation & 0xf));
+						data.Players[i].ResearchProgress = 30000;
+					}
+
+					return "ok";
+
+				default:
+					return $"{data.Players[human].Coins} {visitor.Coins} {data.Players[human].Diplomacy[visitorID].HasFlag(DiplomacyFlagsEnum.Peace)} " +
+						$"{data.Players[human].Diplomacy[enemyID].HasFlag(DiplomacyFlagsEnum.Peace)}";
+			}
+		}
+
+		/// <summary>
 		/// The human player researches a technology, with research enough for it: the next turn discovers it (a test tool)
 		/// </summary>
 		public static bool FinishResearch(OpenCiv1Game game, int technology)
@@ -873,6 +931,12 @@ namespace OpenCiv1
 
 					game.GameData.Players[game.GameData.HumanPlayerID].Coins = 30000;
 					return "ok";
+
+				case "visit":
+					// visit help|war|boast: the first other leader has a reason to send an emissary when this turn ends (boast: in
+					// one of the next turns); visit state: the coins of the human and of that leader, and whether the human has a
+					// peace treaty with that leader, and with the enemy (a test tool)
+					return PrepareVisit(game, argument.Trim());
 
 				case "nounits":
 					// nounits PLAYER: PLAYER loses every unit, so its cities are not defended (a test tool)

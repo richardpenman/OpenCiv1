@@ -104,12 +104,14 @@ namespace OpenCiv1
 			{
 				for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 				{
-					if (this.parent.GameData.Players[playerID].Diplomacy[i].HasFlag(DiplomacyFlagsEnum.EverFought) &&
+					// (a destroyed civilization threatens nobody)
+					if ((this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0 &&
+						this.parent.GameData.Players[playerID].Diplomacy[i].HasFlag(DiplomacyFlagsEnum.EverFought) &&
 						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Diplomacy[i].HasFlag(DiplomacyFlagsEnum.Peace) &&
 						!this.parent.GameData.Players[playerID].Diplomacy[this.parent.GameData.HumanPlayerID].HasFlag(DiplomacyFlagsEnum.EverFought))
 					{
 						if (this.parent.GameData.Players[playerID].MilitaryPower * 2 < this.parent.GameData.Players[i].MilitaryPower &&
-							this.parent.LeaderInteraction.F6_0000_16cd_MeetWithEmissary(playerID, -1, 0) == 0)
+							this.parent.LeaderInteraction.ReceiveEmissary(playerID))
 						{
 							// Instruction address 0x2517:0x0355, size: 5
 							int helpAmount = this.parent.CommonTools.CheckValueRange(this.parent.GameData.Players[playerID].Coins / 100, 1, 10) * 50;
@@ -135,12 +137,12 @@ namespace OpenCiv1
 								this.parent.GameData.Players[i].Diplomacy[this.parent.GameData.HumanPlayerID] |= DiplomacyFlagsEnum.Vendetta;
 							}
 
-							this.parent.LeaderInteraction.F6_0000_16ac_RestoreGameScreen();
+							this.parent.LeaderInteraction.EndEmissaryVisit();
 						}
 
 						if (this.parent.GameData.Players[i].MilitaryPower > this.parent.GameData.Players[playerID].MilitaryPower &&
 							this.parent.GameData.Players[playerID].MilitaryPower * 2 >= this.parent.GameData.Players[i].MilitaryPower &&
-							this.parent.LeaderInteraction.F6_0000_16cd_MeetWithEmissary(playerID, -1, 0) == 0)
+							this.parent.LeaderInteraction.ReceiveEmissary(playerID))
 						{
 							// Instruction address 0x2517:0x0475, size: 5
 							this.parent.Array_30b8[1] = this.parent.GameData.Players[i].Nation;
@@ -172,7 +174,7 @@ namespace OpenCiv1
 								this.parent.GameData.Players[playerID].ContactPlayerCount = (short)(parent.GameData.TurnCount + 16);
 							}
 
-							this.parent.LeaderInteraction.F6_0000_16ac_RestoreGameScreen();
+							this.parent.LeaderInteraction.EndEmissaryVisit();
 						}
 					}
 

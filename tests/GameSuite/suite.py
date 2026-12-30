@@ -1256,6 +1256,62 @@ def test_events(game):
 	game.snap('after events', animated=True)
 
 
+def emissary(game, label, text, answer, turns=1, kind=None):
+	"""Ends turns until an emissary comes who says text, and gives him that answer (from 0; None: it is no question).
+	Returns the coins and treaties before and after the answer."""
+	for _ in range(turns):
+		if kind:
+			game.command(f'visit {kind}')
+		walk_screens(game, f'{label} before', done=lambda s: 'emissary' in s.get('menu', '').lower())
+		if 'emissary' not in game.menu().lower():
+			continue
+		game.snap(f'{label} emissary', animated=True)
+		game.choose_index('emissary', 0)
+		game.settle(limit=8)
+		for _ in range(3):                    # his greeting, then what he came for
+			if text in ' '.join(game.menu().split()):
+				break
+			game.snap(f'{label} greeting', animated=True)
+			game.key('Enter')
+			game.settle(limit=8)
+		game.wait(f'the emissary to say {text!r}', lambda s: text in ' '.join(s.get('menu', '').split()), 10)
+		game.snap(label, animated=True)
+		before = game.command('visit state').split()
+		if answer is None:
+			game.key('Enter')
+		else:
+			game.choose_index(text.split()[0], answer)
+		game.settle(limit=8)
+		after = game.command('visit state').split()
+		walk_screens(game, f'{label} after')  # the map is back, and the turns go on
+		game.dismiss_notes()
+		return before, after
+	raise Failure(f'no emissary came: {label}')
+
+
+def test_emissaries(game):
+	"""The emissaries that come between the turns: a threatened leader pays for help, one asks to join a war, and one
+	boasts of a discovery."""
+	game.open()
+	game.start()
+	found_city(game, 'Courttown')
+	game.dismiss_notes()
+	if game.command('visit help') != 'ok':
+		raise Failure('the visit could not be prepared')
+	before, after = emissary(game, 'help', 'Stand with us', 1)
+	paid = min(max(int(before[1]) // 100, 1), 10) * 50
+	# (the turn goes on after the answer: a few coins of tax or upkeep may come on top)
+	if abs(int(after[0]) - int(before[0]) - paid) > 20 or abs(int(after[1]) - int(before[1]) + paid) > 20:
+		raise Failure(f'the leader did not pay {paid} coins for the help: {before} {after}')
+	if after[2:] != ['True', 'False']:
+		raise Failure(f'no treaty with the leader who was helped, or still one with the enemy: {after}')
+	game.command('visit war')
+	before, after = emissary(game, 'war', 'Fight with us', 0)
+	if after[2:] != before[2:]:
+		raise Failure(f'a treaty changed though the war was declined: {before} {after}')
+	emissary(game, 'boast', 'Leave your spies at home', None, turns=8, kind='boast')
+
+
 STEP_KEYS = {(0, -1): 'ArrowUp', (0, 1): 'ArrowDown', (-1, 0): 'ArrowLeft', (1, 0): 'ArrowRight',
 	(-1, -1): 'Home', (1, -1): 'PageUp', (-1, 1): 'End', (1, 1): 'PageDown'}
 
@@ -2131,7 +2187,7 @@ DESKTOP_ONLY = {'tour-encyclopedia': test_tour_encyclopedia, 'tour-leaders': tes
 	'make-celebration-save': make_celebration_save, 'make-ship-save': make_ship_save,
 	'make-discovery-save': make_discovery_save, 'make-spaceship-save': make_spaceship_save}
 # the events of a game, brought about with test commands (TestProbe.RunGameCommand), which both builds take
-TESTS.update({'events': test_events, 'city-events': test_city_events, 'conquest': test_conquest, 'conqueror': test_conqueror, 'diplomat': test_diplomat,
+TESTS.update({'events': test_events, 'emissaries': test_emissaries, 'city-events': test_city_events, 'conquest': test_conquest, 'conqueror': test_conqueror, 'diplomat': test_diplomat,
 	'disasters': test_disasters, 'later-city-screens': test_later_city_screens, 'later-war-screens': test_later_war_screens,
 	'space-victory': ending_test('space'), 'conquest-victory': ending_test('conquest'), 'defeat': ending_test('defeat')})
 for _nation in ('Babylonians', 'Egyptians', 'Americans', 'Greeks', 'Indians', 'Russians', 'Zulus', 'French', 'Aztecs', 'Chinese', 'English', 'Mongols'):

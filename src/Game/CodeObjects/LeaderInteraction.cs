@@ -976,6 +976,39 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// An emissary of another leader comes between the turns. In the original these visits never happened: Var_3934 is -1
+		/// outside of a meeting, which also means that the visitor was refused.
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <returns>Whether the human receives the emissary. If so, EndEmissaryVisit must follow.</returns>
+		public bool ReceiveEmissary(int playerID)
+		{
+			// not while the human talks to a leader, and not in the games that bots play
+			if (this.parent.BotsOnly || this.parent.Var_3934 != -1)
+				return false;
+
+			this.parent.Var_d804 = 0;
+			this.parent.Var_3934 = 0;
+
+			if (F6_0000_16cd_MeetWithEmissary(playerID, -1, 0) != -1)
+				return true;
+
+			this.parent.Var_d804 = 0;
+
+			return false;
+		}
+
+		/// <summary>
+		/// The emissary leaves: back to the map, and no meeting any more
+		/// </summary>
+		public void EndEmissaryVisit()
+		{
+			F6_0000_16ac_RestoreGameScreen();
+
+			this.parent.Var_3934 = -1;
+		}
+
+		/// <summary>
 		/// Meet with emissary from another player and show greeting message
 		/// </summary>
 		/// <param name="playerID"></param>

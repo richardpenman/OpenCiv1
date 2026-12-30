@@ -2912,11 +2912,8 @@ namespace OpenCiv1
 					else if (this.parent.GameData.GetFirstDiscoverer((int)technology) == 0 &&
 						F0_1ade_22b5_PlayerHasTechnology(playerID1, TechnologyAdvanceEnum.Navigation) &&
 						!F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, technology) &&
-						this.parent.GameRNG.Next(3) == 0 && this.parent.LeaderInteraction.F6_0000_16cd_MeetWithEmissary(playerID1, -1, 0) != -1)
+						this.parent.GameRNG.Next(3) == 0 && this.parent.LeaderInteraction.ReceiveEmissary(playerID1))
 					{
-						this.parent.Var_3934 = 0;
-						this.parent.Var_d804 = 0;
-
 						// Instruction address 0x1ade:0x1fc4, size: 5
 						this.parent.Array_30b8[0] = this.parent.GameData.Players[playerID1].Nation;
 
@@ -2928,7 +2925,7 @@ namespace OpenCiv1
 
 						this.parent.MenuBoxDialog.ShowInlineDialog(this.parent.LanguageTools.F0_2f4d_044f_GetTextFromKingSection("*GAPE"), 36, 139);
 
-						this.parent.LeaderInteraction.F6_0000_16ac_RestoreGameScreen();
+						this.parent.LeaderInteraction.EndEmissaryVisit();
 					}
 
 					if (playerID1 == this.parent.GameData.HumanPlayerID)
