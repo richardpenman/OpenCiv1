@@ -83,7 +83,7 @@ namespace OpenCiv1.Tests
 		}
 
 		[Fact]
-		public void EveryRiverReachesTheSea()
+		public void EveryRiverReachesTheSeaAtOnePlace()
 		{
 			using SKCodec codec = SKCodec.Create(Path.Combine(AppContext.BaseDirectory, "EarthMap.png"))!;
 			SKImageInfo info = new(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
@@ -106,6 +106,7 @@ namespace OpenCiv1.Tests
 
 			Assert.True(rivers.Count > 100);
 			HashSet<(int X, int Y)> reaching = rivers.Where(at => Beside(at, sea).Any()).ToHashSet();
+			HashSet<(int X, int Y)> mouths = reaching.ToHashSet();
 			Queue<(int X, int Y)> toLeave = new(reaching);
 
 			while (toLeave.TryDequeue(out (int X, int Y) at))
@@ -115,6 +116,21 @@ namespace OpenCiv1.Tests
 			}
 
 			Assert.Empty(rivers.Except(reaching));
+
+			// from one mouth up the river there is no way to another
+			foreach ((int X, int Y) mouth in mouths)
+			{
+				HashSet<(int X, int Y)> squares = new() { mouth };
+				toLeave.Enqueue(mouth);
+
+				while (toLeave.TryDequeue(out (int X, int Y) at))
+				{
+					foreach ((int X, int Y) next in Beside(at, river).Where(squares.Add))
+						toLeave.Enqueue(next);
+				}
+
+				Assert.Equal(new[] { mouth }, squares.Intersect(mouths));
+			}
 		}
 
 		[Fact]
