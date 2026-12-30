@@ -284,7 +284,7 @@ namespace OpenCiv1
 
 			*GROVEL
 			Mercy, great one! Take all our^
-			coins ($BUCKS$) and our books,^
+			coins ($BUCKS$) and research,^
 			but spare our cities.^
 			_No deal^
 			_Agreed, peace^
