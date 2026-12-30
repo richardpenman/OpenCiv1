@@ -182,8 +182,8 @@ namespace OpenCiv1
 		/// them, on grassland, plains or a river as in a random game (never on a mountain: settlers would leave it for a better place),
 		/// and every two tribes start at least 3 squares apart. The English start in Australia, away from crowded Europe.
 		/// </summary>
-		public static readonly GPoint[] ReplacementEarthStarts = { new(0, 0), new(35, 17), new(45, 22), new(35, 13), new(41, 23), new(12, 19), new(38, 19), new(57, 24),
-			new(0, 0), new(45, 13), new(40, 41), new(32, 16), new(5, 23), new(66, 19), new(69, 39), new(64, 15) };
+		public static readonly GPoint[] ReplacementEarthStarts = { new(0, 0), new(35, 18), new(45, 22), new(35, 13), new(41, 23), new(12, 19), new(38, 19), new(57, 24),
+			new(0, 0), new(45, 13), new(40, 41), new(32, 16), new(5, 23), new(66, 19), new(74, 41), new(64, 15) };
 
 		public int Var_3934 = -1;
 
