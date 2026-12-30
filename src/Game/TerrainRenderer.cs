@@ -112,7 +112,7 @@ namespace OpenCiv1
 		private static readonly string[] ObjectNames = [
 			"BROADLEAF", "PINE", "JUNGLE", "CYPRESS", "REEDS", "BUSH", "SNOWPINE", "PEAK", "HILL", "DUNE", "DESROCK", "ICE",
 			"BOULDER", "TUFT", "FLOWERS", "ROCK", "PEBBLES", "SHRUB", "DRYSHRUB", "CACTUS", "DSTONE", "MOSS", "SNOWDRIFT",
-			"ICECHUNK", "FROZEN", "LILY", "POND", "LOG", "MUSHROOM"];
+			"ICECHUNK", "FROZEN", "LILY", "POND", "LOG", "MUSHROOM", "MINE"];
 
 		private TerrainRenderer(Texture[] terrain, Texture shallow, Texture beach)
 		{
@@ -1366,12 +1366,21 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// A mine: a timbered entrance in the ground with a heap of spoil beside it
+		/// A mine: its picture (a timbered entrance in the rock), or without the artwork a plain entrance with a heap of spoil beside it
 		/// </summary>
-		private static void DrawMine(uint[] pixels, int x, int y, int works)
+		private void DrawMine(uint[] pixels, int x, int y, int works)
 		{
 			if ((works & MineWork) == 0)
 				return;
+
+			if (this.objects.TryGetValue("MINE", out Texture[]? pictures))
+			{
+				Texture picture = pictures[(int)(Hash(x, y, 222) * pictures.Length) % pictures.Length];
+
+				DrawShadow(pixels, Size / 2.0, Size - 13.0, picture.Width * 0.48, picture.Width * 0.14);
+				Stand(pixels, picture, 1.0, Size / 2.0, Size - 6.0);
+				return;
+			}
 
 			double cx = 42.0 + ((Hash(x, y, 220) - 0.5) * 4.0);
 			double cy = 40.0 + ((Hash(x, y, 221) - 0.5) * 6.0);
