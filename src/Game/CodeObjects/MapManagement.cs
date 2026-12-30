@@ -60,7 +60,8 @@ namespace OpenCiv1
 		public OpenCiv1Game Game => this.parent;
 
 		/// <summary>
-		/// Puts the renderer's picture of a map square into the high resolution layer of the screen
+		/// Puts the renderer's picture of a map square into the high resolution layer of the screen (in full light: the dark edge
+		/// beside unexplored land comes when all that lies on the square is drawn, see DrawCellPieces)
 		/// </summary>
 		private void DrawRenderedSquare(int x, int y, int scrX, int scrY)
 		{
@@ -69,14 +70,14 @@ namespace OpenCiv1
 
 			GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID);
 			int unexplored = this.parent.GlobalPreferences.Debug.DebugMode ? 0 : UnexploredAround(x, y);
-			uint[] pixels = TerrainRenderer.FadeToUnexplored(this.Renderer.GetSquare(this, x, y, out bool quick), unexplored);
+			uint[] pixels = this.Renderer.GetSquare(this, x, y, out bool quick);
 			screen.SetHiResRegion(scrX, scrY, 16, 16, pixels);
 
 			// painted roughly for now: swapped for the finished picture in a moment
 			if (quick)
 			{
 				float[]? light = LightOn(x, y);
-				this.Renderer.Shown(x, y, screen, scrX, scrY, TerrainRenderer.Dim(pixels, light), unexplored, light);
+				this.Renderer.Shown(x, y, screen, scrX, scrY, TerrainRenderer.Dim(TerrainRenderer.FadeToUnexplored(pixels, unexplored), light), unexplored, light);
 			}
 		}
 
@@ -1296,8 +1297,12 @@ namespace OpenCiv1
 					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, scrX, scrY, this.parent.Array_d4ce[30]);
 				}
 
-				// with textures the square fades into the unexplored land instead (DrawRenderedSquare)
-				if (!this.parent.GlobalPreferences.Debug.DebugMode && this.Renderer == null)
+				// with textures the square fades into the unexplored land instead, and what lies on it (coal, a hut) with it
+				if (!this.parent.GlobalPreferences.Debug.DebugMode && this.Renderer != null)
+				{
+					this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID).FadeHiResSquare(scrX, scrY, UnexploredAround(x, y));
+				}
+				else if (!this.parent.GlobalPreferences.Debug.DebugMode)
 				{
 					// Draw fog of war borders
 

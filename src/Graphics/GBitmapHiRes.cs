@@ -154,6 +154,25 @@ namespace OpenCiv1.Graphics
 		/// </summary>
 		public void DimHiResRegion(int x, int y, int width, int height, float[] light)
 		{
+			ChangeHiResRegion(x, y, width, height, (pixel, i, j) => TerrainRenderer.Dim(pixel, light[(j * width * HiResScale) + i]));
+		}
+
+		/// <summary>
+		/// Fades the map square at x, y (in low resolution pixels) to black towards its unexplored neighbours
+		/// (a bit each, see TerrainRenderer.FadeToUnexplored)
+		/// </summary>
+		public void FadeHiResSquare(int x, int y, int unexplored)
+		{
+			if (unexplored != 0)
+				ChangeHiResRegion(x, y, 16, 16, (pixel, i, j) => TerrainRenderer.FadeToUnexplored(pixel, unexplored, i, j));
+		}
+
+		/// <summary>
+		/// Changes each high resolution pixel of a rectangle (in low resolution pixels) that has one: change gets it, with its water
+		/// mark in the alpha byte as in SetHiResRegion, and where it is in the rectangle
+		/// </summary>
+		private void ChangeHiResRegion(int x, int y, int width, int height, Func<uint, int, int, uint> change)
+		{
 			if (this.aHiPixels == null || this.aHiValid == null)
 				return;
 
@@ -176,9 +195,9 @@ namespace OpenCiv1.Graphics
 
 					int to = (((y * HiResScale) + j) * hiWidth) + (x * HiResScale) + i;
 					uint wet = this.aHiWet?[to] ?? (byte)0;
-					uint dimmed = TerrainRenderer.Dim(((255 - wet) << 24) | (this.aHiPixels[to] & 0xffffff), light[(j * regionHiWidth) + i]);
-					this.aHiPixels[to] = dimmed | 0xff000000;
-					SetWet(to, 255 - (dimmed >> 24));
+					uint changed = change(((255 - wet) << 24) | (this.aHiPixels[to] & 0xffffff), i, j);
+					this.aHiPixels[to] = changed | 0xff000000;
+					SetWet(to, 255 - (changed >> 24));
 				}
 			}
 

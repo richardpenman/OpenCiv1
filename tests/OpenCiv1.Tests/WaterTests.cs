@@ -38,6 +38,25 @@ namespace OpenCiv1.Tests
 			Assert.Equal(covered, MarkAfter(mark, screen => screen.DrawHiResOver(7 * Scale, 7 * Scale, 4 * Scale, 4 * Scale, name)));
 		}
 
+		// what lies on a square (coal) goes dark with it beside unexplored land, here in the west (0x40)
+		[Fact]
+		public void WhatLiesOnASquareFadesIntoTheUnexplored()
+		{
+			GBitmap screen = new(16, 16);
+			uint[] white = new uint[16 * 16 * Scale * Scale];
+			Array.Fill(white, 0xffffffff);
+			screen.SetHiResRegion(0, 0, 16, 16, new uint[white.Length]);
+			screen.DrawHiResOver(0, 0, 16 * Scale, 16 * Scale, white);
+			screen.FadeHiResSquare(0, 0, 0x40);
+
+			uint[] shown = new uint[white.Length];
+			screen.RenderHiRes(shown, 16 * Scale, 0, 0);
+			int row = 8 * Scale * 16 * Scale;
+
+			Assert.True((shown[row] & 0xff) < 10);
+			Assert.Equal(0xffffffff, shown[row + (15 * Scale)]);
+		}
+
 		public static TheoryData<string> Textures()
 		{
 			TheoryData<string> textures = new();

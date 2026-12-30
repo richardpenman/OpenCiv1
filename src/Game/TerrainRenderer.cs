@@ -315,22 +315,27 @@ namespace OpenCiv1
 			{
 				for (int px = 0; px < Size; px++)
 				{
-					float near = DistanceTo(unexplored, px, py);
-					uint pixel = pixels[(py * Size) + px];
-
-					if (near >= 1f)
-					{
-						faded[(py * Size) + px] = pixel;
-						continue;
-					}
-
-					float light = near * near * (3f - (2f * near));      // smooth: dark at the edge, full light half way in
-					uint r = (uint)(((pixel >> 16) & 0xff) * light), g = (uint)(((pixel >> 8) & 0xff) * light), b = (uint)((pixel & 0xff) * light);
-					faded[(py * Size) + px] = (FadeWater(pixel >> 24, light) << 24) | (r << 16) | (g << 8) | b;
+					faded[(py * Size) + px] = FadeToUnexplored(pixels[(py * Size) + px], unexplored, px, py);
 				}
 			}
 
 			return faded;
+		}
+
+		/// <summary>
+		/// One pixel of a square, at px, py in it, faded to black towards unexplored neighbours (see above)
+		/// </summary>
+		public static uint FadeToUnexplored(uint pixel, int unexplored, int px, int py)
+		{
+			float near = DistanceTo(unexplored, px, py);
+
+			if (near >= 1f)
+				return pixel;
+
+			float light = near * near * (3f - (2f * near));      // smooth: dark at the edge, full light half way in
+			uint r = (uint)(((pixel >> 16) & 0xff) * light), g = (uint)(((pixel >> 8) & 0xff) * light), b = (uint)((pixel & 0xff) * light);
+
+			return (FadeWater(pixel >> 24, light) << 24) | (r << 16) | (g << 8) | b;
 		}
 
 		/// <summary>
@@ -934,6 +939,11 @@ namespace OpenCiv1
 					if (colorGrid != null)
 					{
 						pixels[(j * Size) + i] = Mix(Mix(colorGrid[k], colorGrid[k + 1], fx), Mix(colorGrid[k + Grid], colorGrid[k + Grid + 1], fx), fy);
+
+						// the sea is marked as sea (still, see Wet), or the surf would take this square for land beside a finished one
+						if (land < 0.5)
+							pixels[(j * Size) + i] = (pixels[(j * Size) + i] & 0xffffff) | 0xfe000000;
+
 						continue;
 					}
 
@@ -1483,6 +1493,20 @@ namespace OpenCiv1
 		/// only: the land terrain when it is the same all around, otherwise -1)
 		/// </summary>
 		private uint Sample(double wx, double wy, int x, int y, int[] around, double land, double distance, int only,
+			ReadOnlySpan<double> weights, double shade, double relief, int water)
+		{
+			uint color = SampleAt(wx, wy, x, y, around, land, distance, only, weights, shade, relief, water);
+
+			// the last column of the map blends into the pictures as they begin at the first, where the world meets itself
+			if (x != MapWidth - 1 || Array.IndexOf(around, River) >= 0)
+				return color;
+
+			uint first = SampleAt(wx - (MapWidth * Size), wy, x, y, around, land, distance, only, weights, shade, relief, water);
+
+			return (color & 0xff000000) | (Mix(color, first, (wx - (x * Size)) / Size) & 0xffffff);
+		}
+
+		private uint SampleAt(double wx, double wy, int x, int y, int[] around, double land, double distance, int only,
 			ReadOnlySpan<double> weights, double shade, double relief, int water)
 		{
 			bool isWater = land < 0.5;
