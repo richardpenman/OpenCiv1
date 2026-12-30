@@ -882,7 +882,13 @@ namespace OpenCiv1
 
 				// gentle light and shade over large areas, so a wide region of one terrain does not look flat; on land, the
 				// lie of the land lit from the upper left (ranges of hills and mountains, the slope down to the sea)
-				shadeGrid[k] = 0.92 + (Noise(gx / 190.0, gy / 190.0, 9) * 0.16);
+				double shading = Noise(gx / 190.0, gy / 190.0, 9);
+
+				// (the last column goes over into the first, see Sample)
+				if (x == MapWidth - 1)
+					shading += (Noise((gx - (MapWidth * Size)) / 190.0, gy / 190.0, 9) - shading) * Math.Clamp((gx - (x * Size)) / Size, 0.0, 1.0);
+
+				shadeGrid[k] = 0.92 + (shading * 0.16);
 
 				if (landGrid[k] > 0.0)
 					shadeGrid[k] *= 1.0 + ((Lie(gx, gy, x, y, wide) - 1.0) * landGrid[k]);

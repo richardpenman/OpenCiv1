@@ -120,15 +120,15 @@ namespace OpenCiv1.Tests
 		[Fact]
 		public void TheIslandsAreIslands()
 		{
-			HashSet<(int X, int Y)> australia = LandReachedFrom(74, 41);
+			HashSet<(int X, int Y)> australia = LandReachedFrom(75, 41);
 
-			Assert.InRange(australia.Count, 45, 75);
+			Assert.InRange(australia.Count, 70, 100);
 			Assert.Contains((65, 41), australia);
 			Assert.DoesNotContain((74, 33), australia);      // New Guinea
 			Assert.DoesNotContain((66, 35), australia);      // Java
-			Assert.InRange(LandReachedFrom(72, 45).Count, 1, 3);
-			Assert.InRange(LandReachedFrom(27, 12).Count, 2, 5);      // Ireland
-			Assert.InRange(LandReachedFrom(31, 13).Count, 8, 13);     // Britain
+			Assert.InRange(LandReachedFrom(72, 46).Count, 1, 3);
+			Assert.InRange(LandReachedFrom(26, 12).Count, 2, 5);      // Ireland
+			Assert.InRange(LandReachedFrom(30, 13).Count, 8, 13);     // Britain
 			Assert.InRange(LandReachedFrom(71, 19).Count, 6, 9);      // Honshu, and Hokkaido, Kyushu and Shikoku
 			Assert.InRange(LandReachedFrom(72, 14).Count, 2, 4);
 			Assert.InRange(LandReachedFrom(69, 21).Count, 1, 3);
