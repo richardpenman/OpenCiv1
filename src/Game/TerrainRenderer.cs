@@ -1119,6 +1119,7 @@ namespace OpenCiv1
 			bool wheat = Hash(x, y, 201) < 0.45;
 			uint crop = wheat ? 0xffd2ae4e : 0xff6f9e3c;
 			const uint Furrow = 0xff8a6840;
+			double[]? banks = (terrain == River) ? DistanceToRiver(pixels, 5) : null;
 
 			for (int j = 0; j < Size; j++)
 			{
@@ -1130,6 +1131,11 @@ namespace OpenCiv1
 					// a field with soft, slightly uneven edges
 					double edge = Math.Max(Math.Abs(i - 31.5), Math.Abs(j - 31.5)) + ((Noise(wx / 9.0, wy / 9.0, 202) - 0.5) * 6.0);
 					double inside = 1.0 - SmoothStep(22.0, 25.0, edge);
+
+					// a river runs on through the field, with a strip of its grass on both banks (the original too draws the river
+					// over the irrigation)
+					if (banks != null)
+						inside *= SmoothStep(1.5, 4.0, banks[(j * Size) + i]);
 
 					if (inside <= 0.0)
 						continue;
@@ -1148,6 +1154,37 @@ namespace OpenCiv1
 					pixels[index] = Mix(pixels[index], color, inside * 0.9);
 				}
 			}
+		}
+
+		/// <summary>
+		/// How far each point of a square is from the river painted on it (the water marked in the alpha byte), up to a limit
+		/// </summary>
+		private static double[] DistanceToRiver(uint[] pixels, int limit)
+		{
+			double[] distance = new double[Size * Size];
+			Array.Fill(distance, limit);
+
+			for (int index = 0; index < pixels.Length; index++)
+			{
+				if (WetOf(pixels[index]) < 0.05)
+					continue;
+
+				int i = index % Size;
+				int j = index / Size;
+
+				for (int v = Math.Max(j - limit, 0); v <= Math.Min(j + limit, Size - 1); v++)
+				{
+					for (int u = Math.Max(i - limit, 0); u <= Math.Min(i + limit, Size - 1); u++)
+					{
+						double far = Math.Sqrt(((u - i) * (u - i)) + ((v - j) * (v - j)));
+
+						if (far < distance[(v * Size) + u])
+							distance[(v * Size) + u] = far;
+					}
+				}
+			}
+
+			return distance;
 		}
 
 		/// <summary>
