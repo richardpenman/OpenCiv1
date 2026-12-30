@@ -9,11 +9,18 @@ import ctypes
 import ctypes.util
 import os
 import shutil
+import signal
 import subprocess
 import time
 
 X11 = ctypes.cdll.LoadLibrary(ctypes.util.find_library('X11') or 'libX11.so.6')
 XTST = ctypes.cdll.LoadLibrary(ctypes.util.find_library('Xtst') or 'libXtst.so.6')
+
+
+def end_with_the_suite():
+	"""In a program just started: Linux ends it when the suite ends, also when the suite is killed (DOSBox-X would run on
+	and take a whole processor)."""
+	ctypes.CDLL(None).prctl(1, signal.SIGKILL)      # PR_SET_PDEATHSIG
 
 
 class XImage(ctypes.Structure):
@@ -87,7 +94,7 @@ c:
 {command}
 """)
 		self.xvfb = subprocess.Popen(['Xvfb', self.display_name, '-screen', '0', f'{WIDTH * SCALE}x{HEIGHT * SCALE}x24', '-nolisten', 'tcp'],
-			stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+			stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=end_with_the_suite)
 		for _ in range(50):
 			self.display = X11.XOpenDisplay(self.display_name.encode())
 			if self.display:
@@ -97,7 +104,8 @@ c:
 			raise RuntimeError('Xvfb did not start')
 		environment = dict(os.environ, DISPLAY=self.display_name, SDL_AUDIODRIVER='dummy')
 		self.dosbox = subprocess.Popen(['dosbox-x', '-conf', config, '-fastlaunch', '-nomenu', '-nogui'],
-			env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=self.work)
+			env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=self.work,
+			preexec_fn=end_with_the_suite)
 		time.sleep(2)
 
 	def close(self):
