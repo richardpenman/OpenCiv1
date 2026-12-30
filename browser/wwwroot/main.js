@@ -125,7 +125,8 @@ function setUpWater(gl) {
 			float code = mark - 128.0;
 			float direction = floor(code / 32.0);
 			float wet = mix(mark / 127.0, mod(code, 32.0) / 31.0, river) * moving;
-			if (wet > 0.0) {
+			// (a mark of 1: something stands over the sea, or its dark edge)
+			if (wet > 0.01) {
 				float t = time;
 				if (river > 0.5) {
 					// a river: a gentle waver, and faint ripples carried downstream
@@ -136,7 +137,7 @@ function setUpWater(gl) {
 					float along = dot(p, flow);
 					float across = dot(p, vec2(-flow.y, flow.x));
 					float band = sin(along * 0.42 - t * 2.5 + sin(across * 0.9 + along * 0.05) * 1.6);
-					colour += vec3(0.05, 0.065, 0.07) * smoothstep(0.6, 1.0, band) * wet;
+					colour += vec3(0.03, 0.04, 0.045) * smoothstep(0.6, 1.0, band) * wet;
 				} else {
 					// the sea is still, but along a shore: waves of foam that come in and go out (the nearest dry land
 					// is looked for in eight ways, ever further out)
@@ -421,7 +422,7 @@ function setUpWater(gl) {
 			mapShown = painted > 0 && rest < 0.5 * samples;
 			hasWater = false;
 			for (let i = 3; i < length; i += 64) {
-				if (pixels[i] !== 255) { hasWater = true; break; }
+				if (pixels[i] < 254) { hasWater = true; break; }
 			}
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
 			if (mapShown && !windowOpen && (shown.part < 1 || wanted.part < 1 || mapTilted)) {

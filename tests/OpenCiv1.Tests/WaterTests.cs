@@ -1,0 +1,94 @@
+using OpenCiv1.Graphics;
+using SkiaSharp;
+using Xunit;
+
+namespace OpenCiv1.Tests
+{
+	public class WaterTests
+	{
+		private const int Scale = GBitmap.HiResScale;
+
+		/// <summary>The water marks (see TerrainRenderer.Wet) of a square of map whose pixels have MARK, after DRAW</summary>
+		private static uint MarkAfter(uint mark, Action<GBitmap> draw)
+		{
+			GBitmap screen = new(16, 16);
+			uint[] map = new uint[16 * 16 * Scale * Scale];
+			Array.Fill(map, ((255 - mark) << 24) | 0x336699);
+			screen.SetHiResRegion(0, 0, 16, 16, map);
+			draw(screen);
+
+			uint[] shown = new uint[map.Length];
+			screen.RenderHiRes(shown, 16 * Scale, 0, 0, true);
+
+			return 255 - (shown[(8 * Scale * 16 * Scale) + (8 * Scale)] >> 24);
+		}
+
+		// what is drawn over the sea (a city's name) does not move with it, but is no shore either: 1, not 0
+		[Theory]
+		[InlineData(127, 1)]
+		[InlineData(1, 1)]
+		[InlineData(0, 0)]
+		[InlineData(128 + 31, 0)]
+		public void TheSeaStaysSeaUnderWhatIsDrawnOverIt(uint mark, uint covered)
+		{
+			uint[] name = new uint[4 * Scale * 4 * Scale];
+			Array.Fill(name, 0xffffffff);
+
+			Assert.Equal(mark, MarkAfter(mark, _ => { }));
+			Assert.Equal(covered, MarkAfter(mark, screen => screen.DrawHiResOver(7 * Scale, 7 * Scale, 4 * Scale, 4 * Scale, name)));
+		}
+
+		public static TheoryData<string> Textures()
+		{
+			TheoryData<string> textures = new();
+
+			foreach (string file in Directory.GetFiles(AppContext.BaseDirectory, "TEX_*.png"))
+				textures.Add(Path.GetFileName(file));
+
+			return textures;
+		}
+
+		// the pictures of the sea and the land repeat over the map: no line at their edges or half way (they were put together
+		// there from four quarters) where the colour jumps, against what is usual between two lines of the same picture
+		[Theory]
+		[MemberData(nameof(Textures))]
+		public void TheGroundHasNoSeams(string file)
+		{
+			using SKCodec codec = SKCodec.Create(Path.Combine(AppContext.BaseDirectory, file))!;
+			SKImageInfo info = new(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+			using SKBitmap picture = new(info);
+			Assert.Equal(SKCodecResult.Success, codec.GetPixels(info, picture.GetPixels()));
+
+			const int Piece = 12;
+			int size = info.Width;
+			double[] across = new double[size], down = new double[size];
+
+			for (int line = 0; line < size; line++)
+			{
+				int before = (line + size - 1) % size;
+
+				for (int piece = 0; piece < size; piece += Piece)
+				{
+					int a = 0, d = 0;
+
+					for (int at = piece; at < piece + Piece; at++)
+					{
+						a += picture.GetPixel(line, at).Green - picture.GetPixel(before, at).Green;
+						d += picture.GetPixel(at, line).Green - picture.GetPixel(at, before).Green;
+					}
+
+					across[line] += Math.Abs(a);
+					down[line] += Math.Abs(d);
+				}
+			}
+
+			foreach (double[] steps in new[] { across, down })
+			{
+				double usual = steps.Order().ElementAt(size / 2);
+
+				foreach (int line in new[] { 0, size / 2 })
+					Assert.True(steps[line] < 2.3 * usual, $"{file} has a seam at {line}: {steps[line] / usual:f1} times the usual step");
+			}
+		}
+	}
+}

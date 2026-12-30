@@ -280,7 +280,7 @@ namespace OpenCiv1.Graphics
 
 					int to = (hy * hiWidth) + hx;
 					this.aHiPixels![to] = BlendOver(pixel, this.aHiPixels[to]);
-					SetWet(to, 0);
+					CoverWater(to);
 				}
 			}
 
@@ -301,6 +301,16 @@ namespace OpenCiv1.Graphics
 			}
 
 			this.aHiWet[index] = (byte)wet;
+		}
+
+		/// <summary>
+		/// Something is drawn over a high resolution pixel: the water there no longer moves, but the sea stays marked as sea
+		/// (a mark of 1, see TerrainRenderer.Wet), so its surf does not take a ship, a fish or a city's name for a shore
+		/// </summary>
+		private void CoverWater(int index)
+		{
+			if (this.aHiWet != null)
+				this.aHiWet[index] = (this.aHiWet[index] is > 0 and < 128) ? (byte)1 : (byte)0;
 		}
 
 		public void ClearHiRes()
@@ -500,8 +510,10 @@ namespace OpenCiv1.Graphics
 						dstHi[d + j] = BlendOver(srcHi[s + j], bottom);
 
 						// drawn over (a unit): no longer water that moves
-						if (this.aHiWet != null && ((srcHi[s + j] >> 24) != 0 || !dstValid))
+						if (this.aHiWet != null && !dstValid)
 							this.aHiWet[d + j] = 0;
+						else if ((srcHi[s + j] >> 24) != 0)
+							CoverWater(d + j);
 					}
 				}
 			}

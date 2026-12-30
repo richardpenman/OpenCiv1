@@ -955,8 +955,19 @@ namespace OpenCiv1
 			DrawIrrigation(pixels, x, y, works[4], around[4]);
 			DrawRoads(pixels, onLand, x, y, works);
 			DrawMine(pixels, x, y, works[4]);
+
+			uint[]? bare = anyWater ? (uint[])pixels.Clone() : null;
+
 			DrawObjects(pixels, x, y, wide, works);
 			DrawCity(pixels, x, y, city);
+
+			// a tree or a shadow over the sea is no shore: the sea under it stays marked, but still (see Wet)
+			for (int i = 0; bare != null && i < pixels.Length; i++)
+			{
+				if ((bare[i] >> 24) is > 127 and < 255 && (pixels[i] >> 24) == 255)
+					pixels[i] = (pixels[i] & 0xffffff) | 0xfe000000;
+			}
+
 			Soften(pixels);
 
 			return pixels;
@@ -1564,7 +1575,7 @@ namespace OpenCiv1
 		/// much as it is water; 128 - 255 for a river, which way it flows (StepX/StepY, 32 apiece) and as much as it is water
 		/// (0 - 31). The screen keeps the mark apart from the pixel (see GBitmap.SetHiResRegion); the browser's page moves
 		/// the water by it. Anything drawn over the pixel (an object, a shadow, the fade at the explored edge) mixes it
-		/// opaque again, so it stays still.
+		/// opaque again, so it stays still; the sea keeps a mark of 1 there, so that it is not taken for a shore.
 		/// </summary>
 		private static uint Wet(uint color, double wet, int flowDirection = -1)
 		{
@@ -1817,12 +1828,9 @@ namespace OpenCiv1
 			double bank = 1.0 - SmoothStep(width + 0.5, width + 3.0, best);
 			color = Mix(color, Scale(Mix(color, 0xff6b5a3a, 0.45), 0.8), bank * 0.8);
 
-			// the water: the shallow sea's texture, a little deeper in the middle, with a glint
+			// the water: the shallow sea's texture, a little deeper in the middle
 			double inWater = 1.0 - SmoothStep(width - 1.0, width + 0.5, best);
 			uint river = Mix(Scale(this.shallow.At(ix, iy), 0.92), this.terrain[water].At(ix, iy), 0.35 * (1.0 - (best / width)));
-
-			if (Noise(wx / 3.0, wy / 9.0, 14) > 0.82 && best < width * 0.6)
-				river = Mix(river, 0xffeaf6f6, 0.35);
 
 			wet = inWater;
 
