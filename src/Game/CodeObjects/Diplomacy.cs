@@ -125,8 +125,9 @@ namespace OpenCiv1
 
 							if (this.parent.MenuBoxDialog.ShowInlineDialog(this.parent.LanguageTools.F0_2f4d_044f_GetTextFromKingSection("*HELPME"), 36, 139) == 1)
 							{
-								this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Coins -= (short)helpAmount;
-								this.parent.GameData.Players[playerID].Coins += (short)helpAmount;
+								// the threatened leader pays the player for the help, as the text promises
+								this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Coins += (short)helpAmount;
+								this.parent.GameData.Players[playerID].Coins = Math.Max((short)(this.parent.GameData.Players[playerID].Coins - helpAmount), (short)0);
 
 								F0_2517_0a30_SetDiplomacyFlags(playerID, this.parent.GameData.HumanPlayerID, DiplomacyFlagsEnum.Peace);
 								F0_2517_0aa1_ClearDiplomacyFlags(i, this.parent.GameData.HumanPlayerID, DiplomacyFlagsEnum.Peace);

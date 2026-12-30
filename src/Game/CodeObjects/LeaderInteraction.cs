@@ -1644,7 +1644,15 @@ namespace OpenCiv1
 				this.parent.Array_30b8[2] = "100";
 				// (another civilization: slot 8 has no nation, and an empty name would start a line of the text with a space)
 				int otherNationID = (nationalityID % 14) + 1;
-				this.parent.Array_30b8[3] = this.parent.GameData.Nations[(otherNationID == 8) ? 9 : otherNationID].Nation;
+				string otherNation = this.parent.GameData.Nations[(otherNationID == 8) ? 9 : otherNationID].Nation;
+				this.parent.Array_30b8[1] = otherNation;
+				this.parent.Array_30b8[3] = ((parts.Length > 3) ? parts[3] : "") switch
+				{
+					"*EXCHANGE" or "*TAKECIV" or "*GIVECIV" => "Bronze Working",
+					"*CANCEL" => "demand",
+					"*CRUSADE" => "agree to a",
+					_ => otherNation
+				};
 				this.parent.Array_30b8[4] = "Pottery";
 
 				TestProbe.Page = $"{meetingIndex + 1} {meeting}";

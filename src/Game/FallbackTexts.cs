@@ -260,7 +260,7 @@ namespace OpenCiv1
 			_Agreed. Break with the $THEM.
 
 			*CRUSADE
-			Ride with us against the $THEM,^
+			Fight with us against the $THEM,^
 			and we shall $RPLC1^
 			peace treaty with your realm.^
 			_'We decline.'^
