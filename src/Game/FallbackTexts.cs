@@ -197,8 +197,8 @@ namespace OpenCiv1
 			'Our scribes have written a treaty^
 			of peace between our peoples.^
 			Will you put your seal on it?'^
-			_No^
-			_Yes, seal it
+			_Reject^
+			_Accept
 
 			*ATTITUDE
 			Mind your tongue. Only our^
