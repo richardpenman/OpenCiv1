@@ -71,8 +71,10 @@ namespace OpenCiv1
 					screen.FillRectangle(new GRectangle(x, y, screen.Width - x, screen.Height - y), 0, PixelWriteModeEnum.Normal);
 				}
 
-				// (replacement pictures use the built-in palette; the current colours may be black, in the middle of a fade)
+				// (the map's palettes, BACK...: its replacement pictures use the built-in one, and the current colours may be black, in
+				// the middle of a fade. Other screens set colours of their own before they ask for a palette: these stay)
 				bool replaced = Path.GetExtension(filename1).Equals(".PAL", StringComparison.OrdinalIgnoreCase) &&
+					Path.GetFileName(filename1).StartsWith("BACK", StringComparison.OrdinalIgnoreCase) &&
 					CustomAssets.HasReplacement(Path.ChangeExtension(filename1, ".PIC"));
 
 				palette = (replaced || OpenCiv1Game.IsBuiltInPalette(filename)) ? CustomAssets.DefaultPaletteStruct() : CurrentPaletteStruct();

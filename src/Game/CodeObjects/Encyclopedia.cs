@@ -372,7 +372,8 @@ namespace OpenCiv1
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 7;
 
 			string topicName = "";
-			
+			int pictureRight = 0;
+
 			int xPosition = 204;
 
 			if (topicType == EncyclopediaTopicEnum.UnitType)
@@ -401,7 +402,7 @@ namespace OpenCiv1
 						// Instruction address 0x0000:0x076c, size: 5
 						this.parent.CommonTools.ReadAndSetPalette("ICONPG1.PAL");
 
-						DrawEncyclopediaImage(((fileID % 3) * 111) + 1, (((fileID % 9) / 3) * 69) + 1, 110, 68, 62, 42);
+						pictureRight = DrawEncyclopediaImage(((fileID % 3) * 111) + 1, (((fileID % 9) / 3) * 69) + 1, 110, 68, 62, 42);
 					}
 
 					// Instruction address 0x0000:0x07da, size: 5
@@ -456,7 +457,7 @@ namespace OpenCiv1
 						// Instruction address 0x0000:0x0a20, size: 5
 						this.parent.CommonTools.ReadAndSetPalette("ICONPGA.PAL");
 
-						DrawEncyclopediaImage(((fileID & 1) * 160) + 1, ((fileID % 6) >> 1) * 61, 158, 61, 88, 42);
+						pictureRight = DrawEncyclopediaImage(((fileID & 1) * 160) + 1, ((fileID % 6) >> 1) * 61, 158, 61, 88, 42);
 					}
 
 					// Instruction address 0x0000:0x0a87, size: 5
@@ -489,7 +490,7 @@ namespace OpenCiv1
 						// Instruction address 0x0000:0x0b1d, size: 5
 						this.parent.Graphics.SetPaletteColor(253, GBitmap.Color18ToColor(61, 61, 61));
 
-						DrawEncyclopediaImage(((fileID % 3) * 107) + 1, (((fileID % 6) / 3) * 87) + 5, 106, 77, 76, 46);
+						pictureRight = DrawEncyclopediaImage(((fileID % 3) * 107) + 1, (((fileID % 6) / 3) * 87) + 5, 106, 77, 76, 46);
 					}
 
 					// Instruction address 0x0000:0x07da, size: 5
@@ -513,7 +514,25 @@ namespace OpenCiv1
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
 
 			// Instruction address 0x0000:0x0802, size: 5 (the original writes the title in capitals)
-			this.parent.DrawTools.DrawCenteredStringToScreen0(topicName.ToUpperInvariant(), xPosition, 20, 0);
+			string title = topicName.ToUpperInvariant();
+			int titleWidth = this.parent.DrawTools.GetStringWidth(title);
+			int titleX = xPosition;
+
+			if (pictureRight > 0 && xPosition - (titleWidth / 2) < pictureRight + 3)
+			{
+				// a long title would run into the picture: it goes to the right, up to the page's frame, and if there is still too
+				// little room the picture makes way
+				int left = Math.Min(pictureRight + 3, 310 - titleWidth);
+
+				if (left < pictureRight + 3)
+				{
+					this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, left - 3, 8, pictureRight - left + 3, 78, (byte)colour);
+				}
+
+				titleX = left + (titleWidth / 2);
+			}
+
+			this.parent.DrawTools.DrawCenteredStringToScreen0(title, titleX, 20, 0);
 
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 7;
 			
@@ -954,7 +973,8 @@ namespace OpenCiv1
 		/// <param name="height"></param>
 		/// <param name="xOffset"></param>
 		/// <param name="yOffset"></param>
-		public void DrawEncyclopediaImage(int x, int y, int width, int height, int xOffset, int yOffset)
+		/// <returns>Where the picture ends on the right</returns>
+		public int DrawEncyclopediaImage(int x, int y, int width, int height, int xOffset, int yOffset)
 		{
 			//this.oCPU.Log.EnterBlock($"F8_0000_16f7({x}, {y}, {width}, {height}, {xOffset}, {yOffset})");
 
@@ -978,6 +998,8 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x1783, size: 5
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle,
 				x, y, width, height, this.parent.Var_aa_Screen0_Rectangle, xOffset - (width / 2), yOffset - (height /2));
+
+			return xOffset - (width / 2) + width;
 		}
 	}
 }

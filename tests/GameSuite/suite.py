@@ -1115,9 +1115,10 @@ def test_retire(game):
 	game.check()
 
 
-def tour(game, expected, limit_each=20):
+def tour(game, expected, limit_each=20, check=None):
 	"""Takes a picture of every page a test hook shows (its name is in the state's 'page'), then goes on with Enter.
-	A page that asks more than once (a leader's reply after the player's answer) gets a picture each time."""
+	A page that asks more than once (a leader's reply after the player's answer) gets a picture each time. CHECK, if
+	given, is called with the game and the name of each page."""
 	shown, pages, last_page, last_changes, repeat, pressed_at = 0, 0, None, None, 0, 0
 	end = time.time() + 120
 	while time.time() < end:
@@ -1137,6 +1138,8 @@ def tour(game, expected, limit_each=20):
 			if repeat < 3:
 				game.snap(name if repeat == 0 else f'{name} ({repeat + 1})')
 				shown += 1
+				if check and repeat == 0:
+					check(game, name)
 			last_page, last_changes = page, state.get('changes')
 			game.key('Enter')
 			pressed_at = time.time()
@@ -1149,6 +1152,14 @@ def tour(game, expected, limit_each=20):
 		raise Failure(f'the tour showed {pages} pages, expected {expected}')
 
 
+def check_page_colour(game, name):
+	"""An encyclopedia page is white: its corner, inside the frame, where nothing is written."""
+	rgb = game.screen()
+	corner = rgb[((186 * 320) + 306) * 3:][:3]
+	if min(corner) < 200:
+		raise Failure(f'the page {name} is not white: its colour is {tuple(corner)}')
+
+
 def test_tour_encyclopedia(game):
 	"""Every page of the encyclopedia (technologies, improvements and wonders, units, terrain, concepts)."""
 	game.env['OPENCIV1_TEST_TOUR'] = '1'
@@ -1157,7 +1168,7 @@ def test_tour_encyclopedia(game):
 	game.dismiss_notes()
 	game.key('Alt+e')
 	game.choose('Complete')
-	tour(game, 67 + 45 + 28 + 12 + 21)
+	tour(game, 67 + 45 + 28 + 12 + 21, check=check_page_colour)
 
 
 # what leaders say in a meeting (KING.TXT topics shown in the meeting's dialog)
