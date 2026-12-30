@@ -38,5 +38,23 @@ namespace OpenCiv1.Tests
 			fade.Draw(screen, 0.5f);
 			Assert.All(screen.ReadHiResBlocks(new GRectangle(0, 0, 32, 16)), pixel => Assert.Equal(0x4bu, pixel & 0xff));
 		}
+
+		/// <summary>The effect that shows the finished palace brings the painting, not only its 256 colour version.</summary>
+		[Fact]
+		public void TheDissolveKeepsThePainting()
+		{
+			OpenCiv1Game game = new(null!);
+			game.Graphics.AllocateScreen(1);
+			GBitmap from = game.Graphics.Screens.GetValueByKey(1);
+			GRectangle part = new(40, 50, 4, 4);
+			uint[] painting = Enumerable.Range(0, 16 * GBitmap.HiResScale * GBitmap.HiResScale).Select(i => 0xff000000u | (uint)(i * 257)).ToArray();
+
+			from.SetHiResRegion(part.X, part.Y, part.Width, part.Height, painting);
+			uint[] wanted = from.ReadHiResBlocks(part);
+			Assert.NotEqual(wanted, game.Graphics.Screens.GetValueByKey(0).ReadHiResBlocks(part));
+			game.Graphics.F0_VGA_06b7_DrawScreenToScreen0WithEffect(1);
+
+			Assert.Equal(wanted, game.Graphics.Screens.GetValueByKey(0).ReadHiResBlocks(part));
+		}
 	}
 }

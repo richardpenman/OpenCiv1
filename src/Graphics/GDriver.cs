@@ -278,7 +278,8 @@ namespace OpenCiv1.Graphics
 
 									aPixels[xPos, yPos] = true;
 									iCount++;
-									screen0.SetPixel(xPos, yPos, newScreen.GetPixel(xPos, yPos));
+									// (with its high resolution block, or a painting would be left as its 256 colour version)
+									screen0.DrawBitmap(xPos, yPos, newScreen, new GRectangle(xPos, yPos, 1, 1), false);
 								}
 							}
 
