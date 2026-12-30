@@ -387,7 +387,7 @@ namespace OpenCiv1.Graphics
 				}
 
 				original.SetHiResPixels(hiPixels);
-				InvalidateFlatBlocks(original);
+				InvalidateFlatBlocks(original, !hasTransparency);
 			}
 #if BROWSER
 			Console.WriteLine($"OpenCiv1 picture {Path.GetFileName(replacementPath)}: decode {decodeTime} ms, resize {resizeTime - decodeTime} ms, palette {paletteTime - resizeTime} ms, hi-res {timing.ElapsedMilliseconds - paletteTime} ms");
@@ -396,10 +396,6 @@ namespace OpenCiv1.Graphics
 			return original;
 		}
 
-		/// <summary>
-		/// High resolution blocks that are one flat color equal to their low resolution pixel color add nothing,
-		/// and are drawn from the screen palette instead (keeps palette effects and player colors working there).
-		/// </summary>
 		/// <summary>
 		/// True if two opaque colours differ by at most a few steps in each channel (artwork painted in a palette
 		/// colour may be a step off it, as the palette is stored with 6 bits a channel)
@@ -418,7 +414,13 @@ namespace OpenCiv1.Graphics
 			return true;
 		}
 
-				private static void InvalidateFlatBlocks(GBitmap bitmap)
+		/// <summary>
+		/// High resolution blocks that are one flat color equal to their low resolution pixel color add nothing,
+		/// and are drawn from the screen palette instead (keeps palette effects and player colors working there).
+		/// In a painted picture (evenOnly) a block must be all one colour for that: a smooth sky comes near a palette colour here
+		/// and there by chance, and would show specks once the palette changes.
+		/// </summary>
+		private static void InvalidateFlatBlocks(GBitmap bitmap, bool evenOnly)
 		{
 			uint[] hi = bitmap.HiPixels!;
 			bool[] valid = bitmap.HiValid!;
@@ -431,6 +433,7 @@ namespace OpenCiv1.Graphics
 					Color color = bitmap.Palette[bitmap.Pixels[(y * bitmap.Width) + x]];
 					uint expected = 0xff000000 | ((uint)color.R << 16) | ((uint)color.G << 8) | color.B;
 					bool transparent = bitmap.Pixels[(y * bitmap.Width) + x] == 0;
+					uint first = hi[(y * scale * bitmap.HiWidth) + (x * scale)];
 					bool flat = true;
 
 					for (int i = 0; i < scale && flat; i++)
@@ -439,7 +442,7 @@ namespace OpenCiv1.Graphics
 						{
 							uint pixel = hi[(((y * scale) + i) * bitmap.HiWidth) + (x * scale) + j];
 
-							if (transparent ? (pixel >> 24) != 0 : !NearlyEqual(pixel, expected))
+							if (transparent ? (pixel >> 24) != 0 : (!NearlyEqual(pixel, expected) || (evenOnly && pixel != first)))
 							{
 								flat = false;
 								break;
