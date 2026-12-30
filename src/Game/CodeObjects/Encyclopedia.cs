@@ -402,7 +402,19 @@ namespace OpenCiv1
 						// Instruction address 0x0000:0x076c, size: 5
 						this.parent.CommonTools.ReadAndSetPalette("ICONPG1.PAL");
 
-						pictureRight = DrawEncyclopediaImage(((fileID % 3) * 111) + 1, (((fileID % 9) / 3) * 69) + 1, 110, 68, 62, 42);
+						int pictureX = ((fileID % 3) * 111) + 1;
+						int pictureY = (((fileID % 9) / 3) * 69) + 1;
+
+						if (CustomAssets.HasReplacement($"ICONPG{(fileID / 9) + 1}.PIC"))
+						{
+							// the paintings fill their squares to the edge (the original's leave some room there): a little less of
+							// them is shown, so that they touch neither the page's frame nor the text below
+							pictureRight = DrawEncyclopediaImage(pictureX + 4, pictureY + 3, 102, 61, 62, 42);
+						}
+						else
+						{
+							pictureRight = DrawEncyclopediaImage(pictureX, pictureY, 110, 68, 62, 42);
+						}
 					}
 
 					// Instruction address 0x0000:0x07da, size: 5

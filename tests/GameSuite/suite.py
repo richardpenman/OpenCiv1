@@ -1158,6 +1158,11 @@ def check_page_colour(game, name):
 	corner = rgb[((186 * 320) + 306) * 3:][:3]
 	if min(corner) < 200:
 		raise Failure(f'the page {name} is not white: its colour is {tuple(corner)}')
+	if name.startswith('TechnologyAdvance'):
+		# the picture touches neither the frame above it nor the text below it
+		for where, y in (('above', 10), ('below', 74)):
+			if min(rgb[((y * 320) + 20) * 3:((y * 320) + 110) * 3]) < 200:
+				raise Failure(f'the page {name} has no room {where} its picture')
 
 
 def test_tour_encyclopedia(game):
