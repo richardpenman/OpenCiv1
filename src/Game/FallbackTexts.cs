@@ -255,7 +255,7 @@ namespace OpenCiv1
 			*HELPME
 			The $THEM have invaded our^
 			lands! Stand with us, and^
-			$BUCKS$ will pay your troops.^
+			we will pay you $BUCKS$.^
 			_'This is not our fight.'^
 			_Agreed. Break with the $THEM.
 
