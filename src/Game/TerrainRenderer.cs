@@ -1553,13 +1553,39 @@ namespace OpenCiv1
 					double depth = SmoothStep(4.0, 30.0, distance + ((Noise(wx / 11.0, wy / 11.0, 5) - 0.5) * 8.0));
 					color = Mix(this.shallow.At(ix, iy), deep, depth);
 
+					// where a river runs into the sea no waves break: its water runs on a little way and is lost in the sea
+					double calm = 0.0;
+
+					if (distance < 26.0 && Array.IndexOf(around, River) >= 0)
+					{
+						double edge = EdgeOfRiver(wx, wy, x, y, around, water, out double wide, out int direction);
+						calm = 1.0 - SmoothStep(-2.0, 5.0, edge);
+
+						if (calm > 0.0)
+						{
+							double fresh = (1.0 - SmoothStep(-3.0, 3.0, edge)) * (1.0 - SmoothStep(2.0, 24.0, distance));
+							color = Mix(color, RiverWater(ix, iy, edge, wide, water), fresh);
+
+							// (moving as the river does, not as the surf, see Wet; beside it the surf grows from nothing)
+							if (edge < -1.0 && distance < 12.0)
+							{
+								flowDirection = direction;
+								wet = 1.0 - SmoothStep(3.0, 12.0, distance);
+							}
+							else
+							{
+								wet = 1.0 - calm;
+							}
+						}
+					}
+
 					// ripples along the shore and foam where the waves meet the land
 					if (distance < 22.0)
 					{
 						double ripple = Math.Sin((distance * 0.9) - (Noise(wx / 17.0, wy / 17.0, 6) * 6.0));
 
 						if (ripple > 0.93)
-							color = Mix(color, 0xffeaf6f6, 0.35 * (1.0 - (distance / 22.0)));
+							color = Mix(color, 0xffeaf6f6, 0.35 * (1.0 - (distance / 22.0)) * (1.0 - calm));
 					}
 
 					if (distance < 6.0)
@@ -1567,7 +1593,7 @@ namespace OpenCiv1
 						double foam = 1.0 - SmoothStep(1.0, 3.5 + (Noise(wx / 5.0, wy / 5.0, 7) * 2.5), distance);
 
 						if (foam > 0)
-							color = Mix(color, 0xfff4fbfb, foam * 0.85);
+							color = Mix(color, 0xfff4fbfb, foam * 0.85 * (1.0 - calm));
 					}
 				}
 			}
@@ -1869,9 +1895,7 @@ namespace OpenCiv1
 
 			// the water: the shallow sea's texture, clear and light at the edge, deep and dark in the middle
 			double inWater = 1.0 - SmoothStep(-1.1, 0.4, edge);
-			double deep = SmoothStep(0.0, Math.Max(3.0, width), -edge);
-			uint river = Mix(Scale(this.shallow.At(ix, iy), 1.02), this.terrain[water].At(ix, iy), 0.25 + (deep * 0.45));
-			river = Mix(Mix(river, 0xff86b9ae, (1.0 - deep) * 0.28), 0xff1d4f6e, deep * 0.3);
+			uint river = RiverWater(ix, iy, edge, width, water);
 
 			wet = inWater;
 
@@ -1965,9 +1989,18 @@ namespace OpenCiv1
 			}
 
 			// the water's edge is uneven
-			edge += (Noise(wx / 6.0, wy / 6.0, 17) - 0.5) * Math.Min(2.4, width * 0.6);
+			return edge + ((Noise(wx / 6.0, wy / 6.0, 17) - 0.5) * Math.Min(2.4, width * 0.6));
+		}
 
-			return edge;
+		/// <summary>
+		/// The colour of a river's water this far from its edge (less than 0 in the water), light there and dark in the middle
+		/// </summary>
+		private uint RiverWater(int ix, int iy, double edge, double width, int water)
+		{
+			double deep = SmoothStep(0.0, Math.Max(3.0, width), -edge);
+			uint river = Mix(Scale(this.shallow.At(ix, iy), 1.02), this.terrain[water].At(ix, iy), 0.25 + (deep * 0.45));
+
+			return Mix(Mix(river, 0xff86b9ae, (1.0 - deep) * 0.28), 0xff1d4f6e, deep * 0.3);
 		}
 
 		/// <summary>
