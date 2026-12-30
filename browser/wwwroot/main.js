@@ -6,20 +6,9 @@ const canvas = document.getElementById('screen');
 const statusText = document.getElementById('status');
 let input = [];
 
-// the wide map view (a 16:9 screen with more of the map): a setting kept in the browser, ?wide=1 or ?wide=0 also sets it;
-// the button in the corner switches it, reloading the page (the game reads it when it starts)
-const wideOption = new URLSearchParams(location.search).get('wide');
-if (wideOption === '1' || wideOption === '0') localStorage.setItem('openciv1-wide', wideOption);
-const wide = localStorage.getItem('openciv1-wide') === '1';
+// the wide map view (a 16:9 screen with two more columns of the map) only with ?wide=1: the original's view is the game's
+const wide = new URLSearchParams(location.search).get('wide') === '1';
 canvas.style.aspectRatio = wide ? '352 / 200' : '8 / 5';
-const wideButton = document.getElementById('wide');
-wideButton.textContent = wide ? 'Original map view' : 'Wide map view';
-wideButton.addEventListener('click', () => {
-	localStorage.setItem('openciv1-wide', wide ? '0' : '1');
-	const address = new URL(location.href);
-	address.searchParams.delete('wide');
-	location.replace(address);
-});
 
 function setStatus(text) {
 	statusText.textContent = text;
