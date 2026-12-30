@@ -169,28 +169,28 @@ namespace OpenCiv1
 			'Your people do not yet know^
 			$RPLC1. Shall we trade^
 			knowledge with one another?'^
-			_'We have no need of $RPLC1.'^
-			_'Agreed, let us trade.'
+			_We have no need of $RPLC1.^
+			_Agreed, let us trade.
 
 			*CANCEL
 			Your friendship with the $THEM^
 			insults us. We $RPLC1 that this^
 			pact be torn up now!^
-			_'We stand by the $THEM.'^
+			_We stand by the $THEM.^
 			_Tear up the pact with the $THEM.
 
 			*TRIBUTE
 			'Peace? With a nation as small^
 			as yours? Hand over $BUCKS$,^
 			and our armies stay home.'^
-			_'Not one coin.'^
+			_Not one coin.^
 			_Hand over $BUCKS$^
 
 			*TAKECIV
 			'Teach our scholars $RPLC1,^
 			and your little nation^
 			may go on living.'^
-			_'Never.'^
+			_Never.^
 			_Share $RPLC1
 
 			*PEACE
@@ -240,7 +240,7 @@ namespace OpenCiv1
 			*MERCENARY
 			Pay us $BUCKS$, and our armies^
 			will fall upon the $RPLC1.^
-			_'Too costly.'^
+			_Too costly.^
 			_Pay them^
 
 			*UNFORTUNATE
@@ -256,14 +256,14 @@ namespace OpenCiv1
 			The $THEM have invaded our^
 			lands! Stand with us, and^
 			we will pay you $BUCKS$.^
-			_'This is not our fight.'^
+			_This is not our fight.^
 			_Agreed. Break with the $THEM.
 
 			*CRUSADE
 			Fight with us against the $THEM,^
 			and we shall $RPLC1^
 			peace treaty with your realm.^
-			_'We decline.'^
+			_We decline.^
 			_Agreed. Break off from the $THEM.
 
 			*GIVECIV
