@@ -113,6 +113,15 @@ namespace OpenCiv1
 			if (this.parent.Var_3936 != -1)
 			{
 				lineHeight = 8;
+
+				// the leaders' letters are 9 or 10 pixels high: in the original the tails of one line reach into the next. Not
+				// so with the replacement pictures and texts, whose lines are as far apart as the letters need, if they fit
+				if (this.parent.MapManagement.Renderer != null)
+				{
+					int letterHeight = this.parent.Graphics.F0_VGA_11ae_GetTextHeight(this.parent.Var_aa_Screen0_Rectangle.FontID);
+					int lines = Math.Max(menuItems.Length, 1);
+					lineHeight = Math.Clamp((this.parent.ScreenSize.Height - y - 7) / lines, lineHeight, Math.Max(letterHeight, lineHeight));
+				}
 			}
 
 			List<int> optionIndexes = new();

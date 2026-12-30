@@ -227,7 +227,7 @@ namespace OpenCiv1
 			envoy. What do you offer?^
 			_Friendship to the $RPLC1.^
 			_A joint war against a rival.^
-			_Calm, in exchange for gold.^
+			_Peace, in exchange for gold.^
 
 			*NOCONTACT
 			The $RPLC1? Our envoys have^
@@ -260,10 +260,9 @@ namespace OpenCiv1
 			_Agreed. Break with the $THEM.
 
 			*CRUSADE
-			A call to arms against the $THEM!^
-			Ride beside our knights, and we^
-			shall $RPLC1 peace treaty^
-			with your realm.^
+			Ride with us against the $THEM,^
+			and we shall $RPLC1^
+			peace treaty with your realm.^
 			_'We decline.'^
 			_Agreed. Break off from the $THEM.
 
@@ -284,10 +283,9 @@ namespace OpenCiv1
 			as a sign of our friendship.^
 
 			*GROVEL
-			Mercy, great one! We cannot win^
-			this war. Take every coin we own^
-			($BUCKS$) and every book in our^
-			libraries, but spare our cities.^
+			Mercy, great one! Take all our^
+			coins ($BUCKS$) and our books,^
+			but spare our cities.^
 			_No deal^
 			_Agreed, peace^
 
