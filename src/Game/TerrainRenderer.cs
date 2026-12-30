@@ -81,6 +81,9 @@ namespace OpenCiv1
 		// the river runs on to, or -1; and how many river squares drain through it (the river widens downstream)
 		private int[]? flow;
 		private int[]? drained;
+		// the way to the sea from a river square into which nothing runs, but which lies at the sea (a river between two
+		// seas has a mouth at both ends), or -1
+		private int[]? secondMouth;
 		private static readonly int[] StepX = [1, -1, 0, 0];
 		private static readonly int[] StepY = [0, 0, 1, -1];
 
@@ -810,6 +813,22 @@ namespace OpenCiv1
 				}
 			}
 
+			int[] secondMouth = new int[Width * Height];
+			Array.Fill(secondMouth, -1);
+
+			foreach (int index in order)
+			{
+				if (drained[index] > 1)
+					continue;
+
+				for (int d = 0; d < 4; d++)
+				{
+					if (d != flow[index] && IsSea((index % Width) + StepX[d], (index / Width) + StepY[d]))
+						secondMouth[index] = d;
+				}
+			}
+
+			this.secondMouth = secondMouth;
 			this.flow = flow;
 			this.drained = drained;
 		}
@@ -1813,11 +1832,108 @@ namespace OpenCiv1
 			wet = 0.0;
 			flowDirection = -1;
 
-			// the channel meanders: the point is moved by slow noise before its distance to the river's course is measured
-			double px = wx + ((Noise(wx / 37.0, wy / 37.0, 11) - 0.5) * 22.0);
-			double py = wy + ((Noise(wx / 37.0, wy / 37.0, 12) - 0.5) * 22.0);
-			double best = 1000.0;
-			double width = 3.0;
+			double edge = EdgeOfRiver(wx, wy, x, y, around, water, out double width, out flowDirection);
+			const double Green = 15.0;
+
+			if (edge > Green)
+			{
+				flowDirection = -1;
+				return color;
+			}
+
+			// the land beside the river is greener, less and less away from it
+			double lush = 1.0 - SmoothStep(1.0, Green, edge + ((Noise(wx / 9.0, wy / 9.0, 18) - 0.5) * 8.0));
+			color = Mix(color, Mix(Scale(this.terrain[(int)TerrainTypeEnum.Grassland].At(ix, iy), 0.92), 0xff55803a, 0.3), lush * 0.6);
+
+			// the bank: damp earth, and here and there a strip of sand
+			double sandy = SmoothStep(0.56, 0.68, Noise(wx / 24.0, wy / 24.0, 19));
+			double bank = 1.0 - SmoothStep(0.3, 2.2 + (sandy * 2.2), edge);
+			color = Mix(color, Mix(Scale(Mix(color, 0xff5c5236, 0.5), 0.85), this.beach.At(ix, iy), sandy * 0.85), bank * 0.75);
+
+			// stones along it, at most one in every 9 x 9 pixels, lit from the upper left
+			if (edge > 0.0 && edge < 7.0)
+			{
+				int cellX = ix / 9;
+				int cellY = iy / 9;
+
+				if (Hash(cellX, cellY, 210) < 0.16)
+				{
+					double ox = wx - ((cellX * 9) + 2.5 + (Hash(cellX, cellY, 211) * 4.0));
+					double oy = wy - ((cellY * 9) + 2.5 + (Hash(cellX, cellY, 212) * 4.0));
+					double from = Math.Sqrt((ox * ox) + (oy * oy * 1.7));
+
+					if (from < 2.2)
+						color = Mix(color, (ox + oy < -0.4) ? 0xffa9a496 : 0xff6d6960, Math.Min(1.0, (2.2 - from) * 1.5));
+				}
+			}
+
+			// the water: the shallow sea's texture, clear and light at the edge, deep and dark in the middle
+			double inWater = 1.0 - SmoothStep(-1.1, 0.4, edge);
+			double deep = SmoothStep(0.0, Math.Max(3.0, width), -edge);
+			uint river = Mix(Scale(this.shallow.At(ix, iy), 1.02), this.terrain[water].At(ix, iy), 0.25 + (deep * 0.45));
+			river = Mix(Mix(river, 0xff86b9ae, (1.0 - deep) * 0.28), 0xff1d4f6e, deep * 0.3);
+
+			wet = inWater;
+
+			if (inWater <= 0.0)
+				flowDirection = -1;
+
+			color = Mix(color, river, inWater);
+
+			// tufts of reeds that stand at the water's edge: some of the places in a grid of 20 x 20 pixels that are there
+			int tuftX = ix / 20;
+			int tuftY = iy / 20;
+
+			if (edge > -4.0 && Hash(tuftX, tuftY, 220) < 0.5)
+			{
+				double footX = (tuftX * 20) + 6.0 + (Hash(tuftX, tuftY, 221) * 8.0);
+				double footY = (tuftY * 20) + 11.0 + (Hash(tuftX, tuftY, 222) * 7.0);
+				double up = footY - wy;
+
+				if (up > -1.0 && up < 10.0 && Math.Abs(wx - footX) < 6.0)
+				{
+					double foot = EdgeOfRiver(footX, footY, x, y, around, water, out _, out _);
+
+					if (foot > -1.0 && foot < 3.5)
+					{
+						double cover = 0.0;
+
+						for (int blade = 0; blade < 5; blade++)
+						{
+							double tall = 6.0 + (Hash(tuftX + blade, tuftY, 223) * 3.5);
+							double lean = ((blade - 2) * 0.22) + ((Hash(tuftX, tuftY + blade, 224) - 0.5) * 0.15);
+							double off = Math.Abs(wx - footX - ((blade - 2) * 0.7) - (lean * up * up / 9.0));
+
+							if (up < tall)
+								cover = Math.Max(cover, 1.0 - SmoothStep(0.25, 0.95 - (0.35 * up / tall), off));
+						}
+
+						if (cover > 0.0)
+						{
+							color = Mix(color, Mix(0xff33502a, 0xff9aa65a, up / 9.0), cover * 0.9);
+							wet = Math.Min(wet, 1.0 - cover);
+						}
+					}
+				}
+			}
+
+			return color;
+		}
+
+		/// <summary>
+		/// How far a point is from the edge of the river in the squares around square x, y: less than 0 in the water; and half the
+		/// river's width there, and which way it flows
+		/// </summary>
+		private double EdgeOfRiver(double wx, double wy, int x, int y, int[] around, int water, out double width, out int flowDirection)
+		{
+			flowDirection = -1;
+
+			// the channel meanders: the point is moved by noise, in wide bends and small ones, before its distance to the
+			// river's course is measured
+			double px = wx + ((Noise(wx / 52.0, wy / 52.0, 11) - 0.5) * 30.0) + ((Noise(wx / 21.0, wy / 21.0, 15) - 0.5) * 6.0);
+			double py = wy + ((Noise(wx / 52.0, wy / 52.0, 12) - 0.5) * 30.0) + ((Noise(wx / 21.0, wy / 21.0, 16) - 0.5) * 6.0);
+			double edge = 1000.0;       // how far the point is from the water's edge: less than 0 in the river
+			width = 1.0;
 
 			for (int j = -1; j <= 1; j++)
 			{
@@ -1828,65 +1944,74 @@ namespace OpenCiv1
 
 					int sx = x + i;
 					int sy = Math.Clamp(y + j, 0, 49);
-					int index = (sy * 80) + (((sx % 80) + 80) % 80);
-					int direction = this.flow![index];
+					int direction = this.flow![(sy * 80) + (((sx % 80) + 80) % 80)];
 					double cx = (sx * Size) + (Size / 2.0);
 					double cy = (sy * Size) + (Size / 2.0);
 
 					// the course stays within its square (and a little way out into the sea): too far to matter?
-					if (Math.Abs(px - cx) > Size + 14.0 || Math.Abs(py - cy) > Size + 14.0)
+					if (Math.Abs(px - cx) > Size + 26.0 || Math.Abs(py - cy) > Size + 26.0)
 						continue;
 
-					double d = DistanceToCourse(px, py, sx, sy, cx, cy, direction,
-						direction >= 0 && IsSeaAt(around, i + StepX[direction], j + StepY[direction], water));
+					double d = EdgeOfCourse(px, py, sx, sy, cx, cy, direction,
+						direction >= 0 && IsSeaAt(around, i + StepX[direction], j + StepY[direction], water), out double wide);
 
-					if (d < best)
+					if (d < edge)
 					{
-						best = d;
+						edge = d;
+						width = wide;
 						flowDirection = direction;
-
-						// wider downstream, and a little wider here and there
-						width = Math.Min(11.0, 2.5 + (1.4 * Math.Sqrt(this.drained![index])) + (Noise(wx / 19.0, wy / 19.0, 13) * 1.5));
 					}
 				}
 			}
 
-			if (best > width + 3.0)
-				return color;
+			// the water's edge is uneven
+			edge += (Noise(wx / 6.0, wy / 6.0, 17) - 0.5) * Math.Min(2.4, width * 0.6);
 
-			// the bank: the land a little darker and muddier
-			double bank = 1.0 - SmoothStep(width + 0.5, width + 3.0, best);
-			color = Mix(color, Scale(Mix(color, 0xff6b5a3a, 0.45), 0.8), bank * 0.8);
-
-			// the water: the shallow sea's texture, a little deeper in the middle
-			double inWater = 1.0 - SmoothStep(width - 1.0, width + 0.5, best);
-			uint river = Mix(Scale(this.shallow.At(ix, iy), 0.92), this.terrain[water].At(ix, iy), 0.35 * (1.0 - (best / width)));
-
-			wet = inWater;
-
-			return Mix(color, river, inWater);
+			return edge;
 		}
 
 		/// <summary>
-		/// How far a point is from a river's course through its square SX, SY (middle CX, CY): from the middle of each
-		/// side where a river runs in, curving round the middle, to the middle of the side it runs out of (a quadratic
-		/// curve: a turn becomes a bend as wide as the square allows, and the courses of neighbouring squares meet
-		/// heading the same way). A river's source starts at the middle; a river into the sea goes on a little way into it.
+		/// Half the width of a river where this many river squares have drained into it
 		/// </summary>
-		private double DistanceToCourse(double px, double py, int sx, int sy, double cx, double cy, int direction, bool intoSea)
+		private static double RiverWidth(int drained) => Math.Min(9.5, 2.0 + (1.5 * Math.Sqrt(drained)));
+
+		/// <summary>
+		/// How far a point is from the water's edge of a river's course through its square SX, SY (middle CX, CY), less than 0 in
+		/// the water; and half the river's width there. The course runs from the middle of each side where a river runs in, curving
+		/// round the middle, to the middle of the side it runs out of (a quadratic curve: a turn becomes a bend as wide as the
+		/// square allows, and the courses of neighbouring squares meet heading the same way), and widens on the way from what
+		/// runs in to what runs out. A source starts thin, at the middle; a river into the sea opens towards it and goes on a
+		/// little way into it.
+		/// </summary>
+		private double EdgeOfCourse(double px, double py, int sx, int sy, double cx, double cy, int direction, bool intoSea, out double width)
 		{
 			double half = Size / 2.0;
-			double ox = 0, oy = 0;
+			double ox = cx, oy = cy;
 			double best = double.MaxValue;
+			double bestWidth = 1.0;
 			bool any = false;
+			double end = RiverWidth(this.drained![(sy * 80) + (((sx % 80) + 80) % 80)]);
+
+			void Take(double distance, double wide)
+			{
+				if (distance - wide < best)
+				{
+					best = distance - wide;
+					bestWidth = wide;
+				}
+			}
 
 			if (direction >= 0)
 			{
-				ox = cx + (StepX[direction] * half);
-				oy = cy + (StepY[direction] * half);
+				ox += StepX[direction] * half;
+				oy += StepY[direction] * half;
 
 				if (intoSea)
-					best = DistanceToSegment(px, py, ox, oy, cx + (StepX[direction] * Size * 0.8), cy + (StepY[direction] * Size * 0.8));
+				{
+					double mouth = DistanceToSegment(px, py, ox, oy, cx + (StepX[direction] * Size * 0.8), cy + (StepY[direction] * Size * 0.8), out double t);
+					end *= 1.35;
+					Take(mouth, end * (1.0 + (t * 0.9)));
+				}
 			}
 
 			for (int d = 0; d < 4; d++)
@@ -1896,32 +2021,50 @@ namespace OpenCiv1
 				if (ny < 0 || ny >= 50)
 					continue;
 
-				int nx = (((sx + StepX[d]) % 80) + 80) % 80;
+				int from = (ny * 80) + ((((sx + StepX[d]) % 80) + 80) % 80);
 
 				// a neighbour running into this square
-				if (this.flow![(ny * 80) + nx] != (d ^ 1))
+				if (this.flow![from] != (d ^ 1))
 					continue;
 
 				any = true;
+				double start = RiverWidth(this.drained![from]);
 				double ix = cx + (StepX[d] * half);
 				double iy = cy + (StepY[d] * half);
-				best = Math.Min(best, (direction >= 0) ? DistanceToCurve(px, py, ix, iy, cx, cy, ox, oy) : DistanceToSegment(px, py, ix, iy, cx, cy));
+				double distance = (direction >= 0) ? DistanceToCurve(px, py, ix, iy, cx, cy, ox, oy, out double t) : DistanceToSegment(px, py, ix, iy, cx, cy, out t);
+				Take(distance, start + ((end - start) * t * t));
 			}
 
-			if (!any)
-				best = Math.Min(best, (direction >= 0) ? DistanceToSegment(px, py, cx, cy, ox, oy) : Math.Sqrt(((px - cx) * (px - cx)) + ((py - cy) * (py - cy))));
+			int mouthAt = this.secondMouth![(sy * 80) + (((sx % 80) + 80) % 80)];
+
+			if (mouthAt >= 0)
+			{
+				double seaX = cx + (StepX[mouthAt] * Size * 0.8);
+				double seaY = cy + (StepY[mouthAt] * Size * 0.8);
+				double distance = DistanceToCurve(px, py, seaX, seaY, cx, cy, ox, oy, out double t);
+				Take(distance, end * (1.6 - (t * 0.6)));
+			}
+			else if (!any)
+			{
+				double distance = DistanceToSegment(px, py, cx - ((ox - cx) * 0.3), cy - ((oy - cy) * 0.3), ox, oy, out double t);
+				Take(distance, 0.7 + ((end - 0.7) * t));
+			}
+
+			width = bestWidth;
 
 			return best;
 		}
 
 		/// <summary>
-		/// How far a point is from the quadratic curve from A to C pulled towards B (measured along 12 straight pieces)
+		/// How far a point is from the quadratic curve from A to C pulled towards B (measured along 12 straight pieces),
+		/// and how far along it (0 - 1) the nearest point is
 		/// </summary>
-		private static double DistanceToCurve(double px, double py, double ax, double ay, double bx, double by, double cx, double cy)
+		private static double DistanceToCurve(double px, double py, double ax, double ay, double bx, double by, double cx, double cy, out double along)
 		{
 			const int Pieces = 12;
 			double best = double.MaxValue;
 			double lx = ax, ly = ay;
+			along = 0.0;
 
 			for (int k = 1; k <= Pieces; k++)
 			{
@@ -1929,7 +2072,14 @@ namespace OpenCiv1
 				double u = 1.0 - t;
 				double x = (u * u * ax) + (2.0 * u * t * bx) + (t * t * cx);
 				double y = (u * u * ay) + (2.0 * u * t * by) + (t * t * cy);
-				best = Math.Min(best, DistanceToSegment(px, py, lx, ly, x, y));
+				double distance = DistanceToSegment(px, py, lx, ly, x, y, out double on);
+
+				if (distance < best)
+				{
+					best = distance;
+					along = (k - 1 + on) / Pieces;
+				}
+
 				lx = x;
 				ly = y;
 			}
@@ -1942,11 +2092,12 @@ namespace OpenCiv1
 			return i >= -1 && i <= 1 && j >= -1 && j <= 1 && around[((j + 1) * 3) + i + 1] == water;
 		}
 
-		private static double DistanceToSegment(double px, double py, double ax, double ay, double bx, double by)
+		private static double DistanceToSegment(double px, double py, double ax, double ay, double bx, double by, out double t)
 		{
 			double dx = bx - ax;
 			double dy = by - ay;
-			double t = Math.Clamp((((px - ax) * dx) + ((py - ay) * dy)) / ((dx * dx) + (dy * dy)), 0.0, 1.0);
+			double length = (dx * dx) + (dy * dy);
+			t = (length <= 0.0) ? 0.0 : Math.Clamp((((px - ax) * dx) + ((py - ay) * dy)) / length, 0.0, 1.0);
 			double qx = ax + (t * dx) - px;
 			double qy = ay + (t * dy) - py;
 
