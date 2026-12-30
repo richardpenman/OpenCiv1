@@ -307,6 +307,26 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The squares on a unit's way to a destination it knows, the destination last; none if there is no way.
+		/// The unit itself, and where it is going now, stay as they are.
+		/// </summary>
+		public List<GPoint> FindPath(int playerID, Unit unit, GPoint destination)
+		{
+			Unit traveller = new()
+			{
+				ID = unit.ID,
+				PlayerID = (short)playerID,
+				UnitType = unit.UnitType,
+				Position = unit.Position,
+				GoToDestination = destination
+			};
+
+			FindGoToPath(traveller, true);
+
+			return traveller.GoToPath.ToList();
+		}
+
+		/// <summary>
 		/// A Function to find the shortest path between tho points according to AStar (A*) Algorithm
 		/// </summary>
 		/// <param name="unit"></param>

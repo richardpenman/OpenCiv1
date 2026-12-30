@@ -34,6 +34,7 @@ namespace OpenCiv1
 		private MapManagement mapManagement;
 		private UnitManagement unitManagement;
 		private UnitGoTo unitGoTo;
+		private GoToMode goToMode;
 		private Actions actions;
 		private AIEngine aiEngine;
 		private CityWorker cityWorker;
@@ -207,6 +208,7 @@ namespace OpenCiv1
 			this.mapManagement = new MapManagement(this);
 			this.unitManagement = new UnitManagement(this);
 			this.unitGoTo = new UnitGoTo(this);
+			this.goToMode = new GoToMode(this);
 			this.actions = new Actions(this);
 			this.aiEngine = new AIEngine(this);
 			this.cityWorker = new CityWorker(this);
@@ -409,6 +411,20 @@ namespace OpenCiv1
 			TestProbe.WaitingForInput();
 
 			return 0;
+		}
+
+		/// <summary>
+		/// Where the mouse pointer was last seen
+		/// </summary>
+		public GPoint MousePosition
+		{
+			get
+			{
+				lock (OpenCiv1Game.KeyboardAndMouseLock)
+				{
+					return this.lastMouseEvent.Position;
+				}
+			}
 		}
 
 		/// <summary>
@@ -619,6 +635,8 @@ namespace OpenCiv1
 		public UnitManagement UnitManagement { get => this.unitManagement; }
 
 		public UnitGoTo UnitGoTo { get => this.unitGoTo; }
+
+		public GoToMode GoToMode { get => this.goToMode; }
 
 		public Actions Actions { get => this.actions; }
 

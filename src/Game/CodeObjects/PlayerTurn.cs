@@ -98,7 +98,6 @@ namespace OpenCiv1
 			int unitMoveRetryCount = 0;
 			int maxUnitID = 127;
 			bool flag2 = true;
-			bool flag3 = false;
 			bool flag4 = false;
 			bool flag5 = false;
 			bool flag6 = false;
@@ -259,13 +258,7 @@ namespace OpenCiv1
 
 			unitMoveRetryCount = 0;
 
-			if (flag3)
-			{
-				// Instruction address 0x1403:0x046b, size: 5
-				this.parent.CommonTools.SetMousePositionAndIcon(0, 0, (short)this.parent.Array_d4ce[7]);
-			}
-
-			flag3 = false;
+			this.parent.GoToMode.End();
 			flag7 = false;
 
 		Label59:
@@ -346,6 +339,7 @@ namespace OpenCiv1
 
 			// Instruction address 0x1403:0x05d2, size: 5
 			F0_1403_4060_DrawStatusPanel(playerID, unitID);
+			this.parent.GoToMode.ShowAgain();
 
 			if (this.parent.GameData.TurnCount == 0)
 			{
@@ -385,6 +379,15 @@ namespace OpenCiv1
 				// Instruction address 0x1403:0x0676, size: 5
 				command = this.parent.CommonTools.GetNavigationKey();
 
+				if (this.parent.GoToMode.Active && command != 'g')
+				{
+					// any other key ends the choice of a destination: Escape does nothing else, an order is carried out
+					this.parent.GoToMode.End();
+
+					if (command == '\x1b')
+						goto Label722;
+				}
+
 				goto Label151;
 			}
 
@@ -402,6 +405,9 @@ namespace OpenCiv1
 				if (this.parent.Menus.Var_d4ca_MenuShortcutKey != -1)
 				{
 					command = this.parent.Menus.Var_d4ca_MenuShortcutKey;
+
+					if (command != 'g')
+						this.parent.GoToMode.End();
 
 					goto Label151;
 				}
@@ -462,7 +468,11 @@ namespace OpenCiv1
 				mouseEvent = new MouseEvent(mouseEvent.Position, MouseButtonsEnum.None);
 			}
 
-			if (mouseEvent.Buttons == MouseButtonsEnum.Right)
+			if (mouseEvent.Buttons == MouseButtonsEnum.Right && this.parent.GoToMode.Active)
+			{
+				this.parent.GoToMode.End();
+			}
+			else if (mouseEvent.Buttons == MouseButtonsEnum.Right)
 			{
 				if (unitID < 128)
 				{
@@ -514,7 +524,6 @@ namespace OpenCiv1
 								//this.parent.GameData.Players[playerID].Units[unitID].GoToNextDirection = -1;
 
 								mouseEvent = new MouseEvent(mouseEvent.Position, MouseButtonsEnum.None);
-								//flag3 = false;
 							}
 							else
 							{
@@ -537,24 +546,17 @@ namespace OpenCiv1
 			}
 			else if (mouseEvent.Buttons == MouseButtonsEnum.Left)
 			{
-				if (flag3 && unitID < 128)
+				if (this.parent.GoToMode.Active && unitID < 128)
 				{
-					TerrainTypeEnum newTerrainType1 = this.parent.MapManagement.GetTerrainType(mouseX, mouseY);
-
-					// local_36 == 2 || will never happen, because local_36 has only two values 0 and 1
-					if ((this.parent.GameData.MapVisibility[mouseX, mouseY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0 &&
-						((this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].MovementType == UnitMovementTypeEnum.Air && newTerrainType1 == TerrainTypeEnum.Water) ||
-						(this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].MovementType == UnitMovementTypeEnum.Land && newTerrainType1 != TerrainTypeEnum.Water) ||
-						(this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(mouseX, mouseY).HasFlag(TerrainImprovementFlagsEnum.City) ||
-							this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].MovementType == UnitMovementTypeEnum.Water)))
+					if (this.parent.GameData.Players[playerID].Units[unitID].Position == new GPoint(mouseX, mouseY))
 					{
-						this.parent.GameData.Players[playerID].Units[unitID].GoToDestination = new(mouseX, mouseY);
-						this.parent.GameData.Players[playerID].Units[unitID].GoToNextDirection = -1;
+						this.parent.GoToMode.End();
 					}
-
-					flag3 = false;
-
-					this.parent.CommonTools.SetMousePositionAndIcon(0, 0, (short)this.parent.Array_d4ce[7]);
+					else
+					{
+						// (without a way there the player may choose another square; the original gave up without a word)
+						this.parent.GoToMode.Choose(mouseX, mouseY);
+					}
 				}
 				else
 				{
@@ -862,20 +864,14 @@ namespace OpenCiv1
 				case 'g':
 					if (unit == null || unitID >= 128) break;
 
-					int mouseIconIndex = 0;
-
-					if (flag3)
+					if (this.parent.GoToMode.Active)
 					{
-						mouseIconIndex = 7;
+						this.parent.GoToMode.End();
 					}
 					else
 					{
-						mouseIconIndex = 2;
+						this.parent.GoToMode.Begin(playerID, unitID);
 					}
-
-					this.parent.CommonTools.SetMousePositionAndIcon(0, 0, this.parent.Array_d4ce[mouseIconIndex]);
-
-					flag3 ^= true;
 					break;
 
 				// Set as new home city

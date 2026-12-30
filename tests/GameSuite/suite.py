@@ -518,6 +518,8 @@ class DesktopGame(Game):
 		"""The pointer moves to a point of the game's 320 x 200 screen, no button pressed."""
 		self.command(f'hover {x} {y}')
 
+	move = hover
+
 	def picture(self, path):
 		self.command(f'snap {path}')
 
@@ -615,6 +617,10 @@ class BrowserGame(Game):
 	def click(self, x, y):
 		box = self.page.locator('#screen').bounding_box()
 		self.page.mouse.click(box['x'] + (x + 0.5) * box['width'] / 320, box['y'] + (y + 0.5) * box['height'] / 200)
+
+	def move(self, x, y):
+		box = self.page.locator('#screen').bounding_box()
+		self.page.mouse.move(box['x'] + (x + 0.5) * box['width'] / 320, box['y'] + (y + 0.5) * box['height'] / 200)
 
 	def picture(self, path):
 		self.page.locator('#screen').screenshot(path=path)
@@ -982,6 +988,46 @@ def test_disabled_choices(game):
 			raise Failure(f'{changed} pixels of the menu changed when the selection passed over a disabled choice')
 		game.key('Escape')
 		game.settle(limit=6)
+
+
+def test_goto(game):
+	"""The g key asks where the unit is to go: the way to the square under the pointer is shown with its turns, a square
+	without a way is refused, Escape gives up, and a click sends the unit off."""
+	game.open()
+	game.start(earth=True, tribe='American')
+	game.dismiss_notes()
+	game.command('explore')
+	game.key('Alt+d')                        # (twice: the whole map is drawn, then as explored)
+	game.settle(limit=15)
+	game.key('Alt+d')
+	game.settle(limit=15)
+
+	def square(dx, dy):
+		"""The middle of the square this far from the unit's, which is in the middle of the map."""
+		return (80 + 16 * (7 + dx) + 8, 8 + 16 * (6 + dy) + 8)
+
+	def turns(want, what):
+		game.wait(what, lambda s: want(s.get('goTo')), 10)
+
+	unit = [u for u in game.state()['units'] if u['active']][0]
+	game.key('g')
+	turns(lambda t: t >= 0, 'the choice of a destination')
+	game.move(*square(-4, -2))
+	turns(lambda t: t > 2, 'the way to a square on land')
+	game.snap('goto way')
+	game.click(*square(5, 0))                # the sea: no way there, and the player may choose again
+	turns(lambda t: t == 0, 'the refusal of a square in the sea')
+	game.snap('goto no way')
+	game.key('Escape')
+	turns(lambda t: t == -1, 'the end of the choice')
+	if [u for u in game.state()['units'] if u['active']][0] != unit:
+		raise Failure('the unit moved though Escape was pressed')
+	game.key('g')
+	turns(lambda t: t >= 0, 'the choice of a destination')
+	game.click(*square(-4, -2))
+	game.wait('the unit to set off', lambda s: s['units'][0]['x'] < unit['x'], 15)
+	game.settle(limit=10)
+	game.snap('goto under way')
 
 
 def test_whole_map(game):
@@ -2263,6 +2309,7 @@ TESTS = {
 	'end-turn': test_end_turn,
 	'whole-map': test_whole_map,
 	'disabled-choices': test_disabled_choices,
+	'goto': test_goto,
 	'save-load': test_save_load,
 	'load-while-playing': test_load_while_playing,
 	'preferences': test_preferences,

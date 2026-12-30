@@ -489,7 +489,7 @@ namespace OpenCiv1
 			}
 
 			json.Append($"{{\"running\":{(running ? "true" : "false")},\"changes\":{changes},\"keys\":{keys},\"clicks\":{clicks}");
-			json.Append($",\"menu\":{Text(Menu)},\"textBox\":{Text(TextBox)},\"waitingForKey\":{(WaitingForKey ? "true" : "false")},\"orders\":{(WaitingForOrders ? "true" : "false")},\"active\":{Text(ActiveUnit)}");
+			json.Append($",\"menu\":{Text(Menu)},\"textBox\":{Text(TextBox)},\"waitingForKey\":{(WaitingForKey ? "true" : "false")},\"orders\":{(WaitingForOrders ? "true" : "false")},\"active\":{Text(ActiveUnit)},\"goTo\":{(game.GoToMode.Active ? game.GoToMode.Turns : -1)}");
 			json.Append($",\"error\":{Text(error?.ToString() ?? "")}");
 			json.Append($",\"idleMs\":{Math.Min(IdleMilliseconds, 999999)}");
 			json.Append($",\"fading\":{(PaletteFading() || Blanking ? "true" : "false")}");
@@ -872,6 +872,15 @@ namespace OpenCiv1
 					// know TECH[,TECH...]: the human knows these technologies (TechnologyAdvanceEnum names; "-NAME" forgets one)
 					// (a test tool: screens of a later age, chosen by what the player knows)
 					return KnowTechnologies(game, argument) ? "ok" : "no";
+
+				case "explore":
+					// explore: the human has explored the whole world (a test tool)
+					for (int i = 0; i < 80 * 50; i++)
+					{
+						game.GameData.MapVisibility[i % 80, i / 80] |= (ushort)(1 << game.GameData.HumanPlayerID);
+					}
+
+					return "ok";
 
 				case "palace":
 					// palace PART:LEVEL[,PART:LEVEL...]: the human's palace has these parts (of 12) at these levels (a test tool)

@@ -644,6 +644,7 @@ namespace OpenCiv1
 			while (shown.ElapsedMilliseconds < ticks * 1000 / CommonTools.TicksPerSecond && this.parent.kbhit() == 0 &&
 				(!this.parent.HasNewMouseEvent() || this.parent.PeekMouseEvent().Buttons == MouseButtonsEnum.None))
 			{
+				this.parent.GoToMode.Update();
 				Thread.Sleep(1);
 			}
 		}

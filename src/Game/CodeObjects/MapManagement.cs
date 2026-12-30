@@ -1442,8 +1442,11 @@ namespace OpenCiv1
 					{
 						// There are multiple units stacked
 
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x + 1, y + 1,
-							this.parent.Array_d4ce[64 + (playerID * 32) + (int)unit.UnitType]);
+						if (!DrawStackFlags(playerID, unitID, x, y))
+						{
+							this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x + 1, y + 1,
+								this.parent.Array_d4ce[64 + (playerID * 32) + (int)unit.UnitType]);
+						}
 					}
 
 					// Instruction address 0x2aea:0x0fa0, size: 3
@@ -1454,6 +1457,41 @@ namespace OpenCiv1
 			}
 
 			return false;
+		}
+
+		/// <summary>
+		/// With the painted units a stack is one unit with more flags behind its own: one more for two units, two more for
+		/// three or more (the original draws the whole unit twice, which looks untidy with painted ones). False without them.
+		/// </summary>
+		private bool DrawStackFlags(int playerID, int unitID, int x, int y)
+		{
+			if (this.parent.BotsOnly || this.Renderer == null)
+				return false;
+
+			// every unit's picture has the same flag in the same place
+			GBitmap picture = this.parent.Graphics.Bitmaps.GetValueByKey(this.parent.Array_d4ce[64 + (playerID * 32)]);
+
+			if (!picture.HasHiRes)
+				return false;
+
+			Unit[] units = this.parent.GameData.Players[playerID].Units;
+			int count = 1;
+
+			for (int next = units[unitID].NextUnitID; next != -1 && next != unitID && count < 3; next = units[next].NextUnitID)
+			{
+				count++;
+			}
+
+			GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID);
+
+			for (int i = count - 1; i > 0; i--)
+			{
+				// the flag at the top, and the rest of its pole
+				screen.DrawBitmap(x + i, y + (i * 2), picture, new GRectangle(0, 0, 8, 4), true);
+				screen.DrawBitmap(x + i, y + (i * 2) + 4, picture, new GRectangle(0, 4, 2, 3), true);
+			}
+
+			return true;
 		}
 
 		/// <summary>
@@ -1489,10 +1527,18 @@ namespace OpenCiv1
 				}
 			}
 
-			if (playerID == this.parent.GameData.HumanPlayerID && unit.GoToDestination.X != -1)
+			if (!this.parent.BotsOnly && playerID == this.parent.GameData.HumanPlayerID && unit.GoToDestination.X != -1)
 			{
-				// Instruction address 0x2aea:0x1085, size: 5
-				this.parent.DrawTools.DrawStringWithShadowToScreen0("G", x + 4, y + 7, (byte)((playerID == 1) ? 9 : 15));
+				if (this.Renderer != null)
+				{
+					// on the painted map a badge with an arrow, not the original's letter
+					this.parent.GoToMode.DrawBadge(x, y, GetDistanceOffset(unit.Position, unit.GoToDestination));
+				}
+				else
+				{
+					// Instruction address 0x2aea:0x1085, size: 5
+					this.parent.DrawTools.DrawStringWithShadowToScreen0("G", x + 4, y + 7, (byte)((playerID == 1) ? 9 : 15));
+				}
 			}
 
 			if ((unit.Status & (UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest)) != UnitStatusEnum.None && 
