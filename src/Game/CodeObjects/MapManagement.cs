@@ -635,6 +635,8 @@ namespace OpenCiv1
 		/// </summary>
 		public void DrawAtOnce(Action draw)
 		{
+			bool alreadyDrawing = this.parent.IsDrawingMap;
+
 			lock (OpenCiv1Game.GraphicsLock)
 			{
 				this.parent.IsDrawingMap = true;
@@ -648,12 +650,12 @@ namespace OpenCiv1
 			{
 				lock (OpenCiv1Game.GraphicsLock)
 				{
-					this.parent.IsDrawingMap = false;
+					this.parent.IsDrawingMap = alreadyDrawing;
 				}
 			}
 		}
 
-		// the unit of the human player that is about to move, and where to: what it will see is shown before it goes
+		// the unit of the human player that is about to move, and where to: what it will see is shown while it goes
 		private Unit? movingUnit = null;
 		private GPoint movingTo = OpenCiv1Game.InvalidPosition;
 

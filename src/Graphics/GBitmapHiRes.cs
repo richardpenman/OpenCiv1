@@ -114,6 +114,41 @@ namespace OpenCiv1.Graphics
 		}
 
 		/// <summary>
+		/// What a rectangle (in low resolution pixels, inside the bitmap) shows, block after block of HiResScale x HiResScale
+		/// pixels; the alpha byte is how much each is water, as in SetHiResRegion
+		/// </summary>
+		public uint[] ReadHiResBlocks(GRectangle rect)
+		{
+			uint[] result = new uint[rect.Width * rect.Height * HiResScale * HiResScale];
+			int to = 0;
+
+			for (int y = rect.Y; y < rect.Y + rect.Height; y++)
+			{
+				for (int x = rect.X; x < rect.X + rect.Width; x++)
+				{
+					int index = (y * this.iWidth) + x;
+					uint under = PaletteArgb(this.aPixels[index]);
+					bool valid = this.aHiValid != null && this.aHiValid[index];
+
+					for (int i = 0; i < HiResScale * HiResScale; i++)
+					{
+						int from = (((y * HiResScale) + (i / HiResScale)) * this.HiWidth) + (x * HiResScale) + (i % HiResScale);
+						uint wet = valid ? this.aHiWet?[from] ?? (byte)0 : (byte)0;
+
+						result[to++] = ((255 - wet) << 24) | ((valid ? BlendOver(this.aHiPixels![from], under) : under) & 0xffffff);
+					}
+				}
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// Writes one block of the map (see ReadHiResBlocks) over the low resolution pixel at x, y, which is not changed
+		/// </summary>
+		public void WriteHiResBlock(int x, int y, uint[] pixels) => SetHiResRegion(x, y, 1, 1, pixels);
+
+		/// <summary>
 		/// Darkens the high resolution blocks of a rectangle (in low resolution pixels): light holds the light on each
 		/// high resolution pixel (see TerrainRenderer.LightOf)
 		/// </summary>

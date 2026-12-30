@@ -2253,14 +2253,17 @@ namespace OpenCiv1
 						}
 						else
 						{
-							if (playerID == this.parent.GameData.HumanPlayerID)
+							// Instruction address 0x1403:0x2cb3, size: 5
+							this.parent.MapManagement.F0_1866_16a9_CenterMap(this.parent.GameData.HumanPlayerID, newX, newY);
+
+							// with the painted map the new land comes up while the unit goes there (AnimateUnitMove); otherwise it
+							// is drawn when the unit has arrived, as in the original
+							if (playerID == this.parent.GameData.HumanPlayerID && this.parent.MapManagement.Renderer != null)
 							{
 								this.parent.UnitManagement.ExploreAround(newX, newY, playerID, unitID);
 								this.parent.MapManagement.BeginMove(unit, newX, newY);
 							}
 
-							// Instruction address 0x1403:0x2cb3, size: 5
-							this.parent.MapManagement.F0_1866_16a9_CenterMap(this.parent.GameData.HumanPlayerID, newX, newY);
 							// Instruction address 0x1403:0x2cc4, size: 5
 							this.parent.UnitManagement.F0_1866_1d55_AnimateUnitMove(playerID, unitID, newMoveDirection,
 								playerID == this.parent.GameData.HumanPlayerID);

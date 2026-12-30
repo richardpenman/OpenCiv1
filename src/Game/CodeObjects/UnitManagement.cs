@@ -1812,15 +1812,11 @@ namespace OpenCiv1
 			// function body
 			GPoint direction = this.parent.MoveDirections[moveDirection];
 
-			if (stays)
-			{
-				// the land it will see is shown before it goes, not in steps after it
-				this.parent.MapManagement.DrawSeenLand(this.parent.GameData.Players[playerID].Units[unitID].Position.X + direction.X,
-					this.parent.GameData.Players[playerID].Units[unitID].Position.Y + direction.Y);
-			}
-
 			try
 			{
+				// the window is not shown while the unit is off the map between two steps, or it would flicker
+				this.parent.IsDrawingMap = true;
+
 				MoveUnitOnScreen(playerID, unitID, direction, stays);
 			}
 			finally
@@ -1831,85 +1827,98 @@ namespace OpenCiv1
 
 		private void MoveUnitOnScreen(int playerID, int unitID, GPoint direction, bool stays)
 		{
-			// the window is not shown while the unit is off the map between two steps, or it would flicker
-			this.parent.IsDrawingMap = true;
+			Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
+			MapManagement map = this.parent.MapManagement;
+
+			// Instruction address 0x1866:0x1ea2, size: 5
+			int mapX = map.AdjustXPosition(unit.Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
+			int mapY = (unit.Position.Y - this.parent.Var_d75e_MapViewY) * 16 + 8;
+
+			// the land the unit will see comes up while it goes there
+			HiResFade? fade = null;
+			GRectangle around = new(0, 0, 0, 0);
+
+			if (stays && map.Renderer != null && !this.parent.BotsOnly)
+			{
+				int left = Math.Clamp(mapX + ((direction.X - 3) * 16), 80, OpenCiv1Game.ScreenWidth);
+				int right = Math.Clamp(mapX + ((direction.X + 4) * 16), 80, OpenCiv1Game.ScreenWidth);
+				int top = Math.Clamp(mapY + ((direction.Y - 3) * 16), 8, 200);
+				int bottom = Math.Clamp(mapY + ((direction.Y + 4) * 16), 8, 200);
+				around = new(left, top, right - left, bottom - top);
+
+				lock (OpenCiv1Game.GraphicsLock)
+				{
+					fade = new HiResFade(this.parent.Graphics.Screens.GetValueByKey(0), around);
+				}
+
+				map.DrawSeenLand(unit.Position.X + direction.X, unit.Position.Y + direction.Y);
+			}
 
 			// Instruction address 0x1866:0x1dae, size: 5
-			if (this.parent.MapManagement.F0_2aea_03ba_DrawCell(this.parent.GameData.Players[playerID].Units[unitID].Position.X,
-					this.parent.GameData.Players[playerID].Units[unitID].Position.Y) &&
-				this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(this.parent.GameData.Players[playerID].Units[unitID].Position.X,
-					this.parent.GameData.Players[playerID].Units[unitID].Position.Y) &&
-				this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(this.parent.GameData.Players[playerID].Units[unitID].Position.X + direction.X,
-					this.parent.GameData.Players[playerID].Units[unitID].Position.Y + direction.Y))
+			if (!map.F0_2aea_03ba_DrawCell(unit.Position.X, unit.Position.Y) ||
+				!this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(unit.Position.X, unit.Position.Y) ||
+				!this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(unit.Position.X + direction.X, unit.Position.Y + direction.Y))
 			{
-				if (this.parent.GameData.Players[playerID].Units[unitID].NextUnitID != -1 &&
-					(this.parent.MapManagement.GetTerrainType(this.parent.GameData.Players[playerID].Units[unitID].Position.X,
-						this.parent.GameData.Players[playerID].Units[unitID].Position.Y) != TerrainTypeEnum.Water ||
-					this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[this.parent.GameData.Players[playerID].Units[unitID].NextUnitID].UnitType].MovementType == UnitMovementTypeEnum.Water))
+				return;
+			}
+
+			if (unit.NextUnitID != -1 && (map.GetTerrainType(unit.Position.X, unit.Position.Y) != TerrainTypeEnum.Water ||
+				this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unit.NextUnitID].UnitType].MovementType == UnitMovementTypeEnum.Water))
+			{
+				// Instruction address 0x1866:0x1e59, size: 5
+				map.F0_2aea_0e29_DrawUnit(playerID, unit.NextUnitID);
+			}
+
+			// Instruction address 0x1866:0x1e7f, size: 5
+			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, OpenCiv1Game.ScreenWidth - 80, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
+
+			if (fade != null)
+			{
+				lock (OpenCiv1Game.GraphicsLock)
 				{
-					// Instruction address 0x1866:0x1e59, size: 5
-					this.parent.MapManagement.F0_2aea_0e29_DrawUnit(playerID, this.parent.GameData.Players[playerID].Units[unitID].NextUnitID);
+					fade.EndsWith(this.parent.Graphics.Screens.GetValueByKey(0), new(mapX, mapY, 16, 16));
 				}
 
-				// Instruction address 0x1866:0x1e7f, size: 5
-				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, OpenCiv1Game.ScreenWidth - 80, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
-
-				// Instruction address 0x1866:0x1ea2, size: 5
-				int mapX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[playerID].Units[unitID].Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
-				int mapY = (this.parent.GameData.Players[playerID].Units[unitID].Position.Y - this.parent.Var_d75e_MapViewY) * 16 + 8;
-
-				if (this.parent.GlobalPreferences.Debug.FastMode)
+				if (!fade.ChangesAnything)
 				{
-					for (int i = 0; i < 17; i += 2)
+					fade = null;
+				}
+			}
+
+			int step = this.parent.GlobalPreferences.Debug.FastMode ? 2 : 1;
+
+			for (int i = 0; i < 17; i += step)
+			{
+				if (fade != null)
+				{
+					lock (OpenCiv1Game.GraphicsLock)
 					{
-						// Instruction address 0x1866:0x1f0a, size: 5
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
-							mapX + (direction.X * i) + 1, mapY + (direction.Y * i) + 1,
-							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * 32)]);
-
-						this.parent.IsDrawingMap = false;
-
-						// Instruction address 0x1866:0x1f16, size: 5
-						this.parent.CommonTools.WaitTimer(1);
-
-						if (stays && i == 16)
-							break;
-
-						this.parent.IsDrawingMap = true;
-
-						int newX = mapX + direction.X * i;
-						int newY = mapY + direction.Y * i;
-
-						// Instruction address 0x1866:0x1f4a, size: 5
-						this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, newX, newY, 16, 16, this.parent.Var_aa_Screen0_Rectangle, newX, newY);
+						fade.Draw(this.parent.Graphics.Screens.GetValueByKey(1), i / 16f);
 					}
+
+					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, around.X, around.Y, around.Width, around.Height,
+						this.parent.Var_aa_Screen0_Rectangle, around.X, around.Y);
 				}
-				else
-				{
-					for (int i = 0; i < 17; i++)
-					{
-						// Instruction address 0x1866:0x1f0a, size: 5
-						this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
-							mapX + (direction.X * i) + 1, mapY + (direction.Y * i) + 1,
-							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * 32)]);
 
-						this.parent.IsDrawingMap = false;
+				int newX = mapX + (direction.X * i);
+				int newY = mapY + (direction.Y * i);
 
-						// Instruction address 0x1866:0x1f16, size: 5
-						this.parent.CommonTools.WaitTimer(1);
+				// Instruction address 0x1866:0x1f0a, size: 5
+				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, newX + 1, newY + 1,
+					this.parent.Array_d4ce[64 + (int)unit.UnitType + (playerID * 32)]);
 
-						if (stays && i == 16)
-							break;
+				this.parent.IsDrawingMap = false;
 
-						this.parent.IsDrawingMap = true;
+				// Instruction address 0x1866:0x1f16, size: 5
+				this.parent.CommonTools.WaitTimer(1);
 
-						int newX = mapX + direction.X * i;
-						int newY = mapY + direction.Y * i;
+				if (stays && i == 16)
+					break;
 
-						// Instruction address 0x1866:0x1f4a, size: 5
-						this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, newX, newY, 16, 16, this.parent.Var_aa_Screen0_Rectangle, newX, newY);
-					}
-				}
+				this.parent.IsDrawingMap = true;
+
+				// Instruction address 0x1866:0x1f4a, size: 5
+				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, newX, newY, 16, 16, this.parent.Var_aa_Screen0_Rectangle, newX, newY);
 			}
 		}
 
