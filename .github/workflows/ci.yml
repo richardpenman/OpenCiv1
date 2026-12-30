@@ -29,8 +29,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/master') && '["windows-latest", "ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON((github.event_name != 'push' || github.ref == 'refs/heads/master') && '["windows-latest", "ubuntu-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build with the code analysis rules
+        working-directory: src
+        run: dotnet build --configuration Release /p:EnableNETAnalyzers=true /p:AnalysisMode=AllEnabledByDefault
+      - name: Unit tests
+        run: dotnet test tests/OpenCiv1.Tests --configuration Release
+
+  # (apart from the others: GitHub now and then has no Mac free for hours, and the browser version does not wait for it;
+  # the downloads do, see release.yml)
+  mac:
+    name: Build and unit tests (macos-latest)
+    if: github.event_name != 'push' || github.ref == 'refs/heads/master'
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
