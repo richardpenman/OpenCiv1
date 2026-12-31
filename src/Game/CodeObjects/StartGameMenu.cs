@@ -390,7 +390,7 @@ namespace OpenCiv1
 		/// <param name="difficulty">0 (Chieftain) to 4 (Emperor); at 3 the computer pays the same costs as a human</param>
 		/// <param name="seed">The same seed gives the same world and the same random numbers</param>
 		/// <param name="humanSeat">The civilization that has the human player's place, for <see cref="OpenCiv1Game.Seat"/>, or 0 for none</param>
-		public void StartBotGame(int civilizations, int difficulty, int seed, int humanSeat = 0)
+		public void StartBotGame(int civilizations, int difficulty, int seed, int humanSeat = 0, bool earth = false)
 		{
 			for (int i = 0; i < 3; i++)
 			{
@@ -406,6 +406,7 @@ namespace OpenCiv1
 			this.parent.Var_7ef8_PlanetTemperature = 1;
 			this.parent.Var_7efa_PlanetClimate = 1;
 			this.parent.Var_7efc_PlanetAge = 1;
+			this.parent.Var_d76a_EarthMap = earth;
 			this.parent.MapInitAndIntro.MakeMap();
 			this.parent.Graphics.NoScreen = true;
 

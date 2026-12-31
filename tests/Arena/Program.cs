@@ -18,6 +18,7 @@ namespace OpenCiv1.Arena
 			string first = "classic", second = "classic";
 			int worlds = 4, civilizations = 7, difficulty = 3, turns = 600, seed = 1;
 			bool verify = false, saves = false;
+			string? earth = null;
 			string? human = null;
 			string? log = null;
 
@@ -38,6 +39,8 @@ namespace OpenCiv1.Arena
 						case "--log": log = args[++i]; break;
 						case "--verify": verify = true; break;
 						case "--saves": saves = true; break;
+						// a game on the Earth map of this folder of pictures
+						case "--earth": earth = Path.GetFullPath(args[++i]); break;
 						default: throw new ArgumentException($"Unknown option {args[i]}");
 					}
 				}
@@ -51,7 +54,7 @@ namespace OpenCiv1.Arena
 			catch (Exception e) when (e is ArgumentException or FormatException or IndexOutOfRangeException)
 			{
 				Console.Error.WriteLine(e.Message);
-				Console.Error.WriteLine("Arena [--bots A B] [--worlds N] [--civs 3-14] [--difficulty 0-4] [--turns N] [--seed N] [--verify | --saves]");
+				Console.Error.WriteLine("Arena [--bots A B] [--worlds N] [--civs 3-14] [--difficulty 0-4] [--turns N] [--seed N] [--verify | --saves [--log FILE] [--earth ART]]");
 				Console.Error.WriteLine("Arena --human BOT [--worlds N] [--civs 3-14] [--difficulty 0-4] [--turns N] [--seed N] [--log FILE]");
 				return 2;
 			}
@@ -65,11 +68,18 @@ namespace OpenCiv1.Arena
 
 			try
 			{
+				if (earth != null)
+				{
+					string pictures = Path.Combine(OpenCiv1Game.MainPath, OpenCiv1.Graphics.CustomAssets.FolderName);
+					Directory.CreateDirectory(pictures);
+					File.Copy(Path.Combine(earth, "MAP.png"), Path.Combine(pictures, "MAP.png"));
+				}
+
 				if (human != null)
 					return SeatGames.Run(human, seed, worlds, civilizations, difficulty, turns, log);
 
 				if (saves)
-					return Saves(seed, worlds, civilizations, difficulty, turns, log);
+					return Saves(seed, worlds, civilizations, difficulty, turns, log, earth != null);
 
 				return verify ? Verify(seed, worlds, civilizations, difficulty, turns) : Compare(first, second, seed, worlds, civilizations, difficulty, turns);
 			}
@@ -160,14 +170,14 @@ namespace OpenCiv1.Arena
 		/// Checks that a game is the same after it is saved and loaded: what a file has less room for than the game, and that
 		/// saving the loaded game gives the same file. With a path to keep the game, the strongest civilization in it is the human's.
 		/// </summary>
-		private static int Saves(int seed, int worlds, int civilizations, int difficulty, int turns, string? keep)
+		private static int Saves(int seed, int worlds, int civilizations, int difficulty, int turns, string? keep, bool earth)
 		{
 			bool passed = true;
 
 			for (int world = seed; world < seed + worlds; world++)
 			{
 				OpenCiv1Game saved = new(null!);
-				saved.StartGameMenu.StartBotGame(civilizations, difficulty, world);
+				saved.StartGameMenu.StartBotGame(civilizations, difficulty, world, 0, earth);
 
 				while (saved.Var_dc48_GameEndType == 0 && saved.GameData.TurnCount < turns)
 					saved.GameEngine.F0_1238_0092_GameTurn();

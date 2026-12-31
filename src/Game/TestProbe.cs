@@ -518,7 +518,7 @@ namespace OpenCiv1
 						continue;
 
 					string terrain = game.MapManagement.GetTerrainType(unit.Position.X, unit.Position.Y).ToString();
-					json.Append($"{(firstItem ? "" : ",")}{{\"type\":{Text(unit.UnitType.ToString())},\"x\":{unit.Position.X},\"y\":{unit.Position.Y},\"terrain\":{Text(terrain)},\"active\":{(unit.ID == ActiveUnitID ? "true" : "false")}}}");
+					json.Append($"{(firstItem ? "" : ",")}{{\"id\":{unit.ID},\"type\":{Text(unit.UnitType.ToString())},\"x\":{unit.Position.X},\"y\":{unit.Position.Y},\"terrain\":{Text(terrain)},\"active\":{(unit.ID == ActiveUnitID ? "true" : "false")}}}");
 					firstItem = false;
 				}
 
@@ -764,6 +764,13 @@ namespace OpenCiv1
 						int.Parse(unit[2], System.Globalization.CultureInfo.InvariantCulture),
 						(unit.Length > 3) ? int.Parse(unit[3], System.Globalization.CultureInfo.InvariantCulture) : -1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+				case "view":
+					// view X Y: the map is shown from this square on (a test tool)
+					string[] corner = argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+					game.MapManagement.F0_2aea_0008_DrawVisibleMap(game.GameData.HumanPlayerID,
+						int.Parse(corner[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(corner[1], System.Globalization.CultureInfo.InvariantCulture));
+					return "ok";
+
 				case "unitstatus":
 					// unitstatus UNIT STATUS[,STATUS...]: the human's unit number UNIT has this status (UnitStatusEnum names) (a test tool)
 					string[] order = argument.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
@@ -886,6 +893,13 @@ namespace OpenCiv1
 					for (int i = 0; i < 80 * 50; i++)
 					{
 						game.GameData.MapVisibility[i % 80, i / 80] |= (ushort)(1 << game.GameData.HumanPlayerID);
+						// (what was built there, too)
+						game.MapManagement.F0_2aea_1601_UpdateVisibleCellStatus(i % 80, i / 80);
+					}
+
+					foreach (City seen in game.GameData.Cities.Where(c => c.Status != CityStatusEnum.Invalid))
+					{
+						seen.VisibleSize = seen.ActualSize;
 					}
 
 					return "ok";

@@ -1,0 +1,122 @@
+# Every screen of the game, on each push to master: the whole test suite (tests/GameSuite) on the desktop, and the browser
+# version compared with the desktop, in groups that run at the same time. ci.yml plays the main screens only, and the
+# browser version and the downloads do not wait for this one. No original game files are needed or used.
+name: Every screen
+
+on:
+  push:
+    branches: [master]
+    paths: ['src/**', 'browser/**', 'tests/**', 'art/**', '.github/workflows/all-screens.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: all-screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: title and reports, tests: 'title,title-screens,creation-story,reports,screens,disabled-choices,preferences' }
+          - { name: map and units, tests: 'whole-map,goto,unit-badges,end-turn,animations,fourteen,load-while-playing' }
+          - { name: Earth, tests: 'earth-romans,earth-germans,earth-french,earth-english' }
+          - { name: encyclopedia, tests: 'civilopedia,more-screens,tour-encyclopedia' }
+          - { name: cities, tests: 'city-events,later-city-screens' }
+          - { name: wars, tests: 'later-war-screens,diplomat,emissaries' }
+          - { name: events, tests: 'events,disasters' }
+          - { name: conquest, tests: 'conquest,conqueror' }
+          - { name: endings, tests: 'space-victory,conquest-victory,defeat,retire' }
+          - { name: leaders, tests: 'tour-leaders,tour-leaders-rome' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build the runner
+        run: dotnet build tests/ScreenRunner -c Debug
+      - name: Play
+        run: python3 tests/GameSuite/suite.py desktop "$RUNNER_TEMP/suite" --only ${{ matrix.tests }}
+      - name: Pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop ${{ matrix.name }}
+          path: |
+            ${{ runner.temp }}/suite/*.png
+            ${{ runner.temp }}/suite/*.html
+            ${{ runner.temp }}/suite/*.txt
+          retention-days: 1
+
+  site:
+    name: Browser version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: WebAssembly tools
+        run: dotnet workload install wasm-tools
+      - name: Build the site
+        run: DOTNET=dotnet browser/build-site.sh art "$RUNNER_TEMP/site" Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+          include-hidden-files: true
+          retention-days: 1
+
+  browser:
+    name: Browser (${{ matrix.name }})
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # (the tours and the creation story use hooks that only the desktop has)
+        include:
+          - { name: title and reports, tests: 'title,title-screens,reports,disabled-choices,preferences' }
+          - { name: map and units, tests: 'whole-map,goto,unit-badges,end-turn,animations,fourteen,load-while-playing' }
+          - { name: Earth, tests: 'earth-romans,earth-germans,earth-french,earth-english' }
+          - { name: encyclopedia, tests: 'civilopedia,more-screens' }
+          - { name: cities, tests: 'city-events,later-city-screens' }
+          - { name: wars, tests: 'later-war-screens,diplomat,emissaries' }
+          - { name: events, tests: 'events,disasters' }
+          - { name: conquest, tests: 'conquest,conqueror' }
+          - { name: endings, tests: 'space-victory,conquest-victory,defeat' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+      - name: Build the desktop runner
+        run: dotnet build tests/ScreenRunner -c Debug
+      - name: Headless Chromium
+        run: |
+          python3 -m pip install --user playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Compare the browser with the desktop
+        run: python3 tests/GameSuite/suite.py compare "$RUNNER_TEMP/compare" --site "$RUNNER_TEMP/site" --only ${{ matrix.tests }}
+      - name: Comparison report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser ${{ matrix.name }}
+          path: ${{ runner.temp }}/compare
+          retention-days: 1
