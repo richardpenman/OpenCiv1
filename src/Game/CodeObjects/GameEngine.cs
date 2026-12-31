@@ -3344,7 +3344,7 @@ namespace OpenCiv1
 
 				if (playerID == this.parent.GameData.HumanPlayerID)
 				{
-					if (this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode)
+					if (CityView.Available && this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode)
 					{
 						this.parent.Animations.F22_0000_0eaf_FoundNewCityAnimation(newCityIndex);
 					}

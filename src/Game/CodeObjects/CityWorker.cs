@@ -987,7 +987,7 @@ namespace OpenCiv1
 									}
 
 									// Instruction address 0x1d12:0x1dbe, size: 5
-									if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID && 
+									if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID && CityView.Available &&
 										this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode &&
 										(newProductionID <= 21 || newProductionID > 24) && (city.Status & CityStatusEnum.AutoProduction) == CityStatusEnum.None && newProductionID != 1)
 									{
@@ -1266,7 +1266,8 @@ namespace OpenCiv1
 					this.parent.DrawTools.DrawFilledRectangleWithCenteredText(161, 106, 193, 114, "MAP", 9);
 
 					// Instruction address 0x1d12:0x272f, size: 5
-					this.parent.DrawTools.DrawFilledRectangleWithCenteredText(194, 106, 226, 114, "VIEW", 9);
+					if (CityView.Available)
+						this.parent.DrawTools.DrawFilledRectangleWithCenteredText(194, 106, 226, 114, "VIEW", 9);
 
 					// Instruction address 0x1d12:0x275a, size: 5
 					this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle, (33 * this.Var_2496) + 96, 107, 32, 7, 9, 15);
@@ -2627,7 +2628,7 @@ namespace OpenCiv1
 								goto L045f;
 							}
 
-							if (pressedKey == 'v')
+							if (pressedKey == 'v' && CityView.Available)
 							{
 								this.Var_2496 = 3;
 								this.parent.Var_70da_Arr[1] = temp1;
@@ -2646,7 +2647,11 @@ namespace OpenCiv1
 								goto L045f;
 							}
 
-							if (pressedKey != 0x1b && pressedKey != 0xd && mouseEvent.Position.X >= 96 && mouseEvent.Position.X < 224)
+							// (the place of the View button, when there is none: a click there does nothing)
+							if (pressedKey == -1 && !CityView.Available && mouseEvent.Position.X >= 192 && mouseEvent.Position.X < 230)
+								goto L045f;
+
+							if (pressedKey != 0x1b && pressedKey != 0xd && mouseEvent.Position.X >= 96 && mouseEvent.Position.X < (CityView.Available ? 224 : 192))
 							{
 								this.Var_2496 = (mouseEvent.Position.X - 96) / 32;
 								this.parent.Var_70da_Arr[1] = temp1;
@@ -3179,7 +3184,7 @@ namespace OpenCiv1
 								// Instruction address 0x1d12:0x5d3b, size: 5
 								this.parent.CommonTools.PlayTune(36, 0);
 
-								if (this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode &&
+								if (CityView.Available && this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode &&
 									(city.Status & CityStatusEnum.CivilDisorder) == CityStatusEnum.None && this.parent.Var_6b92 == 0)
 								{
 									this.parent.CityView.F19_0000_0000_ShowCityLayout(cityID, -2,
@@ -3309,7 +3314,7 @@ namespace OpenCiv1
 										// Instruction address 0x1d12:0x6143, size: 5
 										this.parent.CommonTools.PlayTune(34, 0);
 
-										if (this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode)
+										if (CityView.Available && this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode)
 										{
 											this.parent.CityView.F19_0000_0000_ShowCityLayout(cityID, -2,
 												$"'We love the {this.parent.Array_19b2_GovernmentTypeNames[(int)this.parent.GameData.Players[this.Var_6548_PlayerID].GovernmentType]}'\n" +

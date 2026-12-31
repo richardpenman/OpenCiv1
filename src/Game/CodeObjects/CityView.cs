@@ -38,6 +38,12 @@ namespace OpenCiv1
 			new(63, 1, 124, 54),
 			new(240, 60, 266, 114)};
 
+		/// <summary>
+		/// True if the game can show a city from the hill: only with the original game's pictures. Without them the city screen has no
+		/// View button, and what the view would announce is in the newspaper or an advisor's report, as with animations off.
+		/// </summary>
+		public static bool Available => OpenCiv1Game.ResourceExists("HILL.PIC") && !CustomAssets.HasReplacement("HILL.PIC");
+
 		public CityView(OpenCiv1Game parent)
 		{
 			this.parent = parent;
@@ -69,9 +75,6 @@ namespace OpenCiv1
 
 			// function body
 			City city = this.parent.GameData.Cities[cityID];
-
-			// the great wonders stand far behind the town, where the box is: over the replacement picture the box is on the empty grass in front
-			int messageTop = (wonderID > (int)ImprovementEnum.SSModule && CustomAssets.HasReplacement("HILL.PIC")) ? 158 : 8;
 
 			int technologyCount = this.parent.GameData.Players[city.PlayerID].DiscoveredTechnologyCount >> 1;
 			int[,] cityLayout = new int[19, 12];
@@ -499,34 +502,15 @@ namespace OpenCiv1
 				{
 					string title = $"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} ({this.parent.GameEngine.YearToString(this.parent.GameData.Year)})";
 
-					if (CustomAssets.HasReplacement("HILL.PIC"))
-					{
-						// the replacement picture has a light sky behind the title: a dark outline all around keeps the white text readable
-						for (int dy = -1; dy <= 1; dy++)
-						{
-							for (int dx = -1; dx <= 1; dx++)
-							{
-								if (dx != 0 || dy != 0)
-								{
-									this.parent.DrawTools.DrawCenteredStringToScreen0(title, 160 + dx, 2 + dy, 0);
-								}
-							}
-						}
-
-						this.parent.DrawTools.DrawCenteredStringToScreen0(title, 160, 2, 15);
-					}
-					else
-					{
-						// Instruction address 0x0000:0x0db1, size: 5
-						this.parent.DrawTools.DrawCenteredStringWithShadowToScreen0(title, 160, 2, 15);
-					}
+					// Instruction address 0x0000:0x0db1, size: 5
+					this.parent.DrawTools.DrawCenteredStringWithShadowToScreen0(title, 160, 2, 15);
 				}
 				else
 				{
 					this.parent.Var_db38 = 1;
 
 					// Instruction address 0x0000:0x0e03, size: 5
-					this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(message, 80, messageTop, true, false, true);
+					this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(message, 80, 8, true, false, true);
 				}
 
 				this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;

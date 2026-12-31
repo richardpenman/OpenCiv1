@@ -856,8 +856,7 @@ def test_screens(game):
 	game.settle(limit=6)
 	game.snap('city screen')
 	check_city_land(game)
-	game.click(210, 110)               # VIEW
-	look(game, 'city view')
+	game.click(210, 110)               # where View is with the original pictures: without them nothing happens
 	look(game, 'city screen again')
 	game.dismiss_notes()
 	game.key('Alt+g')
@@ -1640,8 +1639,6 @@ def test_later_city_screens(game):
 	game.click(200, 112)                 # the city, in the middle of the map
 	game.settle(limit=6)
 	game.snap('later city screen')
-	game.click(210, 110)                 # VIEW
-	look(game, 'later city view')
 	look(game, 'later city screen again')
 	for level in (1, 2, 3):
 		game.dismiss_notes()
