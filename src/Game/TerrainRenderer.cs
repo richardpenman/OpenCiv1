@@ -295,7 +295,7 @@ namespace OpenCiv1
 
 			FindRiverFlow(map);
 			quick = QuickFirst && !this.InFull;
-			uint[] pixels = Draw(x, y, around, wide, works, quick, (int)(key.Item3 & 0x1f));
+			uint[] pixels = Draw(x, y, around, wide, works, quick, (int)(key.Item3 & 0x1f), (int)((key.Item3 >> 50) & 0x3));
 			Volatile.Write(ref this.painted[(y * MapWidth) + x], new Painted(key, pixels, quick));
 
 			return pixels;
@@ -508,6 +508,10 @@ namespace OpenCiv1
 			// how the city on the square looks (the last 5 bits, read back by Draw)
 			third = (third << 5) | (long)map.CityLook(x, y);
 
+			// the age of the roads, above them (only where there are any, so other squares are not painted again)
+			if (Array.Exists(works, work => (work & (RoadWork | RailWork)) != 0))
+				third |= (long)map.RoadAge() << 50;
+
 			return (first, second | ((((long)y << 7) | (long)x) << 47), third);
 		}
 
@@ -676,7 +680,7 @@ namespace OpenCiv1
 				return done.Pixels;
 
 			FindRiverFlow(map);
-			uint[] pixels = Draw(x, y, around, wide, works, false, (int)(key.Item3 & 0x1f));
+			uint[] pixels = Draw(x, y, around, wide, works, false, (int)(key.Item3 & 0x1f), (int)((key.Item3 >> 50) & 0x3));
 			Volatile.Write(ref this.painted[(y * MapWidth) + x], new Painted(key, pixels, false));
 
 			return pixels;
@@ -862,7 +866,7 @@ namespace OpenCiv1
 		/// </summary>
 		private static int Compact(int works) => ((works & 0xf) | ((works & RailWork) != 0 ? 0x10 : 0)) & 0x1f;
 
-		private uint[] Draw(int x, int y, int[] around, int[] wide, int[] works, bool quick, int city)
+		private uint[] Draw(int x, int y, int[] around, int[] wide, int[] works, bool quick, int city, int roadAge)
 		{
 			uint[] pixels = new uint[Size * Size];
 			int water = (int)TerrainTypeEnum.Water;
@@ -988,7 +992,7 @@ namespace OpenCiv1
 			}
 
 			DrawIrrigation(pixels, x, y, works, around[4]);
-			DrawRoads(pixels, onLand, x, y, works);
+			DrawRoads(pixels, onLand, x, y, works, roadAge);
 			DrawMine(pixels, x, y, works[4]);
 
 			uint[]? bare = anyWater ? (uint[])pixels.Clone() : null;
@@ -1291,9 +1295,9 @@ namespace OpenCiv1
 		/// <summary>
 		/// Roads and railroads. A way comes into a square straight across its side and bends through it to the side it leaves by,
 		/// so it winds over the land without a kink from square to square; a third way joins the first two in a fork. A road
-		/// with no neighbour is a small clearing.
+		/// with no neighbour is a small clearing. The roads are of an age (MapManagement.RoadAge): dirt tracks, stone, asphalt.
 		/// </summary>
-		private static void DrawRoads(uint[] pixels, bool[] onLand, int x, int y, int[] works)
+		private static void DrawRoads(uint[] pixels, bool[] onLand, int x, int y, int[] works, int age)
 		{
 			const int Way = RoadWork | RailWork;
 			const int Middle = 4;
@@ -1388,7 +1392,7 @@ namespace OpenCiv1
 					for (int i = (int)Math.Max(0, Math.Min(piece.Ax, piece.Bx) - Reach); i <= right; i++)
 					{
 						// the way wobbles a little, like a track worn into the land (a railroad less)
-						double wobble = piece.Rail ? 2.0 : 5.0;
+						double wobble = (piece.Rail || age == 2) ? 2.0 : (age == 1) ? 3.0 : 5.0;
 						double px = i + 0.5 + ((Noise(((x * Size) + i) / 23.0, ((y * Size) + j) / 23.0, 210) - 0.5) * wobble);
 						double py = j + 0.5 + ((Noise(((x * Size) + i) / 23.0, ((y * Size) + j) / 23.0, 211) - 0.5) * wobble);
 						double t = Math.Clamp((((px - piece.Ax) * dx) + ((py - piece.Ay) * dy)) / (length * length), 0.0, 1.0);
@@ -1479,11 +1483,56 @@ namespace OpenCiv1
 						if (s > 4.0)
 							deck = 0xff3a281b;
 
+						if (!rail && age > 0)
+						{
+							// a stone bridge with its walls, and later one of concrete
+							deck = Scale((age == 1) ? 0xffa39a88 : 0xff5c5d60, 0.88 + (Noise(wx / 1.6, wy / 1.6, 215) * 0.24));
+
+							if (s > 3.9)
+								deck = (age == 1) ? 0xff6d6658 : 0xffb9b7ae;
+						}
+
 						pixels[index] = deck;
 						continue;
 					}
 
-					if (!rail)
+					if (!rail && age == 1)
+					{
+						// laid stones in rows across the road, each a little different, with darker stones along its edges
+						double cover = 1.0 - SmoothStep(3.5, 4.6, best + ((Noise(wx / 3.0, wy / 3.0, 221) - 0.5) * 0.8));
+
+						if (cover <= 0.0)
+							continue;
+
+						int row = (int)Math.Floor(along / 2.4);
+						double across = (side / 2.4) + ((row & 1) * 0.5) + 20.0;
+						uint stone = Scale(0xffb3a78f, 0.86 + (Hash((x * 31) + row, (y * 17) + (int)across, 223) * 0.22));
+
+						if (along - (row * 2.4) < 0.7 || across - Math.Floor(across) < 0.25)
+							stone = Scale(stone, 0.84);
+
+						if (Math.Abs(side) > 2.9)
+							stone = Scale(stone, 0.80);
+
+						pixels[index] = Mix(Scale(ground, 1.0 - (0.3 * cover)), stone, cover * 0.96);
+					}
+					else if (!rail && age == 2)
+					{
+						// asphalt between pale edges on a strip of gravel, with a broken line along its middle
+						if (best > 6.0)
+							continue;
+
+						double s = Math.Abs(side);
+						uint gravel = Scale(0xff9c927c, 0.82 + (Noise(wx / 1.8, wy / 1.8, 224) * 0.26));
+						uint asphalt = Scale(0xff66666a, 0.92 + (Noise(wx / 2.0, wy / 2.0, 225) * 0.12));
+
+						if (s < 0.75 && (along % 9.0) < 5.0 && best < 1.0)
+							asphalt = 0xffd8c690;
+
+						uint surface = Mix(asphalt, gravel, SmoothStep(3.5, 4.2, best));
+						pixels[index] = Mix(surface, ground, SmoothStep(4.5, 5.8, best + ((Noise(wx / 3.0, wy / 3.0, 221) - 0.5) * 1.0)));
+					}
+					else if (!rail)
 					{
 						// packed earth, of uneven width with ragged edges, with two tracks worn by the wheels and here and there
 						// grass between them

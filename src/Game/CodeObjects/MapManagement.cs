@@ -522,6 +522,18 @@ namespace OpenCiv1
 		private readonly Dictionary<GPoint, List<GPoint>> bannerSquares = new();
 
 		/// <summary>
+		/// What the roads of the new map are made of, by what the human player knows: 0 dirt tracks, 1 laid stones (Engineering),
+		/// 2 asphalt (Automobile)
+		/// </summary>
+		public int RoadAge()
+		{
+			int human = this.parent.GameData.HumanPlayerID;
+
+			return this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(human, TechnologyAdvanceEnum.Automobile) ? 2 :
+				this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(human, TechnologyAdvanceEnum.Engineering) ? 1 : 0;
+		}
+
+		/// <summary>
 		/// How the new map draws the city on a square, as the original's map shows it: 0 for no city, otherwise
 		/// 1 + walls + 2 x size (1 - 3, 4 - 7, 8 - 12, 13 and more) + 8 once its owner has Industrialization
 		/// </summary>
