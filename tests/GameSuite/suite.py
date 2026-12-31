@@ -27,7 +27,7 @@ The browser needs Python with the playwright package, and Chromium from `playwri
 or the CHROMIUM environment variable. The desktop needs a built runner:
     dotnet build tests/ScreenRunner -c Debug
 """
-import base64, functools, html, http.server, json, os, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, zlib
+import base64, functools, html, http.server, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -44,6 +44,11 @@ KEYS = {'Escape': 0x1b, 'Enter': 13, 'Backspace': 8, 'Space': 32,
 	'Alt+a': 0x1e00, 'Alt+e': 0x2e00, 'Alt+d': 0x2000, 'Alt+f': 0x2001, 'Alt+g': 0x2200, 'Alt+h': 0x2300,
 	'Alt+m': 0x3200, 'Alt+o': 0x1800, 'Alt+q': 0x1000, 'Alt+r': 0x1300, 'Alt+v': 0x2f00, 'Alt+w': 0x1100}
 KEYS.update({f'F{i}': 0x3a00 + (i << 8) for i in range(1, 11)})
+
+
+def file_label(label):
+	"""A step's label as part of a file name: without the characters that Windows and GitHub's artifacts refuse."""
+	return re.sub(r'[\\/:*?"<>|\r\n]', '', label)
 
 
 class Failure(Exception):
@@ -241,7 +246,7 @@ class Game:
 	def snap(self, label, note='', animated=False):
 		"""Saves the step's picture; when comparing, also compares the game's screen with the desktop's at this step."""
 		number = len(self.steps) + 1
-		file = f'{self.name}-{number:02d}-{label}.png'
+		file = f'{self.name}-{number:02d}-{file_label(label)}.png'
 		state = self.state()
 		if animated and not (state.get('menu') or state.get('dialog') or state.get('textBox') or state.get('waitingForKey') or state.get('orders')):
 			# (the game asks for nothing: half a map, or an animation between two screens, that the other build may not show)
@@ -316,7 +321,7 @@ class Game:
 			frames = frames[:keep]
 		for k, rgb in enumerate(frames, 1):
 			number = len(self.steps) + 1
-			file = f'{self.name}-{number:02d}-{label} frame {k}.png'
+			file = f'{self.name}-{number:02d}-{file_label(label)} frame {k}.png'
 			write_png(os.path.join(self.out, file), 320, 200, rgb)
 			with open(os.path.join(self.out, f'{self.name}-{number:02d}.rgb'), 'wb') as f:
 				f.write(rgb)
