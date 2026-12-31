@@ -95,8 +95,9 @@ def saved_game():
 		steps += [('key', f'F{number}', f'F{number}', compare.get(number, 'same')), ('key', 'Escape', None, None)]
 	# the World menu's Demographics; the Game menu's tax and luxury rates and revolution (the first items, the same in both)
 	steps += [('key', 'Alt+w', None, None)] + [('key', 'Down', None, None)] * 4 + [enter('demographics'), ('key', 'Escape', None, None)]
-	for downs, name in ((0, 'tax rate'), (1, 'luxuries rate'), (5, 'revolution')):
-		steps += [('key', 'Alt+g', None, None)] + [('key', 'Down', None, None)] * downs + [enter(name, game_screen), ('key', 'Escape', None, None)]
+	# (OpenCiv1's menu has Load Game above REVOLUTION!, so that is picked by its letter)
+	for keys, name in (([], 'tax rate'), (['Down'], 'luxuries rate'), (['r'], 'revolution')):
+		steps += [('key', 'Alt+g', None, None)] + [('key', key, None, None) for key in keys] + [enter(name, game_screen), ('key', 'Escape', None, None)]
 	# the city (the dot on the small map below its frame): the map is centred on it
 	# the river's colours cycle, as in the original, so the explored squares (176-224, 88-136) depend on the moment
 	centred = [(0, 0, 240, 8), (0, 8, 320, 80), (0, 88, 176, 34), (224, 88, 96, 34), (80, 122, 96, 14), (224, 122, 96, 14),
@@ -450,6 +451,25 @@ def disaster():
 		PALACE_STEPS
 
 
+def city_tabs():
+	"""The later city's screen (CIVIL24): its Happy and Map pages, what it can build (Change) and the price (Buy);
+	these two boxes are worded differently on purpose ('is 13 coins'), so they are kept to look at."""
+	city = [(0, 0, 320, 23), (0, 23, 127, 167), (209, 23, 111, 167), (127, 105, 82, 85), (0, 190, 230, 10), (274, 190, 46, 10)]
+	return loaded_save() + [('click', '39 49', 'centred on the city', 'random'), ('click', '200 112', 'city', city),
+		('click', '145 110', 'happy page', city), ('click', '177 110', 'map page', city), ('click', '112 110', 'info page', city),
+		('click', '246 110', 'change production', RENAMED), ('key', 'Escape', 'city again', city),
+		('click', '302 110', 'buy', RENAMED), ('key', 'Escape', 'city after buy', city)]
+
+
+def game_menu():
+	"""The saved game (CIVIL0): a revolution carried out: the question, then the newspaper (its name, banner and
+	motto are chosen by chance, and 'govt.' is written out on purpose) and the map after it, kept to look at."""
+	game_screen = [(0, 0, 240, 8), (0, 8, 320, 114), (80, 122, 240, 14), (0, 136, 320, 64)]
+	steps = loaded_save() + [('key', 'Alt+g', None, None), ('key', 'r', None, None), enter('revolution asked', game_screen),
+		('key', 'Down', 'revolution chosen', game_screen), enter('newspaper', 'random'), enter('after the newspaper', 'random')]
+	return steps
+
+
 # scenarios that start from a saved game of tests/GameSuite/saves, put in both games' folders as CIVIL0
 SAVES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'saves')
 FROM_SAVE = {'saved-game': 'CIVIL0', 'load-list': 'CIVIL0', 'spaceship': 'CIVIL1', 'retire': 'CIVIL0', 'meeting': 'CIVIL2', 'diplomat': 'CIVIL3', 'conquest': 'CIVIL4', 'embassy': 'CIVIL3', 'investigate': 'CIVIL3',
@@ -457,7 +477,7 @@ FROM_SAVE = {'saved-game': 'CIVIL0', 'load-list': 'CIVIL0', 'spaceship': 'CIVIL1
 	'battle': 'CIVIL11', 'battle-lost': 'CIVIL11', 'disorder': 'CIVIL12', 'celebration': 'CIVIL13', 'ship': 'CIVIL14', 'discovery': 'CIVIL15', 'spaceship-part': 'CIVIL16',
 	'space-replay': 'CIVIL6', 'conqueror': 'CIVIL17', 'later-disorder': 'CIVIL18', 'later-celebration': 'CIVIL19',
 	'conquest-gunpowder': 'CIVIL20', 'conquest-automobile': 'CIVIL21', 'nuclear': 'CIVIL22', 'rival-space': 'CIVIL23',
-	'later-city': 'CIVIL24'}
+	'later-city': 'CIVIL24', 'city-tabs': 'CIVIL24', 'game-menu': 'CIVIL0'}
 
 SCENARIOS = {
 	'menus-and-reports': START + menus_and_reports(),
@@ -494,6 +514,7 @@ SCENARIOS = {
 	# a later age, chosen by what the player knows: the same screens with other pictures (see suite.py's makers)
 	'later-disorder': disorder(), 'later-celebration': celebration(), 'conquest-gunpowder': conquest(),
 	'conquest-automobile': conquest(), 'nuclear': nuclear(), 'rival-space': rival_space(), 'later-city': later_city(),
+	'city-tabs': city_tabs(), 'game-menu': game_menu(),
 	# the same attack lost: the armour is destroyed
 	'battle-lost': battle(0),
 	'load-list': [('still', None, 'title', [(96, 136, 130, 56)]), ('key', 'Down', None, None), enter(None),
