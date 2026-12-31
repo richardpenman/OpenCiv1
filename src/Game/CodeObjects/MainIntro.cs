@@ -144,6 +144,15 @@ namespace OpenCiv1
 			this.parent.CommonTools.StopPaletteCycleSlots();
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 236);
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "PLANET1.PIC", true);
+
+			if (CustomAssets.HasReplacement("PLANET1.PIC"))
+			{
+				// the replacement picture brings the built-in colours: empty space is black here, and the text light
+				this.parent.Graphics.SetPaletteColor(236, Color.FromRgb(0, 0, 0));
+				this.parent.Graphics.SetPaletteColor(56, Color.FromRgb(60, 60, 84));
+				this.parent.Graphics.SetPaletteColor(60, Color.FromRgb(236, 236, 252));
+			}
+
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 24, 320, 176, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 32, 320, 24, this.parent.Var_19d4_Screen1_Rectangle, 0, 176);
 
