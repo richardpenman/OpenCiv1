@@ -70,6 +70,9 @@ namespace OpenCiv1
 			// function body
 			City city = this.parent.GameData.Cities[cityID];
 
+			// the great wonders stand far behind the town, where the box is: over the replacement picture the box is on the empty grass in front
+			int messageTop = (wonderID > (int)ImprovementEnum.SSModule && CustomAssets.HasReplacement("HILL.PIC")) ? 158 : 8;
+
 			int technologyCount = this.parent.GameData.Players[city.PlayerID].DiscoveredTechnologyCount >> 1;
 			int[,] cityLayout = new int[19, 12];
 			int x1, y1, x2, y2, y3;
@@ -523,7 +526,7 @@ namespace OpenCiv1
 					this.parent.Var_db38 = 1;
 
 					// Instruction address 0x0000:0x0e03, size: 5
-					this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(message, 80, 8, true, false, true);
+					this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(message, 80, messageTop, true, false, true);
 				}
 
 				this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;
