@@ -386,8 +386,11 @@ namespace OpenCiv1
 
 			if (showSpacheshipDetails)
 			{
+				// (in a font wider than the original's the words would run off the screen)
+				string label = (this.parent.DrawTools.GetStringWidth("Prob. of Success") <= 78) ? "Prob. of Success" : "Success:";
+
 				// Instruction address 0x0000:0x09c0, size: 5
-				this.parent.DrawTools.DrawStringToScreen0("Prob. of Success", 242, yPosition, 0);
+				this.parent.DrawTools.DrawStringToScreen0(label, 242, yPosition, 0);
 			}
 
 			yPosition += 8;
