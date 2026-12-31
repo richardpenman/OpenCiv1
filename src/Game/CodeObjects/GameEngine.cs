@@ -2667,15 +2667,28 @@ namespace OpenCiv1
 						}
 						else
 						{
-							if (researchFieldCount == 0)
+							if (researchFieldCount != 0 && CustomAssets.HasReplacement("DISCOVR2.PIC"))
 							{
-								this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
+								// the replacement picture has no whiteboard: the text is dark, on the pale wall along its top
+								string[] lines = discoveryText.TrimEnd().Split('\n');
+
+								for (int i = 0; i < lines.Length; i++)
+								{
+									this.parent.DrawTools.DrawCenteredStringToScreen0(lines[i], 160, 4 + (i * 10), 0);
+								}
 							}
+							else
+							{
+								if (researchFieldCount == 0)
+								{
+									this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
+								}
 
-							this.parent.Var_db38 = 1;
+								this.parent.Var_db38 = 1;
 
-							// Instruction address 0x1ade:0x188b, size: 5
-							this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(discoveryText, 96, (researchFieldCount != 0) ? 25 : 1, false, false, true);
+								// Instruction address 0x1ade:0x188b, size: 5
+								this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(discoveryText, 96, (researchFieldCount != 0) ? 25 : 1, false, false, true);
+							}
 
 							this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
 
