@@ -764,6 +764,14 @@ namespace OpenCiv1
 						int.Parse(unit[2], System.Globalization.CultureInfo.InvariantCulture),
 						(unit.Length > 3) ? int.Parse(unit[3], System.Globalization.CultureInfo.InvariantCulture) : -1).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+				case "unitstatus":
+					// unitstatus UNIT STATUS[,STATUS...]: the human's unit number UNIT has this status (UnitStatusEnum names) (a test tool)
+					string[] order = argument.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+					Unit ordered = game.GameData.Players[game.GameData.HumanPlayerID].Units[int.Parse(order[0], System.Globalization.CultureInfo.InvariantCulture)];
+					ordered.Status = Enum.Parse<UnitStatusEnum>(order[1]);
+					game.MapManagement.F0_2aea_11d4_DrawCellWithUnit(ordered.Position.X, ordered.Position.Y);
+					return "ok";
+
 				case "addnear":
 					// addnear TYPE PLAYER: a human unit next to PLAYER's first city, at war with PLAYER (a test tool)
 					string[] near = argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);

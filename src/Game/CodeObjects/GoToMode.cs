@@ -9,10 +9,8 @@ namespace OpenCiv1
 	/// </summary>
 	public class GoToMode
 	{
-		private const uint Cream = 0xfffff6d8;
 		private const uint Gold = 0xffffc93c;
 		private const uint Red = 0xffe8402c;
-		private const uint Dark = 0xff2a2013;
 
 		private readonly OpenCiv1Game parent;
 		private int playerID;
@@ -250,15 +248,15 @@ namespace OpenCiv1
 			const double Middle = Size / 2.0;
 			const double Third = Size / 3.0;
 
-			Dot(pixels, Size, Middle + (from.X * Third), Middle + (from.Y * Third), 3.5, Cream);
+			UnitBadge.Dot(pixels, Size, Middle + (from.X * Third), Middle + (from.Y * Third), 3.5, UnitBadge.Cream);
 
 			if (to != null)
 			{
-				Dot(pixels, Size, Middle + (to.Value.X * Third), Middle + (to.Value.Y * Third), 3.5, Cream);
-				Dot(pixels, Size, Middle, Middle, turnEnds ? 7.5 : 4.5, turnEnds ? Gold : Cream);
+				UnitBadge.Dot(pixels, Size, Middle + (to.Value.X * Third), Middle + (to.Value.Y * Third), 3.5, UnitBadge.Cream);
+				UnitBadge.Dot(pixels, Size, Middle, Middle, turnEnds ? 7.5 : 4.5, turnEnds ? Gold : UnitBadge.Cream);
 			}
 
-			DrawOver(at, pixels, Size, 0, 0);
+			UnitBadge.DrawOver(this.parent, at, pixels, Size, 0, 0);
 		}
 
 		/// <summary>
@@ -291,118 +289,21 @@ namespace OpenCiv1
 					int inwards = Math.Min(x, y);
 
 					if (Math.Max(x, y) < 20 && inwards is >= 1 and < 7)
-						pixels[(j * Size) + i] = (inwards is 1 or 6 || Math.Max(x, y) == 19) ? Dark : colour;
+						pixels[(j * Size) + i] = (inwards is 1 or 6 || Math.Max(x, y) == 19) ? UnitBadge.Dark : colour;
 				}
 			}
 
 			if (reachable)
 			{
-				Dot(pixels, Size, Size / 2.0, Size / 2.0, 7.5, colour);
+				UnitBadge.Dot(pixels, Size, Size / 2.0, Size / 2.0, 7.5, colour);
 			}
 			else
 			{
-				Line(pixels, Size, 23, 23, 41, 41, 3.0, colour);
-				Line(pixels, Size, 41, 23, 23, 41, 3.0, colour);
+				UnitBadge.Line(pixels, Size, 23, 23, 41, 41, 3.0, colour);
+				UnitBadge.Line(pixels, Size, 41, 23, 23, 41, 3.0, colour);
 			}
 
-			DrawOver(at, pixels, Size, 0, 0);
-		}
-
-		/// <summary>
-		/// The badge of a unit on its way, over its lower left corner (x, y: the square on the screen): an arrow the way it goes
-		/// </summary>
-		public void DrawBadge(int x, int y, GPoint way)
-		{
-			const int Size = 26;
-			const double Middle = Size / 2.0;
-			uint[] pixels = new uint[Size * Size];
-			double length = Math.Max(1.0, Math.Sqrt((way.X * way.X) + (way.Y * way.Y)));
-			double dx = way.X / length;
-			double dy = way.Y / length;
-
-			Dot(pixels, Size, Middle, Middle, 10.5, 0xff2c5a78, 0xfffff6d8);
-
-			double tipX = Middle + (dx * 7.0);
-			double tipY = Middle + (dy * 7.0);
-			Line(pixels, Size, Middle - (dx * 6.0), Middle - (dy * 6.0), tipX, tipY, 1.6, Cream, false);
-			Line(pixels, Size, tipX, tipY, tipX - (dx * 5.0) - (dy * 5.0), tipY - (dy * 5.0) + (dx * 5.0), 1.6, Cream, false);
-			Line(pixels, Size, tipX, tipY, tipX - (dx * 5.0) + (dy * 5.0), tipY - (dy * 5.0) - (dx * 5.0), 1.6, Cream, false);
-
-			DrawOver(new GPoint(x, y), pixels, Size, 1, (16 * GBitmap.HiResScale) - Size - 1);
-		}
-
-		private void DrawOver(GPoint at, uint[] pixels, int size, int right, int down)
-		{
-			GBitmap screen = this.parent.Graphics.Screens.GetValueByKey(this.parent.Var_aa_Screen0_Rectangle.ScreenID);
-
-			screen.DrawHiResOver((at.X * GBitmap.HiResScale) + right, (at.Y * GBitmap.HiResScale) + down, size, size, pixels);
-		}
-
-		/// <summary>
-		/// A round dot with a thin rim, its edges smooth
-		/// </summary>
-		private static void Dot(uint[] pixels, int size, double cx, double cy, double radius, uint colour, uint rim = Dark)
-		{
-			Shape(pixels, size, (x, y) => Math.Sqrt(((x - cx) * (x - cx)) + ((y - cy) * (y - cy))) - radius, colour, rim);
-		}
-
-		private static void Line(uint[] pixels, int size, double ax, double ay, double bx, double by, double radius, uint colour, bool rim = true)
-		{
-			double dx = bx - ax;
-			double dy = by - ay;
-			double length = Math.Max(0.001, (dx * dx) + (dy * dy));
-
-			Shape(pixels, size, (x, y) =>
-			{
-				double t = Math.Clamp((((x - ax) * dx) + ((y - ay) * dy)) / length, 0.0, 1.0);
-				double ex = ax + (t * dx) - x;
-				double ey = ay + (t * dy) - y;
-
-				return Math.Sqrt((ex * ex) + (ey * ey)) - radius;
-			}, colour, rim ? Dark : null);
-		}
-
-		/// <summary>
-		/// Paints a shape given by how far a point is outside it (less than 0 inside), with a rim 1.5 pixels wide around it
-		/// </summary>
-		private static void Shape(uint[] pixels, int size, Func<double, double, double> outside, uint colour, uint? rim)
-		{
-			for (int j = 0; j < size; j++)
-			{
-				for (int i = 0; i < size; i++)
-				{
-					double distance = outside(i + 0.5, j + 0.5);
-					int index = (j * size) + i;
-
-					if (rim != null)
-						pixels[index] = Over(rim.Value, 2.0 - distance, pixels[index]);
-
-					pixels[index] = Over(colour, 0.5 - distance, pixels[index]);
-				}
-			}
-		}
-
-		/// <summary>
-		/// A colour laid over a pixel, covering it as much as given (0 - 1)
-		/// </summary>
-		private static uint Over(uint colour, double cover, uint under)
-		{
-			cover = Math.Clamp(cover, 0.0, 1.0);
-
-			if (cover <= 0.0)
-				return under;
-
-			double below = (under >> 24) / 255.0 * (1.0 - cover);
-			double alpha = cover + below;
-			uint result = (uint)Math.Round(alpha * 255.0) << 24;
-
-			for (int shift = 0; shift <= 16; shift += 8)
-			{
-				double part = ((((colour >> shift) & 0xff) * cover) + (((under >> shift) & 0xff) * below)) / alpha;
-				result |= (uint)Math.Round(part) << shift;
-			}
-
-			return result;
+			UnitBadge.DrawOver(this.parent, at, pixels, Size, 0, 0);
 		}
 	}
 }

@@ -1030,6 +1030,29 @@ def test_goto(game):
 	game.snap('goto under way')
 
 
+def test_unit_badges(game):
+	"""What units are doing shows on the map: at work (R, I, M, F, P), fortifying (F), fortified and on sentry."""
+	game.open()
+	game.start(earth=True, tribe='American')
+	game.dismiss_notes()
+	game.key('Alt+d')
+	game.settle(limit=15)
+	road, irrigation, mine = 'SettlerBuildRoadOrRail', 'SettlerBuildIrrigation', 'SettlerBuildMineOrForest'
+	shown = (('Settler', road), ('Settler', irrigation), ('Settler', mine), ('Settler', f'{mine},{irrigation}'), ('Settler', f'{mine},{road}'),
+		('Militia', 'Fortifying'), ('Phalanx', 'Fortified'), ('Legion', 'Sentry'))
+	places = [(-6 + 2 * (i % 4), -2 - 2 * (i // 4)) for i in range(len(shown))]
+	units = [int(game.command(f'addunit {kind} {dx} {dy}')) for (kind, _), (dx, dy) in zip(shown, places)]
+	if min(units) < 0:
+		raise Failure(f'units that could not be made: {units}')
+	before = game.screen()
+	for unit, (_, status) in zip(units, shown):
+		game.command(f'unitstatus {unit} {status}')
+	game.settle(limit=10)
+	game.snap('unit badges')
+	if differing(game.screen(), before) < 100:
+		raise Failure('nothing on the map says what the units are doing')
+
+
 def test_whole_map(game):
 	"""Earth in debug mode (every square shown), seen from several places: every kind of square is drawn without an
 	error (a river square with no water or river next to it drew a missing picture: 'The bitmap 0 is not allocated')."""
@@ -2310,6 +2333,7 @@ TESTS = {
 	'whole-map': test_whole_map,
 	'disabled-choices': test_disabled_choices,
 	'goto': test_goto,
+	'unit-badges': test_unit_badges,
 	'save-load': test_save_load,
 	'load-while-playing': test_load_while_playing,
 	'preferences': test_preferences,

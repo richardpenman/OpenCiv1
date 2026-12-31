@@ -1512,6 +1512,9 @@ namespace OpenCiv1
 			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y,
 				this.parent.Array_d4ce[64 + (playerID * 32) + (int)unit.UnitType]);
 
+			// on the painted map round badges say what the unit is doing, not the original's letters
+			bool badges = this.Renderer != null && !this.parent.BotsOnly;
+
 			if ((unit.Status & UnitStatusEnum.Fortified) != UnitStatusEnum.None)
 			{
 
@@ -1522,17 +1525,23 @@ namespace OpenCiv1
 			{
 				if ((unit.Status & UnitStatusEnum.Fortifying) != UnitStatusEnum.None)
 				{
-					// Instruction address 0x2aea:0x103d, size: 5
-					this.parent.DrawTools.DrawStringWithShadowToScreen0("F", x + 4, y + 7, (byte)((playerID == 1) ? 9 : 15));
+					if (badges)
+					{
+						UnitBadge.DrawLetter(this.parent, x, y, 'F', false);
+					}
+					else
+					{
+						// Instruction address 0x2aea:0x103d, size: 5
+						this.parent.DrawTools.DrawStringWithShadowToScreen0("F", x + 4, y + 7, (byte)((playerID == 1) ? 9 : 15));
+					}
 				}
 			}
 
 			if (!this.parent.BotsOnly && playerID == this.parent.GameData.HumanPlayerID && unit.GoToDestination.X != -1)
 			{
-				if (this.Renderer != null)
+				if (badges)
 				{
-					// on the painted map a badge with an arrow, not the original's letter
-					this.parent.GoToMode.DrawBadge(x, y, GetDistanceOffset(unit.Position, unit.GoToDestination));
+					UnitBadge.DrawArrow(this.parent, x, y, GetDistanceOffset(unit.Position, unit.GoToDestination));
 				}
 				else
 				{
@@ -1566,11 +1575,18 @@ namespace OpenCiv1
 					}
 				}
 
-				// Instruction address 0x2aea:0x1157, size: 5
-				this.parent.DrawTools.DrawStringWithShadowToScreen0(status, x + 4, y + 7, (byte)((playerID == 1) ? 9 : 15));
+				if (badges)
+				{
+					UnitBadge.DrawLetter(this.parent, x, y, status[0], true);
+				}
+				else
+				{
+					// Instruction address 0x2aea:0x1157, size: 5
+					this.parent.DrawTools.DrawStringWithShadowToScreen0(status, x + 4, y + 7, (byte)((playerID == 1) ? 9 : 15));
 
-				// Instruction address 0x2aea:0x1172, size: 5
-				this.parent.DrawTools.DrawRectangle(x - 1, y - 1, 15, 15, 7);
+					// Instruction address 0x2aea:0x1172, size: 5
+					this.parent.DrawTools.DrawRectangle(x - 1, y - 1, 15, 15, 7);
+				}
 			}
 		
 			if ((unit.Status & UnitStatusEnum.Sentry) != UnitStatusEnum.None)
