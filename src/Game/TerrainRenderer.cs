@@ -115,7 +115,7 @@ namespace OpenCiv1
 		private static readonly string[] ObjectNames = [
 			"BROADLEAF", "PINE", "JUNGLE", "CYPRESS", "REEDS", "BUSH", "SNOWPINE", "PEAK", "HILL", "DUNE", "DESROCK", "ICE",
 			"BOULDER", "TUFT", "FLOWERS", "ROCK", "PEBBLES", "SHRUB", "DRYSHRUB", "CACTUS", "DSTONE", "MOSS", "SNOWDRIFT",
-			"ICECHUNK", "FROZEN", "LILY", "POND", "LOG", "MUSHROOM", "MINE"];
+			"ICECHUNK", "FROZEN", "LILY", "POND", "LOG", "MUSHROOM", "MINE", "FIELD"];
 
 		private TerrainRenderer(Texture[] terrain, Texture shallow, Texture beach)
 		{
@@ -987,7 +987,7 @@ namespace OpenCiv1
 				}
 			}
 
-			DrawIrrigation(pixels, x, y, works[4], around[4]);
+			DrawIrrigation(pixels, x, y, works, around[4]);
 			DrawRoads(pixels, onLand, x, y, works);
 			DrawMine(pixels, x, y, works[4]);
 
@@ -1154,11 +1154,11 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// Irrigation: a field of crop rows inside the square, with a little water ditch along one side
+		/// Irrigation: a painted field, or without the artwork crop rows inside the square with a little water ditch along one side
 		/// </summary>
-		private static void DrawIrrigation(uint[] pixels, int x, int y, int works, int terrain)
+		private void DrawIrrigation(uint[] pixels, int x, int y, int[] works, int terrain)
 		{
-			if ((works & IrrigationWork) == 0 || terrain == (int)TerrainTypeEnum.Water)
+			if ((works[4] & IrrigationWork) == 0 || terrain == (int)TerrainTypeEnum.Water)
 				return;
 
 			bool across = Hash(x, y, 200) < 0.5;
@@ -1166,6 +1166,12 @@ namespace OpenCiv1
 			uint crop = wheat ? 0xffd2ae4e : 0xff6f9e3c;
 			const uint Furrow = 0xff8a6840;
 			double[]? banks = (terrain == River) ? DistanceToRiver(pixels, 5) : null;
+
+			// a painted field, some of them the other way round; it goes on into a field next to it
+			Texture? field = this.objects.TryGetValue("FIELD", out Texture[]? fields) ? fields[wheat ? fields.Length - 1 : 0] : null;
+			bool mirrored = Hash(x, y, 204) < 0.5;
+			bool left = (works[3] & IrrigationWork) != 0, right = (works[5] & IrrigationWork) != 0;
+			bool above = (works[1] & IrrigationWork) != 0, below = (works[7] & IrrigationWork) != 0;
 
 			for (int j = 0; j < Size; j++)
 			{
@@ -1178,6 +1184,12 @@ namespace OpenCiv1
 					double edge = Math.Max(Math.Abs(i - 31.5), Math.Abs(j - 31.5)) + ((Noise(wx / 9.0, wy / 9.0, 202) - 0.5) * 6.0);
 					double inside = 1.0 - SmoothStep(22.0, 25.0, edge);
 
+					if (field != null)
+					{
+						double toSide = Math.Max(((i < 32) ? left : right) ? 0.0 : Math.Abs(i - 31.5), ((j < 32) ? above : below) ? 0.0 : Math.Abs(j - 31.5));
+						inside = 1.0 - SmoothStep(25.5, 30.0, toSide + ((Noise(wx / 7.0, wy / 7.0, 202) - 0.5) * 6.0));
+					}
+
 					// a river runs on through the field, with a strip of its grass on both banks (the original too draws the river
 					// over the irrigation)
 					if (banks != null)
@@ -1185,6 +1197,14 @@ namespace OpenCiv1
 
 					if (inside <= 0.0)
 						continue;
+
+					if (field != null)
+					{
+						uint painted = field.Pixels[(Math.Min(j, field.Height - 1) * field.Width) + Math.Min(mirrored ? Size - 1 - i : i, field.Width - 1)];
+						int at = (j * Size) + i;
+						pixels[at] = Mix(pixels[at], Scale(painted, 0.92 + (Noise(wx / 13.0, wy / 13.0, 203) * 0.16)), inside * 0.88);
+						continue;
+					}
 
 					double row = Math.Sin((across ? wy : wx) * Math.PI / 3.0);
 					uint color = Mix(Furrow, crop, 0.5 + (0.5 * row));
@@ -1234,57 +1254,159 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// Roads and railroads: from the middle of each square with one to the middle of each neighbour with one
-		/// (or with a city), the eight ways the game joins them; a road with no neighbour is a small clearing
+		/// Which of the ways between two squares next to each other (numbers in the 3 x 3 squares of works) are drawn, and
+		/// whether as a railroad. The game joins a road to all eight neighbours with one (or with a city); a diagonal step is
+		/// left out when the way already turns the corner through a square beside both (as on a real map: no triangles of roads).
+		/// </summary>
+		private static bool IsWay(int[] works, int from, int to, out bool rail)
+		{
+			const int Way = RoadWork | RailWork;
+			int a = works[from];
+			int b = works[to];
+			int ai = from % 3, aj = from / 3, bi = to % 3, bj = to / 3;
+
+			rail = ((a | b) & RailWork) != 0 && (a & (RailWork | CityWork)) != 0 && (b & (RailWork | CityWork)) != 0;
+
+			if (((a | b) & Way) == 0 || (a & (Way | CityWork)) == 0 || (b & (Way | CityWork)) == 0)
+				return false;
+
+			return ai == bi || aj == bj || ((works[(aj * 3) + bi] | works[(bj * 3) + ai]) & (Way | CityWork)) == 0;
+		}
+
+		/// <summary>
+		/// Where the way between two squares crosses their border, from the corner of the first one (di, dj: the way to the
+		/// second): somewhere near the middle of the side, the same place seen from both squares; or the corner itself
+		/// </summary>
+		private static (double X, double Y) Crossing(int x, int y, int di, int dj)
+		{
+			if (di != 0 && dj != 0)
+				return ((di + 1) * Size / 2.0, (dj + 1) * Size / 2.0);
+
+			// (the side belongs to the square left of it or above it)
+			double place = (Size / 2.0) + ((Hash(((x + Math.Min(di, 0)) + 80) % 80, y + Math.Min(dj, 0), (di != 0) ? 216 : 217) - 0.5) * 22.0);
+
+			return (di != 0) ? ((di + 1) * Size / 2.0, place) : (place, (dj + 1) * Size / 2.0);
+		}
+
+		/// <summary>
+		/// Roads and railroads. A way comes into a square straight across its side and bends through it to the side it leaves by,
+		/// so it winds over the land without a kink from square to square; a third way joins the first two in a fork. A road
+		/// with no neighbour is a small clearing.
 		/// </summary>
 		private static void DrawRoads(uint[] pixels, bool[] onLand, int x, int y, int[] works)
 		{
-			List<(double Ax, double Ay, double Bx, double By, bool Rail)> segments = new();
 			const int Way = RoadWork | RailWork;
+			const int Middle = 4;
+			List<(double Ax, double Ay, double Bx, double By, double Start, bool Rail)> pieces = new();
+			List<(int Di, int Dj, bool Rail)> exits = new();
 
-			for (int k = 0; k < 9; k++)
+			for (int n = 0; n < 9; n++)
 			{
-				if ((works[k] & Way) == 0)
-					continue;
-
-				int si = (k % 3) - 1;
-				int sj = (k / 3) - 1;
-				double ax = (si * Size) + (Size / 2.0);
-				double ay = (sj * Size) + (Size / 2.0);
-				bool joined = false;
-
-				for (int n = 0; n < 9; n++)
-				{
-					int ni = (n % 3) - 1;
-					int nj = (n / 3) - 1;
-
-					if (n == k || Math.Abs(ni - si) > 1 || Math.Abs(nj - sj) > 1 || (works[n] & (Way | CityWork)) == 0)
-						continue;
-
-					joined = true;
-
-					// a diagonal step is left out when the way already turns the corner through a square beside both
-					// (as on a real map: no triangles of roads)
-					if (ni != si && nj != sj &&
-						((works[((sj + 1) * 3) + ni + 1] & (Way | CityWork)) != 0 || (works[((nj + 1) * 3) + si + 1] & (Way | CityWork)) != 0))
-					{
-						continue;
-					}
-
-					// each pair once
-					if (n < k && (works[n] & Way) != 0)
-						continue;
-
-					bool rail = (works[k] & RailWork) != 0 && ((works[n] & RailWork) != 0 || (works[n] & CityWork) != 0);
-					segments.Add((ax, ay, (ni * Size) + (Size / 2.0), (nj * Size) + (Size / 2.0), rail));
-				}
-
-				if (!joined)
-					segments.Add((ax, ay, ax + 0.01, ay, (works[k] & RailWork) != 0));
+				if (n != Middle && IsWay(works, Middle, n, out bool rail))
+					exits.Add(((n % 3) - 1, (n / 3) - 1, rail));
 			}
 
-			if (segments.Count == 0)
+			// the square's own middle of its ways, not quite in the middle
+			(double X, double Y) node = ((Size / 2.0) + ((Hash(x, y, 218) - 0.5) * 16.0), (Size / 2.0) + ((Hash(x, y, 219) - 0.5) * 16.0));
+
+			if (exits.Count == 0)
+			{
+				if ((works[Middle] & Way) != 0)
+					pieces.Add((node.X, node.Y, node.X + 0.01, node.Y, 0.0, (works[Middle] & RailWork) != 0));
+			}
+			else if (exits.Count == 1)
+			{
+				Bend(exits[0], null, node);
+			}
+			else
+			{
+				// the two that go on most nearly straight are one way; each other one joins it
+				int first = 0, second = 1;
+				double straightest = 2.0;
+
+				for (int a = 0; a < exits.Count; a++)
+				{
+					for (int b = a + 1; b < exits.Count; b++)
+					{
+						double angle = ((exits[a].Di * exits[b].Di) + (exits[a].Dj * exits[b].Dj)) /
+							Math.Sqrt(((exits[a].Di * exits[a].Di) + (exits[a].Dj * exits[a].Dj)) * ((exits[b].Di * exits[b].Di) + (exits[b].Dj * exits[b].Dj)));
+
+						if (angle < straightest)
+						{
+							straightest = angle;
+							first = a;
+							second = b;
+						}
+					}
+				}
+
+				(double X, double Y) fork = Bend(exits[first], exits[second], node);
+
+				for (int a = 0; a < exits.Count; a++)
+				{
+					if (a != first && a != second)
+						Bend(exits[a], null, fork);
+				}
+			}
+
+			// a way that passes a corner of this square, between two of its neighbours
+			foreach ((int from, int to) in new[] { (1, 3), (1, 5), (3, 7), (5, 7) })
+			{
+				if (IsWay(works, from, to, out bool rail))
+				{
+					double cornerX = (((from % 3) + (to % 3)) == 1) ? 0.0 : Size;
+					double cornerY = (((from / 3) + (to / 3)) == 1) ? 0.0 : Size;
+					double slope = ((from % 3) < (to % 3)) ? 1.0 : -1.0;
+					pieces.Add((cornerX - (slope * 9.0), cornerY - 9.0, cornerX + (slope * 9.0), cornerY + 9.0, 0.0, rail));
+				}
+			}
+
+			if (pieces.Count == 0)
 				return;
+
+			// how far each pixel is from the nearest way, how far along it, and on which side
+			double[] distance = new double[Size * Size];
+			double[] alongWay = new double[Size * Size];
+			double[] sideOfWay = new double[Size * Size];
+			bool[] onRail = new bool[Size * Size];
+			Array.Fill(distance, 1000.0);
+
+			foreach (var piece in pieces)
+			{
+				const double Reach = 10.0;
+				double dx = piece.Bx - piece.Ax;
+				double dy = piece.By - piece.Ay;
+				double length = Math.Sqrt((dx * dx) + (dy * dy));
+				int right = (int)Math.Min(Size - 1, Math.Max(piece.Ax, piece.Bx) + Reach);
+				int bottom = (int)Math.Min(Size - 1, Math.Max(piece.Ay, piece.By) + Reach);
+
+				if (length == 0.0)
+					continue;
+
+				for (int j = (int)Math.Max(0, Math.Min(piece.Ay, piece.By) - Reach); j <= bottom; j++)
+				{
+					for (int i = (int)Math.Max(0, Math.Min(piece.Ax, piece.Bx) - Reach); i <= right; i++)
+					{
+						// the way wobbles a little, like a track worn into the land (a railroad less)
+						double wobble = piece.Rail ? 2.0 : 5.0;
+						double px = i + 0.5 + ((Noise(((x * Size) + i) / 23.0, ((y * Size) + j) / 23.0, 210) - 0.5) * wobble);
+						double py = j + 0.5 + ((Noise(((x * Size) + i) / 23.0, ((y * Size) + j) / 23.0, 211) - 0.5) * wobble);
+						double t = Math.Clamp((((px - piece.Ax) * dx) + ((py - piece.Ay) * dy)) / (length * length), 0.0, 1.0);
+						double qx = piece.Ax + (t * dx) - px;
+						double qy = piece.Ay + (t * dy) - py;
+						double d = Math.Sqrt((qx * qx) + (qy * qy));
+						int index = (j * Size) + i;
+
+						if (d < distance[index])
+						{
+							distance[index] = d;
+							alongWay[index] = piece.Start + (t * length);
+							sideOfWay[index] = ((qx * dy) - (qy * dx)) / length;
+							onRail[index] = piece.Rail;
+						}
+					}
+				}
+			}
 
 			// the river's water and a few pixels of its banks (where a way crosses it, a bridge spans them)
 			bool[] riverNear = new bool[Size * Size];
@@ -1314,34 +1436,15 @@ namespace OpenCiv1
 					double wx = (x * Size) + i;
 					double wy = (y * Size) + j;
 
-					// the way wobbles a little, like a track worn into the land
-					double px = i + 0.5 + ((Noise(wx / 23.0, wy / 23.0, 210) - 0.5) * 5.0);
-					double py = j + 0.5 + ((Noise(wx / 23.0, wy / 23.0, 211) - 0.5) * 5.0);
-					double best = 1000.0;
-					double along = 0.0, side = 0.0;
-					bool rail = false;
-
-					foreach (var segment in segments)
-					{
-						double dx = segment.Bx - segment.Ax;
-						double dy = segment.By - segment.Ay;
-						double length = Math.Sqrt((dx * dx) + (dy * dy));
-						double t = Math.Clamp((((px - segment.Ax) * dx) + ((py - segment.Ay) * dy)) / (length * length), 0.0, 1.0);
-						double qx = segment.Ax + (t * dx) - px;
-						double qy = segment.Ay + (t * dy) - py;
-						double d = Math.Sqrt((qx * qx) + (qy * qy));
-
-						if (d < best)
-						{
-							best = d;
-							along = t * length;
-							side = ((qx * dy) - (qy * dx)) / length;
-							rail = segment.Rail;
-						}
-					}
-
 					int index = (j * Size) + i;
 					uint ground = pixels[index];
+					double best = distance[index];
+					double along = alongWay[index];
+					double side = sideOfWay[index];
+					bool rail = onRail[index];
+
+					if (best > 7.0)
+						continue;
 
 					if (!onLand[index])
 					{
@@ -1382,13 +1485,20 @@ namespace OpenCiv1
 
 					if (!rail)
 					{
-						if (best > 4.2)
+						// packed earth, of uneven width with ragged edges, with two tracks worn by the wheels and here and there
+						// grass between them
+						double width = 3.9 + ((Noise(wx / 9.0, wy / 9.0, 220) - 0.5) * 1.6) + ((Noise(wx / 2.5, wy / 2.5, 221) - 0.5) * 1.6);
+						double cover = 1.0 - SmoothStep(width - 0.9, width + 1.1, best);
+
+						if (cover <= 0.0)
 							continue;
 
-						// packed earth with darker worn edges
-						uint dirt = Scale(0xffb4936a, 0.92 + (Noise(wx / 3.0, wy / 3.0, 212) * 0.16));
-						double edge = SmoothStep(2.2, 4.2, best);
-						pixels[index] = Mix(dirt, Scale(ground, 0.8), edge);
+						uint dirt = Scale(0xffcdae85, 0.88 + (Noise(wx / 3.0, wy / 3.0, 212) * 0.2));
+						double track = 1.0 - SmoothStep(0.4, 1.2, Math.Abs(Math.Abs(side) - 1.8));
+						double grass = (1.0 - SmoothStep(0.5, 1.3, Math.Abs(side))) * SmoothStep(0.45, 0.65, Noise(wx / 7.0, wy / 7.0, 222));
+						dirt = Mix(dirt, 0xff86694a, track * 0.6);
+						dirt = Mix(dirt, ground, grass * 0.45);
+						pixels[index] = Mix(Scale(ground, 1.0 - (0.3 * cover)), dirt, cover * 0.95);
 					}
 					else
 					{
@@ -1408,6 +1518,38 @@ namespace OpenCiv1
 						pixels[index] = Mix(color, ground, SmoothStep(3.8, 5.0, best));
 					}
 				}
+			}
+
+			// the way from one side of the square to another, or to a point inside it; returns the point halfway
+			(double X, double Y) Bend((int Di, int Dj, bool Rail) from, (int Di, int Dj, bool Rail)? to, (double X, double Y) inside)
+			{
+				const int Steps = 14;
+				(double X, double Y) a = Crossing(x, y, from.Di, from.Dj);
+				(double X, double Y) b = to is { } side ? Crossing(x, y, side.Di, side.Dj) : inside;
+				// (it crosses a side at a right angle, a corner along the diagonal)
+				double pull = (to == null) ? 0.4 * Math.Sqrt(((b.X - a.X) * (b.X - a.X)) + ((b.Y - a.Y) * (b.Y - a.Y))) : 25.0;
+				(double X, double Y) c = (a.X - (from.Di * pull), a.Y - (from.Dj * pull));
+				(double X, double Y) d = to is { } other ? (b.X - (other.Di * pull), b.Y - (other.Dj * pull)) : b;
+				(double X, double Y) last = a, half = a;
+				double start = 0.0;
+
+				for (int step = 1; step <= Steps; step++)
+				{
+					double t = step / (double)Steps;
+					double u = 1.0 - t;
+					(double X, double Y) next = (
+						(u * u * u * a.X) + (3.0 * u * u * t * c.X) + (3.0 * u * t * t * d.X) + (t * t * t * b.X),
+						(u * u * u * a.Y) + (3.0 * u * u * t * c.Y) + (3.0 * u * t * t * d.Y) + (t * t * t * b.Y));
+
+					pieces.Add((last.X, last.Y, next.X, next.Y, start, (step * 2 > Steps && to != null) ? to.Value.Rail : from.Rail));
+					start += Math.Sqrt(((next.X - last.X) * (next.X - last.X)) + ((next.Y - last.Y) * (next.Y - last.Y)));
+					last = next;
+
+					if (step * 2 == Steps)
+						half = next;
+				}
+
+				return half;
 			}
 		}
 
