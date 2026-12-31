@@ -227,7 +227,7 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// A square of the way: dots from where the unit comes from to where it goes on; a large golden one where a turn ends
+		/// A square of the way: dots from where the unit comes from to where it goes on; a larger one where a turn ends
 		/// </summary>
 		private void DrawStep(GPoint square, GPoint from, GPoint? to, bool turnEnds)
 		{
@@ -253,7 +253,7 @@ namespace OpenCiv1
 			if (to != null)
 			{
 				UnitBadge.Dot(pixels, Size, Middle + (to.Value.X * Third), Middle + (to.Value.Y * Third), 3.5, UnitBadge.Cream);
-				UnitBadge.Dot(pixels, Size, Middle, Middle, turnEnds ? 7.5 : 4.5, turnEnds ? Gold : UnitBadge.Cream);
+				UnitBadge.Dot(pixels, Size, Middle, Middle, turnEnds ? 5.5 : 3.5, UnitBadge.Cream);
 			}
 
 			UnitBadge.DrawOver(this.parent, at, pixels, Size, 0, 0);
@@ -295,7 +295,9 @@ namespace OpenCiv1
 
 			if (reachable)
 			{
-				UnitBadge.Dot(pixels, Size, Size / 2.0, Size / 2.0, 7.5, colour);
+				// (in how many turns)
+				UnitBadge.Dot(pixels, Size, Size / 2.0, Size / 2.0, 12.5, UnitBadge.OnTheWay, UnitBadge.Cream);
+				UnitBadge.Number(pixels, Size, Size / 2.0, Size / 2.0, this.Turns, UnitBadge.Cream);
 			}
 			else
 			{

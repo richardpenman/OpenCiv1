@@ -11,7 +11,7 @@ namespace OpenCiv1
 		public const uint Cream = 0xfffff6d8;
 		public const uint Dark = 0xff2a2013;
 
-		private const uint OnTheWay = 0xff2c5a78;
+		public const uint OnTheWay = 0xff2c5a78;
 		private const uint AtWork = 0xff6b4a22;
 		private const uint Fortifying = 0xff7a2e2a;
 		private const uint OnSentry = 0xff50555e;
@@ -88,6 +88,49 @@ namespace OpenCiv1
 			}
 
 			DrawOver(game, new GPoint(x, y), pixels, Size, 1, (16 * GBitmap.HiResScale) - Size - 1);
+		}
+
+		/// <summary>
+		/// A number, centred on a point
+		/// </summary>
+		public static void Number(uint[] pixels, int size, double x, double y, int number, uint colour)
+		{
+			string digits = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+			double scale = (digits.Length > 2) ? 0.7 : 1.0;
+
+			for (int k = 0; k < digits.Length; k++)
+			{
+				double left = x + ((((k - (digits.Length / 2.0)) * 8.0) + 1.5) * scale);
+
+				foreach (double[] stroke in DigitStrokes(digits[k]))
+				{
+					for (int i = 0; i + 3 < stroke.Length; i += 2)
+					{
+						Line(pixels, size, left + (stroke[i] * scale), y + ((stroke[i + 1] - 5.0) * scale),
+							left + (stroke[i + 2] * scale), y + ((stroke[i + 3] - 5.0) * scale), 1.2 * scale, colour, false);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// The strokes of a digit, 5 wide and 10 high
+		/// </summary>
+		private static double[][] DigitStrokes(char digit)
+		{
+			return digit switch
+			{
+				'0' => [[1.5, 0, 3.5, 0, 5, 2, 5, 8, 3.5, 10, 1.5, 10, 0, 8, 0, 2, 1.5, 0]],
+				'1' => [[0.8, 2, 2.8, 0, 2.8, 10]],
+				'2' => [[0, 2, 1.5, 0, 3.5, 0, 5, 1.8, 5, 3.6, 0, 10, 5, 10]],
+				'3' => [[0, 1.2, 1.5, 0, 3.5, 0, 5, 1.8, 4.6, 3.8, 3, 4.8, 4.6, 5.8, 5, 8, 3.5, 10, 1.5, 10, 0, 8.8]],
+				'4' => [[4, 10, 4, 0, 0, 7, 5.4, 7]],
+				'5' => [[4.8, 0, 0.6, 0, 0.3, 4.4, 3, 4, 5, 5.6, 5, 8, 3.5, 10, 1.5, 10, 0, 8.8]],
+				'6' => [[4.4, 0.4, 2, 1.4, 0, 5, 0, 8, 1.5, 10, 3.5, 10, 5, 8, 5, 6.4, 3.5, 4.8, 1.5, 4.8, 0, 6.4]],
+				'7' => [[0, 0, 5, 0, 1.8, 10]],
+				'8' => [[1.6, 4.7, 0.3, 3.2, 0.3, 1.5, 1.6, 0, 3.4, 0, 4.7, 1.5, 4.7, 3.2, 3.4, 4.7, 1.6, 4.7, 0, 6.4, 0, 8.4, 1.5, 10, 3.5, 10, 5, 8.4, 5, 6.4, 3.4, 4.7]],
+				_ => [[0.6, 9.6, 3, 8.6, 5, 5, 5, 2, 3.5, 0, 1.5, 0, 0, 2, 0, 3.6, 1.5, 5.2, 3.5, 5.2, 5, 3.6]]
+			};
 		}
 
 		/// <summary>
