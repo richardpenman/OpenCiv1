@@ -14,6 +14,7 @@ namespace OpenCiv1
 		private const uint OnTheWay = 0xff2c5a78;
 		private const uint AtWork = 0xff6b4a22;
 		private const uint Fortifying = 0xff7a2e2a;
+		private const uint OnSentry = 0xff50555e;
 
 		private const int Size = 26;
 		private const double Middle = Size / 2.0;
@@ -39,13 +40,43 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// A unit that is fortifying itself (F), or at work (F too for a fortress, I, M, P for pollution, or R): the letter of it
+		/// A fortified unit: a shield, on the colour of one that is still fortifying itself
 		/// </summary>
-		public static void DrawLetter(OpenCiv1Game game, int x, int y, char letter, bool work)
+		public static void DrawShield(OpenCiv1Game game, int x, int y)
 		{
 			uint[] pixels = new uint[Size * Size];
 
-			Dot(pixels, Size, Middle, Middle, 10.5, work ? AtWork : Fortifying, Cream);
+			Dot(pixels, Size, Middle, Middle, 10.5, Fortifying, Cream);
+			Shape(pixels, Size, (px, py) =>
+			{
+				// straight sides that round to a point below
+				double down = Math.Clamp((py - 11.5) / 7.5, 0.0, 1.0);
+				double half = 5.5 * Math.Sqrt(1.0 - (down * down));
+
+				return Math.Max(Math.Abs(px - Middle) - half, Math.Max(7.5 - py, py - 19.0));
+			}, Cream, null);
+			Line(pixels, Size, Middle, 9, Middle, 16.5, 0.6, Fortifying, false);
+			Line(pixels, Size, 9.5, 12, 16.5, 12, 0.6, Fortifying, false);
+
+			DrawOver(game, new GPoint(x, y), pixels, Size, 1, (16 * GBitmap.HiResScale) - Size - 1);
+		}
+
+		/// <summary>
+		/// A unit on sentry: an S
+		/// </summary>
+		public static void DrawSentry(OpenCiv1Game game, int x, int y) => DrawLetter(game, x, y, 'S', OnSentry);
+
+		/// <summary>
+		/// A unit that is fortifying itself (F), or at work (F too for a fortress, I, M, P for pollution, or R): the letter of it
+		/// </summary>
+		public static void DrawLetter(OpenCiv1Game game, int x, int y, char letter, bool work) =>
+			DrawLetter(game, x, y, letter, work ? AtWork : Fortifying);
+
+		private static void DrawLetter(OpenCiv1Game game, int x, int y, char letter, uint colour)
+		{
+			uint[] pixels = new uint[Size * Size];
+
+			Dot(pixels, Size, Middle, Middle, 10.5, colour, Cream);
 
 			foreach (double[] stroke in Strokes(letter))
 			{
@@ -71,6 +102,7 @@ namespace OpenCiv1
 				'M' => [[8.5, 18.5, 8.5, 8, 13, 14, 17.5, 8, 17.5, 18.5]],
 				'P' => [[10.5, 18.5, 10.5, 8, 14.5, 8, 16.5, 9.5, 16.5, 12, 14.5, 13.5, 10.5, 13.5]],
 				'R' => [[10, 18.5, 10, 8, 14.5, 8, 16.5, 9.5, 16.5, 11.5, 14.5, 13, 10, 13], [13.5, 13, 16.8, 18.5]],
+				'S' => [[16.2, 9.5, 14.8, 8, 11.5, 8, 9.9, 9.6, 9.9, 11.3, 11.3, 12.8, 14.8, 13.7, 16.2, 15.2, 16.2, 17, 14.8, 18.5, 11.3, 18.5, 9.8, 17]],
 				_ => [[10, 10, 11.5, 8, 14.5, 8, 16, 10, 15.5, 12, 13, 13.5, 13, 15], [13, 18.5, 13, 18.6]]
 			};
 		}

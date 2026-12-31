@@ -1517,9 +1517,15 @@ namespace OpenCiv1
 
 			if ((unit.Status & UnitStatusEnum.Fortified) != UnitStatusEnum.None)
 			{
-
-				// Instruction address 0x2aea:0x0ffb, size: 5
-				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y, this.parent.Array_d4ce[29]);
+				if (badges)
+				{
+					UnitBadge.DrawShield(this.parent, x, y);
+				}
+				else
+				{
+					// Instruction address 0x2aea:0x0ffb, size: 5
+					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y, this.parent.Array_d4ce[29]);
+				}
 			}
 			else
 			{
@@ -1589,7 +1595,12 @@ namespace OpenCiv1
 				}
 			}
 		
-			if ((unit.Status & UnitStatusEnum.Sentry) != UnitStatusEnum.None)
+			if ((unit.Status & UnitStatusEnum.Sentry) != UnitStatusEnum.None && badges)
+			{
+				// (the original turns the unit grey, which painted ones do not take on)
+				UnitBadge.DrawSentry(this.parent, x, y);
+			}
+			else if ((unit.Status & UnitStatusEnum.Sentry) != UnitStatusEnum.None)
 			{
 				// Instruction address 0x2aea:0x11a8, size: 5
 				this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle, x, y, 16, 16, 5, 7);
