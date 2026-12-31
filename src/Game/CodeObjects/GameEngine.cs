@@ -707,17 +707,17 @@ namespace OpenCiv1
 							if (this.parent.GameData.GetFirstDiscoverer(35) != 0)
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
-									$"Travellers report:\nGuerrilla uprising\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
+									$"Guerrilla uprising\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
 							}
 							else if (this.parent.GameData.GetFirstDiscoverer(68) != 0)
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
-									$"Travellers report:\nNative unrest\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
+									$"Native unrest\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
 							}
 							else
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
-									$"Travellers report:\nBarbarian uprising\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
+									$"Barbarian uprising\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
 							}
 						}
 					

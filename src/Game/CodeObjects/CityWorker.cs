@@ -1095,7 +1095,7 @@ namespace OpenCiv1
 											this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.DiplomatsReport;
 
 											// Instruction address 0x1d12:0x20f8, size: 5
-											this.parent.MenuBoxDialog.ShowDialog($"Diplomats report:\n" +
+											this.parent.MenuBoxDialog.ShowDialog(
 												$"{this.parent.GameData.Players[this.Var_6548_PlayerID].Nationality} capital\nmoved to " +
 												$"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)}.\n", 80, 80);
 										}

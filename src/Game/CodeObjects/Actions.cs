@@ -193,14 +193,14 @@ namespace OpenCiv1
 				{
 					// Instruction address 0x2459:0x04b4, size: 5
 					this.parent.MenuBoxDialog.ShowDialog(
-						$"Spies report:\n{this.parent.GameData.Players[playerID].Nation} capture\nthe " +
+						$"{this.parent.GameData.Players[playerID].Nation} capture\nthe " +
 						$"{this.parent.GameData.Players[cityPlayerID].Nationality} city\nof {F0_2459_08c6_GetCityName(cityID)}.\n", 100, 80);
 				}
 				else
 				{
 					// Instruction address 0x2459:0x04b4, size: 5
 					this.parent.MenuBoxDialog.ShowDialog(
-						$"Spies report:\n{this.parent.GameData.Players[playerID].Nation} destroy\nthe " +
+						$"{this.parent.GameData.Players[playerID].Nation} destroy\nthe " +
 						$"{this.parent.GameData.Players[cityPlayerID].Nationality} city\nof {F0_2459_08c6_GetCityName(cityID)}.\n", 100, 80);
 				}
 			}
