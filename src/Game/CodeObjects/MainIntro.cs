@@ -388,6 +388,9 @@ namespace OpenCiv1
 
 			string[] gameEndBlock = gameEndText.Split('^');
 
+			// the letters' colours are the original picture's own: over the replacement picture they are dark, on its pale sky
+			bool replaced = CustomAssets.HasReplacement("ARCH.PIC");
+
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
 
 			for (int i = 0; i < gameEndBlock.Length; i++)
@@ -398,13 +401,13 @@ namespace OpenCiv1
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 6, 320, 20, this.parent.Var_aa_Screen0_Rectangle, 0, 6);
 
 				// Instruction address 0x0000:0x16e5, size: 5
-				this.parent.DrawTools.DrawCenteredStringToScreen0(textLine, 160, 7, 15);
+				this.parent.DrawTools.DrawCenteredStringToScreen0(textLine, 160, 7, (byte)(replaced ? 14 : 15));
 
 				// Instruction address 0x0000:0x1700, size: 5
-				this.parent.DrawTools.DrawCenteredStringToScreen0(textLine, 160, 9, 13);
+				this.parent.DrawTools.DrawCenteredStringToScreen0(textLine, 160, 9, (byte)(replaced ? 14 : 13));
 
 				// Instruction address 0x0000:0x173b, size: 5
-				this.parent.DrawTools.DrawCenteredStringToScreen0(textLine, 160, 8, 14);
+				this.parent.DrawTools.DrawCenteredStringToScreen0(textLine, 160, 8, (byte)(replaced ? 0 : 14));
 
 				if (this.parent.kbhit() != 0)
 					break;

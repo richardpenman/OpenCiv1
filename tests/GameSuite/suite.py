@@ -1416,9 +1416,10 @@ def test_events(game):
 	game.settle(limit=4)
 	if 'disband' in game.menu().lower():
 		# the city, left without a defender, falls to the barbarians: their march, frame by frame
-		game.animation(lambda g: g.choose('Disband'), 'disband', whole=True, keep=40)
+		game.animation(lambda g: g.choose('Disband'), 'disband')
 		state = wait_for_input(game)
 		if state.get('menu') or state.get('waitingForKey'):
+			game.snap('city captured', animated=True)
 			game.key('Enter')
 			game.settle(limit=4)
 	else:
