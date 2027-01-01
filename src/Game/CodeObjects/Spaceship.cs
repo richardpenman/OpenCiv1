@@ -638,7 +638,7 @@ namespace OpenCiv1
 				cellIndex++;
 			}
 			while (cellIndex < this.parent.GameData.SpaceshipCells.Length && (cellIndex - selectedCellIndex < 4 || partIndex == 2 ||
-				!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.Improvements[22 + partIndex].RequiredDiscovery)));
+				!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.Improvements[23 + partIndex].RequiredDiscovery)));
 
 			if (cellIndex >= this.parent.GameData.SpaceshipCells.Length && selectedCellIndex == 999)
 			{
@@ -716,7 +716,7 @@ namespace OpenCiv1
 								cell1Low = j;
 							}
 						}
-						else if (this.parent.GameData.SpaceshipCells[j].BitmapIndex > 6)
+						else if (this.parent.GameData.SpaceshipCells[j].BitmapIndex >= 3)
 						{
 							cell1High = j;
 						}
@@ -736,7 +736,7 @@ namespace OpenCiv1
 						}
 						else
 						{
-							if (this.parent.GameData.SpaceshipCells[j].BitmapIndex > 6)
+							if (this.parent.GameData.SpaceshipCells[j].BitmapIndex >= 3)
 							{
 								cell2High = j;
 							}
