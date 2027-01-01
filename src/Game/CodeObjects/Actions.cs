@@ -36,7 +36,8 @@ namespace OpenCiv1
 			if (cityPlayerID != this.parent.GameData.HumanPlayerID && 
 				(this.parent.GameData.Cities[cityID].HasImprovement(ImprovementEnum.Palace) || this.parent.GameData.Cities[cityID].CurrentProductionID == -1))
 			{
-				if (!flag && !this.parent.GameData.Cities[cityID].HasImprovement(ImprovementEnum.Palace) &&
+				// losing its capital splits a larger nation that is ahead of the player (0x2459:0x0074 tests for a palace)
+				if (!flag && this.parent.GameData.Cities[cityID].HasImprovement(ImprovementEnum.Palace) &&
 					this.parent.GameData.Players[cityPlayerID].CityCount > 4 &&
 					this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking < this.parent.GameData.Players[cityPlayerID].Ranking)
 				{

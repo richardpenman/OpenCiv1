@@ -145,7 +145,6 @@ namespace OpenCiv1
 
 			int newMilitaryPower = this.parent.GameData.Players[playerID].MilitaryPower / 2;
 			this.parent.GameData.Players[newPlayerID].MilitaryPower = (short)newMilitaryPower;
-			this.parent.GameData.Players[playerID].MilitaryPower -= (short)newMilitaryPower;
 
 			this.parent.GameData.Players[newPlayerID].ResearchProgress = this.parent.GameData.Players[playerID].ResearchProgress;
 			this.parent.GameData.Players[newPlayerID].DiscoveredTechnologyCount = this.parent.GameData.Players[playerID].DiscoveredTechnologyCount;
@@ -153,12 +152,12 @@ namespace OpenCiv1
 
 			for (int i = 0; i < 5; i++)
 			{
-				this.parent.GameData.Players[playerID].DiscoveredTechnologyFlags[i] = this.parent.GameData.Players[playerID].DiscoveredTechnologyFlags[i];
+				this.parent.GameData.Players[newPlayerID].DiscoveredTechnologyFlags[i] = this.parent.GameData.Players[playerID].DiscoveredTechnologyFlags[i];
 			}
 
 			this.parent.GameData.Players[newPlayerID].ContactPlayerCount = (short)Math.Max(this.parent.GameData.TurnCount - 8, 0);
 			this.parent.GameData.Players[playerID].Diplomacy[newPlayerID] |= DiplomacyFlagsEnum.Contact;
-			this.parent.GameData.Players[playerID].Diplomacy[newPlayerID] |= DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Vendetta;
+			this.parent.GameData.Players[newPlayerID].Diplomacy[playerID] |= DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Vendetta;
 
 			int oldMainCityGroupSize = groupPopulationSizes[oldMainCityGroupID];
 			int otherGroupSizeSum = 0;
@@ -184,6 +183,9 @@ namespace OpenCiv1
 					}
 				}
 			}
+
+			// (the nation that had this place before leaves its own total behind)
+			this.parent.GameData.Players[newPlayerID].TotalCitySize = 0;
 
 			int cityIDNewPlayer = -1;
 
@@ -244,129 +246,102 @@ namespace OpenCiv1
 
 			for (int i = 0; i < 128; i++)
 			{
-				if (this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.None)
+				Unit unit = this.parent.GameData.Players[playerID].Units[i];
+
+				if (unit.UnitType == UnitTypeEnum.None)
+					continue;
+
+				UnitTypeEnum unitType = unit.UnitType;
+				int homeOwnerID = HomeCityOwner(playerID, unit);
+
+				if (this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(
+					unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.City))
 				{
-					UnitTypeEnum unitType = this.parent.GameData.Players[playerID].Units[i].UnitType;
+					// a unit in a city belongs to the nation that now has the city
+					// Instruction address 0x0000:0x0780, size: 5
+					int cityOwnerID = this.parent.GameData.Cities[
+						this.parent.MapManagement.GetCityByLocation(unit.Position.X, unit.Position.Y)].PlayerID;
 
-					if (this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(
-						this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y).HasFlag(TerrainImprovementFlagsEnum.City))
+					if (homeOwnerID != cityOwnerID || cityOwnerID == newPlayerID)
 					{
-						// Instruction address 0x0000:0x0780, size: 5
-						int cityID = this.parent.MapManagement.GetCityByLocation(
-							this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
+						// Instruction address 0x0000:0x04cd, size: 5
+						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, i);
 
-						unitType = this.parent.GameData.Players[playerID].Units[i].UnitType;
+						int newUnitID = CreateUnitOnSquare(cityOwnerID, unitType, unit);
 
-						if (this.parent.GameData.Cities[this.parent.GameData.Players[playerID].Units[i].HomeCityID].PlayerID == this.parent.GameData.Cities[cityID].PlayerID)
+						if (newUnitID != -1 && homeOwnerID == cityOwnerID)
 						{
-							if (cityIDNewPlayer != -1 && this.parent.GameData.Cities[cityIDNewPlayer].PlayerID == newPlayerID)
-							{
-								// Instruction address 0x0000:0x04cd, size: 5
-								this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, i);
-
-								// Instruction address 0x0000:0x04f1, size: 5
-								this.parent.MapManagement.F0_2aea_1511_ActiveUnitSetFlag8(
-									this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
-
-								// Instruction address 0x0000:0x050b, size: 5
-								int newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(
-									newPlayerID, unitType,
-									this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
-
-								this.parent.GameData.Players[newPlayerID].Units[newUnitID].Status = this.parent.GameData.Players[playerID].Units[i].Status;
-								this.parent.GameData.Players[newPlayerID].Units[newUnitID].ClearStatusFlags(UnitStatusEnum.Sentry);
-							}
+							this.parent.GameData.Players[cityOwnerID].Units[newUnitID].Status = unit.Status;
+							this.parent.GameData.Players[cityOwnerID].Units[newUnitID].ClearStatusFlags(UnitStatusEnum.Sentry);
 						}
-						else
+					}
+				}
+				else
+				{
+					// a stack outside the cities goes with the home city of its first unit
+					int nextUnitID = unit.NextUnitID;
+
+					if (homeOwnerID == newPlayerID)
+					{
+						// Instruction address 0x0000:0x056c, size: 5
+						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, i);
+
+						// Instruction address 0x0000:0x0583, size: 5
+						this.parent.MapManagement.F0_2aea_138c_SetCityOwner(unit.Position.X, unit.Position.Y, newPlayerID);
+
+						int newUnitID = CreateUnitOnSquare(newPlayerID, unitType, unit);
+
+						if (newUnitID != -1)
 						{
-							// Instruction address 0x0000:0x07b8, size: 5
-							this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, i);
+							this.parent.GameData.Players[newPlayerID].Units[newUnitID].Status = unit.Status;
+							this.parent.GameData.Players[newPlayerID].Units[newUnitID].ClearStatusFlags(UnitStatusEnum.Sentry);
+							this.parent.GameData.Players[newPlayerID].Units[newUnitID].HomeCityID = unit.HomeCityID;
+						}
 
-							// Instruction address 0x0000:0x07cc, size: 5
-							this.parent.MapManagement.F0_2aea_1511_ActiveUnitSetFlag8(
-								this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
+						while (nextUnitID != -1 && nextUnitID != i)
+						{
+							Unit nextUnit = this.parent.GameData.Players[playerID].Units[nextUnitID];
+							int newNextUnitID = nextUnit.NextUnitID;
+							unitType = nextUnit.UnitType;
 
-							// Instruction address 0x0000:0x07e7, size: 5
-							int newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(
-								this.parent.GameData.Cities[cityID].PlayerID, this.parent.GameData.Players[playerID].Units[i].UnitType,
-								this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
+							// Instruction address 0x0000:0x061a, size: 5
+							this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, nextUnitID);
+
+							// Instruction address 0x0000:0x063e, size: 5
+							this.parent.MapManagement.F0_2aea_138c_SetCityOwner(unit.Position.X, unit.Position.Y, newPlayerID);
+
+							// (the units aboard a ship are gone with the ship)
+							if (unitType != UnitTypeEnum.None)
+							{
+								newUnitID = CreateUnitOnSquare(newPlayerID, unitType, unit);
+
+								if (newUnitID != -1)
+								{
+									this.parent.GameData.Players[newPlayerID].Units[newUnitID].Status = unit.Status;
+									this.parent.GameData.Players[newPlayerID].Units[newUnitID].ClearStatusFlags(UnitStatusEnum.Sentry);
+
+									if (HomeCityOwner(playerID, nextUnit) != newPlayerID)
+									{
+										this.parent.GameData.Players[newPlayerID].Units[newUnitID].HomeCityID = unit.HomeCityID;
+									}
+								}
+							}
+
+							nextUnitID = newNextUnitID;
 						}
 					}
 					else
 					{
-						int unitHomeCityID = this.parent.GameData.Cities[this.parent.GameData.Players[playerID].Units[i].HomeCityID].PlayerID;
-						int nextUnitID = this.parent.GameData.Players[playerID].Units[i].NextUnitID;
-
-						if (unitHomeCityID == newPlayerID)
+						while (nextUnitID != -1 && nextUnitID != i)
 						{
-							// Instruction address 0x0000:0x056c, size: 5
-							this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, i);
+							Unit nextUnit = this.parent.GameData.Players[playerID].Units[nextUnitID];
 
-							// Instruction address 0x0000:0x0583, size: 5
-							this.parent.MapManagement.F0_2aea_138c_SetCityOwner(
-								this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y, newPlayerID);
-
-							// Instruction address 0x0000:0x0597, size: 5
-							this.parent.MapManagement.F0_2aea_1511_ActiveUnitSetFlag8(
-								this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
-
-							// Instruction address 0x0000:0x05b1, size: 5
-							int newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(newPlayerID, unitType,
-								this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
-
-							this.parent.GameData.Players[newPlayerID].Units[newUnitID].Status = this.parent.GameData.Players[playerID].Units[i].Status;
-							this.parent.GameData.Players[newPlayerID].Units[newUnitID].ClearStatusFlags(UnitStatusEnum.Sentry);
-							this.parent.GameData.Players[newPlayerID].Units[newUnitID].HomeCityID = this.parent.GameData.Players[playerID].Units[i].HomeCityID;
-
-							while (nextUnitID != -1 && nextUnitID != i)
+							if (HomeCityOwner(playerID, nextUnit) != homeOwnerID)
 							{
-								int newNextUnitID = this.parent.GameData.Players[playerID].Units[nextUnitID].NextUnitID;
-								unitType = this.parent.GameData.Players[playerID].Units[nextUnitID].UnitType;
-
-								// Instruction address 0x0000:0x061a, size: 5
-								this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, nextUnitID);
-
-								// Instruction address 0x0000:0x063e, size: 5
-								this.parent.MapManagement.F0_2aea_138c_SetCityOwner(
-									this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y, newPlayerID);
-
-								if (unitType != UnitTypeEnum.None)
-								{
-									// Instruction address 0x0000:0x065b, size: 5
-									this.parent.MapManagement.F0_2aea_1511_ActiveUnitSetFlag8(
-										this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
-
-									// Instruction address 0x0000:0x0678, size: 5
-									newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(
-										newPlayerID, unitType,
-										this.parent.GameData.Players[playerID].Units[i].Position.X, this.parent.GameData.Players[playerID].Units[i].Position.Y);
-
-									this.parent.GameData.Players[newPlayerID].Units[newUnitID].Status = this.parent.GameData.Players[playerID].Units[i].Status;
-									this.parent.GameData.Players[newPlayerID].Units[newUnitID].ClearStatusFlags(UnitStatusEnum.Sentry);
-
-									if (this.parent.GameData.Cities[this.parent.GameData.Players[playerID].Units[nextUnitID].HomeCityID].PlayerID != unitHomeCityID)
-									{
-										this.parent.GameData.Players[newPlayerID].Units[newUnitID].HomeCityID = this.parent.GameData.Players[playerID].Units[i].HomeCityID;
-									}
-								}
-
-								nextUnitID = newNextUnitID;
+								nextUnit.HomeCityID = unit.HomeCityID;
 							}
-						}
-						else
-						{
-							while (nextUnitID != -1)
-							{
-								if (nextUnitID == i)
-									break;
 
-								if (this.parent.GameData.Cities[this.parent.GameData.Players[playerID].Units[nextUnitID].HomeCityID].PlayerID != unitHomeCityID)
-								{
-									this.parent.GameData.Players[playerID].Units[nextUnitID].HomeCityID = this.parent.GameData.Players[playerID].Units[i].HomeCityID;
-								}
-
-								nextUnitID = this.parent.GameData.Players[playerID].Units[nextUnitID].NextUnitID;
-							}
+							nextUnitID = nextUnit.NextUnitID;
 						}
 					}
 				}
@@ -400,6 +375,24 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The nation that has the unit's home city now (the unit's own nation when it has no home city)
+		/// </summary>
+		private int HomeCityOwner(int playerID, Unit unit) =>
+			(unit.HomeCityID < 0) ? playerID : this.parent.GameData.Cities[unit.HomeCityID].PlayerID;
+
+		/// <summary>
+		/// Gives a nation a unit on the square where the old unit was, which may hold other units of that nation already
+		/// </summary>
+		private int CreateUnitOnSquare(int playerID, UnitTypeEnum unitType, Unit oldUnit)
+		{
+			// Instruction address 0x0000:0x04f1, size: 5
+			this.parent.MapManagement.F0_2aea_1511_ActiveUnitSetFlag8(oldUnit.Position.X, oldUnit.Position.Y);
+
+			// Instruction address 0x0000:0x050b, size: 5
+			return this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(playerID, unitType, oldUnit.Position.X, oldUnit.Position.Y);
+		}
+
+		/// <summary>
 		/// Sets the new city owner
 		/// </summary>
 		/// <param name="cityID"></param>
@@ -410,8 +403,6 @@ namespace OpenCiv1
 
 			// function body
 			City city = this.parent.GameData.Cities[cityID];
-
-			this.parent.GameData.Players[city.PlayerID].TotalCitySize -= city.ActualSize;
 
 			city.PlayerID = (short)playerID;
 
