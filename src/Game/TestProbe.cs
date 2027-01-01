@@ -1061,7 +1061,7 @@ namespace OpenCiv1
 					string[] work = argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 					return AddImprovements(game, int.Parse(work[0], System.Globalization.CultureInfo.InvariantCulture),
 						int.Parse(work[1], System.Globalization.CultureInfo.InvariantCulture),
-						int.Parse(work[2], System.Globalization.CultureInfo.InvariantCulture)) ? "ok" : "no unit";
+						int.Parse(work[2], System.Globalization.CultureInfo.InvariantCulture)) ? "ok" : "no unit, or the rules do not allow it there";
 			}
 
 			return null;
@@ -1409,7 +1409,17 @@ namespace OpenCiv1
 			int y = Math.Clamp(first.Position.Y + dy, 0, 49);
 
 			// as in the game: nothing is built on the sea
-			if (game.MapManagement.GetTerrainType(x, y) == TerrainTypeEnum.Water)
+			TerrainTypeEnum terrain = game.MapManagement.GetTerrainType(x, y);
+
+			if (terrain == TerrainTypeEnum.Water)
+				return false;
+
+			// irrigated is only a square with water beside it, and a road crosses a river only with Bridge Building
+			if ((flags & (int)TerrainImprovementFlagsEnum.Irrigation) != 0 && !game.MapManagement.CanIrrigateCell(x, y))
+				return false;
+
+			if ((flags & (int)(TerrainImprovementFlagsEnum.Road | TerrainImprovementFlagsEnum.RailRoad)) != 0 && terrain == TerrainTypeEnum.River &&
+				!game.GameEngine.F0_1ade_22b5_PlayerHasTechnology(HumanPlayerOf(game), TechnologyAdvanceEnum.BridgeBuilding))
 				return false;
 
 			lock (OpenCiv1Game.GraphicsLock)
