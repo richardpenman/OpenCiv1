@@ -537,5 +537,41 @@ namespace OpenCiv1
 			// Instruction address 0x2d05:0x09fd, size: 3
 			DrawRectangle(x, y, width + 2, height + 2, 0);
 		}
+
+		/// <summary>
+		/// Are the advisors' pictures replacements? Those have no background of their own
+		/// </summary>
+		public static bool HasReplacementAdvisors => CustomAssets.HasReplacement("GOVT0A.PIC");
+
+		/// <summary>
+		/// Draws an advisor (0 defense, 1 domestic, 2 foreign, 3 science) of the human player's government on the screen
+		/// </summary>
+		/// <param name="backgroundColor">The color behind the figure of a replacement picture, or -1 for what is on the screen</param>
+		/// <param name="frameColor">The color of a thin frame around a replacement picture, or -1 for none</param>
+		public void DrawAdvisor(int advisor, int x, int y, int backgroundColor, int frameColor)
+		{
+			int left = 160 + (40 * advisor);
+
+			if (!HasReplacementAdvisors)
+			{
+				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, left, 140, 40, 60, this.parent.Var_aa_Screen0_Rectangle, x, y);
+				return;
+			}
+
+			int bitmapID = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(2, left, 140, 40, 60);
+
+			if (backgroundColor != -1)
+			{
+				FillRectangle(this.parent.Var_aa_Screen0_Rectangle, x, y, 40, 60, (ushort)backgroundColor);
+			}
+
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y, bitmapID);
+			this.parent.Graphics.FreeResource(bitmapID, "DrawAdvisor");
+
+			if (frameColor != -1)
+			{
+				DrawRectangle(x - 1, y - 1, 41, 61, (ushort)frameColor);
+			}
+		}
 	}
 }

@@ -2539,9 +2539,12 @@ namespace OpenCiv1
 
 								this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
 
+								// (the cost is shown also when the treasury has too little, and that the city is in disorder: then there is no choice)
 								// Instruction address 0x1d12:0x4e32, size: 5
-								if ((city.Status & CityStatusEnum.CivilDisorder) == CityStatusEnum.None && this.parent.GameData.Players[this.Var_6548_PlayerID].Coins >= costToComplete &&
-									this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(completeProductionText, 100, 80, true, false, true) == 0)
+								int answer = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(completeProductionText, 100, 80, true, false, true);
+
+								if (answer == 0 && (city.Status & CityStatusEnum.CivilDisorder) == CityStatusEnum.None &&
+									this.parent.GameData.Players[this.Var_6548_PlayerID].Coins >= costToComplete)
 								{
 									city.ShieldsCount = (short)(itemShieldCost * 10);
 

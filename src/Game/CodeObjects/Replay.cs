@@ -615,10 +615,12 @@ namespace OpenCiv1
 			int leaderBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 181, 67, 139, 133);
 
 			// Instruction address 0x0000:0x102d, size: 5
-			int faceBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 51, 59, 49);
+			int eyesBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 51, 59, 20);
+			int mouthBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 71, 59, 29);
 
 			// Instruction address 0x0000:0x1049, size: 5
-			int angryFaceBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 151, 59, 49);
+			int angryEyesBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 151, 59, 20);
+			int angryMouthBitmap = this.parent.Graphics.F0_VGA_0b85_ScreenToBitmap(1, 1, 171, 59, 29);
 
 			// Instruction address 0x0000:0x1061, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "SLAM1.PIC", false);
@@ -635,14 +637,18 @@ namespace OpenCiv1
 			// the leaders destroyed before
 			DrawConquerorGallery(this.parent.Var_aa_Screen0_Rectangle);
 
-			int x = 90 + this.parent.Array_36fa_10_48[leaderID].X - 180 - this.parent.Array_36fa_12_4a[leaderID].X;
-			int y = this.parent.Array_36fa_10_48[leaderID].Y - 64 - this.parent.Array_36fa_12_4a[leaderID].Y;
+			// on a replacement picture the letters are white with a black shadow: they can be over anything
+			bool isReplacement = CustomAssets.HasReplacement("SLAM1.PIC");
+			byte textColor = (byte)(isReplacement ? 15 : 23);
+			byte shadowColor = (byte)(isReplacement ? 0 : 20);
+			(GPoint eyes, GPoint mouth) = this.parent.LeaderInteraction.FacePlaces(leaderID);
 
 			// Instruction address 0x0000:0x11b3, size: 5
 			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, 90, 0, leaderBitmap);
 
 			// Instruction address 0x0000:0x11cb, size: 5
-			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y - 2, faceBitmap);
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, eyes.X, eyes.Y, eyesBitmap);
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, mouth.X, mouth.Y, mouthBitmap);
 
 			// Instruction address 0x0000:0x11e9, size: 5
 			this.parent.CommonTools.PlayTune(this.parent.GameData.Nations[this.parent.GameData.Players[playerID].NationalityID].LongTune, 3);
@@ -654,9 +660,18 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x1220, size: 5
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(-1, 0, 0, "SLAM1.PAL", out byte[] palette);
 
-			for (int i = 192; i < 432; i++)
+			if (!OpenCiv1Game.ResourceExists("SLAM1.PAL"))
 			{
-				palette[i + 6] = leaderPalette[i + 6];
+				// without the original palette (the pictures are replacement art) the built-in palette is used:
+				// the current colours have just been faded to black, so nothing would show
+				palette = CustomAssets.DefaultPaletteStruct();
+			}
+			else
+			{
+				for (int i = 192; i < 432; i++)
+				{
+					palette[i + 6] = leaderPalette[i + 6];
+				}
 			}
 
 			// Instruction address 0x0000:0x124c, size: 5
@@ -693,29 +708,32 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x13f3, size: 5
 			this.parent.DrawTools.DrawCenteredStringToScreen0(
-				$"{this.parent.GameEngine.YearToString(year)}: {this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation} destroy", 160, 152, 20);
+				$"{this.parent.GameEngine.YearToString(year)}: {this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation} destroy", 160, 152, shadowColor);
 
 			// Instruction address 0x0000:0x1417, size: 5
 			this.parent.DrawTools.DrawCenteredStringToScreen0(
-				$"{this.parent.GameEngine.YearToString(year)}: {this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation} destroy", 160, 151, 23);
+				$"{this.parent.GameEngine.YearToString(year)}: {this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Nation} destroy", 160, 151, textColor);
 
 			// (the original copies the nationality over "the ", so it shows "Zulu civilization!": fixed here)
 			// Instruction address 0x0000:0x1464, size: 5
-			this.parent.DrawTools.DrawCenteredStringToScreen0($"the {this.parent.GameData.Players[playerID].Nationality} civilization!", 160, 168, 20);
+			this.parent.DrawTools.DrawCenteredStringToScreen0($"the {this.parent.GameData.Players[playerID].Nationality} civilization!", 160, 168, shadowColor);
 
 			// Instruction address 0x0000:0x1488, size: 5
-			this.parent.DrawTools.DrawCenteredStringToScreen0($"the {this.parent.GameData.Players[playerID].Nationality} civilization!", 160, 167, 23);
+			this.parent.DrawTools.DrawCenteredStringToScreen0($"the {this.parent.GameData.Players[playerID].Nationality} civilization!", 160, 167, textColor);
 
 			// Instruction address 0x0000:0x14ae, size: 5
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 133, 320, 67, this.parent.Var_19d4_Screen1_Rectangle, 0, 133);
 
 			// Instruction address 0x0000:0x14c6, size: 5
-			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y - 2, angryFaceBitmap);
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, eyes.X, eyes.Y, angryEyesBitmap);
+			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, mouth.X, mouth.Y, angryMouthBitmap);
 
 			// Instruction address 0x0000:0x14d1, size: 5
 			this.parent.Graphics.FreeResource(leaderBitmap, "ShowCivilizationDestroyed");
-			this.parent.Graphics.FreeResource(faceBitmap, "ShowCivilizationDestroyed");
-			this.parent.Graphics.FreeResource(angryFaceBitmap, "ShowCivilizationDestroyed");
+			this.parent.Graphics.FreeResource(eyesBitmap, "ShowCivilizationDestroyed");
+			this.parent.Graphics.FreeResource(mouthBitmap, "ShowCivilizationDestroyed");
+			this.parent.Graphics.FreeResource(angryEyesBitmap, "ShowCivilizationDestroyed");
+			this.parent.Graphics.FreeResource(angryMouthBitmap, "ShowCivilizationDestroyed");
 
 			// Instruction address 0x0000:0x14dd, size: 5
 			this.parent.CommonTools.PlayTune(1, 0);
@@ -787,19 +805,23 @@ namespace OpenCiv1
 			this.parent.CommonTools.PlayTune(
 				this.parent.GameData.Nations[this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].NationalityID].LongTune, 3);
 
+			bool isReplacement = CustomAssets.HasReplacement("SLAM1.PIC");
+			byte textColor = (byte)(isReplacement ? 15 : 23);
+			byte shadowColor = (byte)(isReplacement ? 0 : 20);
+
 			// Instruction address 0x0000:0x0e7f, size: 5
-			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 18, 150, 284, 32, 34);
+			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 18, 150, 284, 32, (byte)(isReplacement ? 0 : 34));
 
 			// (as the original: the shadow straight below the text, a pixel lower)
 			// Instruction address 0x0000:0x0ea7, size: 5
-			this.parent.DrawTools.DrawCenteredStringToScreen0("The entire world hails", 160, 152, 20);
-			this.parent.DrawTools.DrawCenteredStringToScreen0("The entire world hails", 160, 151, 23);
+			this.parent.DrawTools.DrawCenteredStringToScreen0("The entire world hails", 160, 152, shadowColor);
+			this.parent.DrawTools.DrawCenteredStringToScreen0("The entire world hails", 160, 151, textColor);
 
 			string conqueror = $"{this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Name} the CONQUEROR!";
 
 			// Instruction address 0x0000:0x0f09, size: 5
-			this.parent.DrawTools.DrawCenteredStringToScreen0(conqueror, 160, 168, 20);
-			this.parent.DrawTools.DrawCenteredStringToScreen0(conqueror, 160, 167, 23);
+			this.parent.DrawTools.DrawCenteredStringToScreen0(conqueror, 160, 168, shadowColor);
+			this.parent.DrawTools.DrawCenteredStringToScreen0(conqueror, 160, 167, textColor);
 
 			// Instruction address 0x0000:0x0f35, size: 5
 			this.parent.CommonTools.ClearKeyboardAndMouseEvents();

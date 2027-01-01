@@ -147,9 +147,10 @@ function setUpWater(gl) {
 						for (int k = 0; k < 8; k++) {
 							float angle = float(k) * 0.785398;
 							vec2 at = p + vec2(cos(angle), sin(angle)) * radius;
-							// land, not the black of the unexplored world (nor the dark of its fading edge)
+							// land, not the black of the unexplored world (nor the dark of its fading edge), nor the status
+							// panel or a window
 							vec3 there = texture2D(frame, at / size).bgr;
-							if (markAt(at) < 0.5 && there.r + there.g + there.b > 0.45) shore = min(shore, radius);
+							if (markAt(at) < 0.5 && isMap(at) > 0.5 && there.r + there.g + there.b > 0.45) shore = min(shore, radius);
 						}
 					}
 					if (shore < 90.0) {

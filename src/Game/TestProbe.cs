@@ -889,9 +889,15 @@ namespace OpenCiv1
 					return KnowTechnologies(game, argument) ? "ok" : "no";
 
 				case "explore":
-					// explore: the human has explored the whole world (a test tool)
+					// explore [X Y R;X Y R...]: the human has explored the whole world, or only the squares up to R from X, Y (a test tool)
+					int[][] places = argument.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(place => place.Split(' ',
+						StringSplitOptions.RemoveEmptyEntries).Select(word => int.Parse(word, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
+
 					for (int i = 0; i < 80 * 50; i++)
 					{
+						if (places.Length > 0 && !places.Any(place => Math.Abs((i % 80) - place[0]) <= place[2] && Math.Abs((i / 80) - place[1]) <= place[2]))
+							continue;
+
 						game.GameData.MapVisibility[i % 80, i / 80] |= (ushort)(1 << game.GameData.HumanPlayerID);
 						// (what was built there, too)
 						game.MapManagement.F0_2aea_1601_UpdateVisibleCellStatus(i % 80, i / 80);
@@ -915,6 +921,10 @@ namespace OpenCiv1
 				case "produce":
 					// produce ID: the human's first city builds ID (a unit, or a building as -1 - its number; wonders from -25) with all its shields (a test tool)
 					return FinishProduction(game, int.Parse(argument, System.Globalization.CultureInfo.InvariantCulture)) ? "ok" : "no";
+
+				case "citybuildings":
+					// citybuildings ID[,ID...]: the human's first city has these improvements (1 - 21) and wonders (25 - 45) (a test tool)
+					return AddCityBuildings(game, argument) ? "ok" : "no";
 
 				case "citysize":
 					// citysize N [CITY]: the human's first city (or city CITY) has N citizens (a test tool)
@@ -968,6 +978,24 @@ namespace OpenCiv1
 					// one of the next turns); visit state: the coins of the human and of that leader, and whether the human has a
 					// peace treaty with that leader, and with the enemy (a test tool)
 					return PrepareVisit(game, argument.Trim());
+
+				case "terrain":
+					// terrain X Y NAME[;X Y NAME...]: these squares become this terrain (TerrainTypeEnum names); the answer is the
+					// number that decides where the special resources lie (a test tool: a map with every terrain in one view)
+					foreach (string square in argument.Split(';', StringSplitOptions.RemoveEmptyEntries))
+					{
+						string[] words = square.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+						game.MapManagement.SetTerrainType(int.Parse(words[0], System.Globalization.CultureInfo.InvariantCulture),
+							int.Parse(words[1], System.Globalization.CultureInfo.InvariantCulture), Enum.Parse<TerrainTypeEnum>(words[2]));
+					}
+
+					game.MapManagement.Renderer?.ForgetMap(game.MapManagement);
+					return game.GameData.RandomSeed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+				case "year":
+					// year N: it is this year, less than 0 for BC (a test tool)
+					game.GameData.Year = short.Parse(argument, System.Globalization.CultureInfo.InvariantCulture);
+					return "ok";
 
 				case "nounits":
 					// nounits PLAYER: PLAYER loses every unit, so its cities are not defended (a test tool)
@@ -1198,18 +1226,28 @@ namespace OpenCiv1
 		public static bool SetPalaceLevels(OpenCiv1Game game, string parts)
 		{
 			short[] levels = game.GameData.Players[HumanPlayerOf(game)].PalaceLevels;
+			short[] styles = game.GameData.Players[HumanPlayerOf(game)].PalaceTypes;
 
 			foreach (string part in parts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
 			{
 				string[] values = part.Split(':');
 
-				if (values.Length != 2 || !int.TryParse(values[0], System.Globalization.CultureInfo.InvariantCulture, out int index) ||
-					!short.TryParse(values[1], System.Globalization.CultureInfo.InvariantCulture, out short level) || index < 0 || index >= levels.Length)
+				short style = 0;
+
+				// (the third number, a building's style, can be left out)
+				if (values.Length < 2 || values.Length > 3 || !int.TryParse(values[0], System.Globalization.CultureInfo.InvariantCulture, out int index) ||
+					!short.TryParse(values[1], System.Globalization.CultureInfo.InvariantCulture, out short level) || index < 0 || index >= levels.Length ||
+					(values.Length == 3 && (!short.TryParse(values[2], System.Globalization.CultureInfo.InvariantCulture, out style) || style < 0 || style > 2 || index >= styles.Length)))
 					return false;
 
 				lock (OpenCiv1Game.GraphicsLock)
 				{
 					levels[index] = level;
+
+					if (values.Length == 3)
+					{
+						styles[index] = style;
+					}
 				}
 			}
 
@@ -1278,6 +1316,30 @@ namespace OpenCiv1
 
 			city.CurrentProductionID = (sbyte)production;
 			city.ShieldsCount = 999;          // the most the game keeps (more is taken for a broken save, and set to 0)
+
+			return true;
+		}
+
+		/// <summary>
+		/// For tests: the human's first city has the given improvements (1 - 21) and wonders (25 - 45)
+		/// </summary>
+		public static bool AddCityBuildings(OpenCiv1Game game, string buildings)
+		{
+			City? city = FirstCity(game);
+
+			if (city == null)
+				return false;
+
+			foreach (string building in buildings.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+			{
+				if (!int.TryParse(building, out int id) || id < 1 || id > 45 || (id > 21 && id < 25))
+					return false;
+
+				if (id > 24)
+					game.GameData.WonderCityID[id - 24] = (short)Array.IndexOf(game.GameData.Cities, city);
+				else
+					city.AddImprovement((ImprovementEnum)id);
+			}
 
 			return true;
 		}

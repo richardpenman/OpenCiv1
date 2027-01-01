@@ -329,6 +329,7 @@ namespace OpenCiv1
 				int latestTechnology = -1;
 				int[] undiscoveredTechnologies = new int[72];
 				StringBuilder menuText = new();
+				List<string> technologyNames = new();
 
 				// Instruction address 0x2459:0x0719, size: 5
 				menuText.Append("Select one...\n ");
@@ -343,6 +344,7 @@ namespace OpenCiv1
 					{
 						// Instruction address 0x2459:0x0762, size: 5
 						menuText.Append($"{this.parent.GameData.TechnologyAdvances[i].Name}\n ");
+						technologyNames.Add(this.parent.GameData.TechnologyAdvances[i].Name);
 
 						// Only technologies added to the menu are counted, so that this index
 						// matches the option index returned by the selection dialog
@@ -372,7 +374,7 @@ namespace OpenCiv1
 							}
 							else
 							{
-								selectedTechnology = this.parent.MenuBoxDialog.ShowInlineDialog(menuText.ToString(), 36, 139);
+								selectedTechnology = this.parent.MenuBoxDialog.ShowInlineChoice("Select one...", technologyNames, 36, 139);
 							}
 						}
 

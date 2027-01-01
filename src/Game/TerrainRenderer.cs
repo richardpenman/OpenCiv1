@@ -97,6 +97,9 @@ namespace OpenCiv1
 		/// <summary>
 		/// What stands on each terrain: how many objects a square has, and which kinds (picked at random, the same every time)
 		/// </summary>
+		// how strongly the roll of the ground is shaded: only a little, the hills and mountains themselves are drawn
+		private const double GroundRelief = 0.4;
+
 		private sealed record Recipe(int Count, string[] Kinds, bool Grid = false, double Chance = 1.0);
 
 		private static readonly Recipe?[] Recipes = [
@@ -104,9 +107,9 @@ namespace OpenCiv1
 			new Recipe(1, ["TUFT", "SHRUB", "FLOWERS", "BROADLEAF", "PEBBLES"], Chance: 0.35),     // Plains
 			new Recipe(1, ["FLOWERS", "TUFT", "BUSH", "ROCK"], Chance: 0.3),                       // Grassland
 			new Recipe(7, ["BROADLEAF", "BROADLEAF", "PINE", "PINE", "PINE"], true),               // Forest
-			new Recipe(2, ["ROCK", "TUFT", "BOULDER", "PEBBLES"], Chance: 0.6),                    // Hills (their roll is shaded)
+			new Recipe(1, ["HILL"]),                                                               // Hills
 			new Recipe(1, ["PEAK"]),                                                               // Mountains
-			new Recipe(1, ["MOSS", "SNOWPINE", "ROCK"], Chance: 0.4),                              // Tundra
+			new Recipe(2, ["MOSS", "SNOWPINE", "ROCK"], Chance: 0.45),                             // Tundra
 			new Recipe(1, ["SNOWDRIFT", "ICECHUNK", "ICE"], Chance: 0.4),                          // Arctic
 			new Recipe(4, ["CYPRESS", "REEDS", "REEDS", "LILY"], true),                            // Swamp
 			new Recipe(6, ["JUNGLE", "JUNGLE", "JUNGLE", "BROADLEAF"], true),                      // Jungle
@@ -115,13 +118,21 @@ namespace OpenCiv1
 		private static readonly string[] ObjectNames = [
 			"BROADLEAF", "PINE", "JUNGLE", "CYPRESS", "REEDS", "BUSH", "SNOWPINE", "PEAK", "HILL", "DUNE", "DESROCK", "ICE",
 			"BOULDER", "TUFT", "FLOWERS", "ROCK", "PEBBLES", "SHRUB", "DRYSHRUB", "CACTUS", "DSTONE", "MOSS", "SNOWDRIFT",
-			"ICECHUNK", "FROZEN", "LILY", "POND", "LOG", "MUSHROOM", "MINE", "FIELD"];
+			"ICECHUNK", "FROZEN", "LILY", "POND", "LOG", "MUSHROOM", "MINE", "FIELD", "PEAKFAR", "FOOT", "HUT", "FISH"];
+
+		// the treasure of each terrain (OBJ_TREASURE5.png: gold in the mountains), where there is a picture of it
+		private readonly Texture?[] treasures = new Texture?[12];
 
 		private TerrainRenderer(Texture[] terrain, Texture shallow, Texture beach)
 		{
 			this.terrain = terrain;
 			this.shallow = shallow;
 			this.beach = beach;
+
+			for (int i = 0; i < this.treasures.Length; i++)
+			{
+				this.treasures[i] = LoadTexture($"OBJ_TREASURE{i}");
+			}
 
 			foreach (string name in ObjectNames)
 			{
@@ -141,8 +152,9 @@ namespace OpenCiv1
 					this.objects[name] = variants.ToArray();
 			}
 
-			// the cities: four sizes in two eras, a few of each (OBJ_CITY_A0_0.png...), and their walls (OBJ_WALLS_0.png...)
-			for (int era = 0; era < 2; era++)
+			// the cities: four sizes in three eras, a few of each (OBJ_CITY_A0_0.png, B medieval, M modern), and their
+			// walls (OBJ_WALLS_0.png...), with the walls' front part (OBJ_WALLFRONT0.png) when the city stands inside them
+			for (int era = 0; era < 3; era++)
 			{
 				for (int size = 0; size < 4; size++)
 				{
@@ -150,7 +162,7 @@ namespace OpenCiv1
 
 					for (int i = 0; i < 8; i++)
 					{
-						Texture? texture = LoadTexture($"OBJ_CITY_{(era == 0 ? 'A' : 'M')}{size}_{i}");
+						Texture? texture = LoadTexture($"OBJ_CITY_{"AMB"[era]}{size}_{i}");
 
 						if (texture == null)
 							break;
@@ -168,11 +180,13 @@ namespace OpenCiv1
 				walls.Add(texture);
 
 			this.walls = walls.ToArray();
+			this.wallFront = LoadTexture("OBJ_WALLFRONT0");
 		}
 
-		// the cities' pictures, by era (ancient, modern) and size (hamlet, village, town, city); empty without the artwork
-		private readonly Texture[][] cities = new Texture[8][];
+		// the cities' pictures, by era (ancient, modern, medieval) and size (hamlet, village, town, city); empty without the artwork
+		private readonly Texture[][] cities = new Texture[12][];
 		private readonly Texture[] walls;
+		private readonly Texture? wallFront;
 
 		/// <summary>
 		/// Whether the artwork draws the cities (then the map shows them as buildings with a banner instead of the original's box)
@@ -190,11 +204,17 @@ namespace OpenCiv1
 
 			look--;
 			bool walled = (look & 1) != 0 && this.walls.Length > 0;
-			bool modern = ((look >> 3) & 1) != 0;
+			int era = look >> 3;
+			bool modern = era == 1;
 			int size = (look >> 1) & 3;
+
+			// (without medieval pictures such a city keeps its ancient look)
+			if (era == 2 && this.cities[8].Length == 0)
+				era = 0;
+
 			// the ancient world's smallest picture (round huts) looks like a tribal hut: a city starts as a village
-			int row = modern ? size : Math.Min(3, size + 1);
-			Texture[] choices = this.cities[((modern ? 1 : 0) * 4) + row];
+			int row = (era != 0) ? size : Math.Min(3, size + 1);
+			Texture[] choices = this.cities[(era * 4) + row];
 
 			if (choices.Length == 0)
 				choices = this.cities[row];
@@ -213,6 +233,9 @@ namespace OpenCiv1
 
 			DrawShadow(pixels, Size / 2.0, Size - 9.0, picture.Width * scale * 0.45, picture.Width * scale * 0.12);
 			Stand(pixels, picture, scale, Size / 2.0, Size - (walled ? 12.0 : 7.0));
+
+			if (walled && this.wallFront is Texture front)
+				Stand(pixels, front, 1.0, Size / 2.0, Size - 2.0);
 		}
 
 		/// <summary>
@@ -477,7 +500,7 @@ namespace OpenCiv1
 		/// and where they stand depends on their own neighbours), the improvements of the 3 x 3 (roads join their neighbours),
 		/// and where it is (the textures run on across the map)
 		/// </summary>
-		private static (long, long, long) Signature(MapManagement map, int x, int y, out int[] wide, out int[] around, out int[] works)
+		private (long, long, long) Signature(MapManagement map, int x, int y, out int[] wide, out int[] around, out int[] works)
 		{
 			wide = new int[25];
 			long first = 0;     // the first 12 squares (12^12 < 2^44)
@@ -503,6 +526,7 @@ namespace OpenCiv1
 				// nothing is built on the sea (a saved game or a test may still mark a sea square)
 				works[k] = (around[k] == (int)TerrainTypeEnum.Water) ? 0 : (int)map.ShownImprovements(x + (k % 3) - 1, y + (k / 3) - 1);
 				third = (third << 5) | (long)Compact(works[k]);
+				works[k] |= SitesAt(map, x + (k % 3) - 1, y + (k / 3) - 1, around[k]);
 			}
 
 			// how the city on the square looks (the last 5 bits, read back by Draw)
@@ -511,6 +535,13 @@ namespace OpenCiv1
 			// the age of the roads, above them (only where there are any, so other squares are not painted again)
 			if (Array.Exists(works, work => (work & (RoadWork | RailWork)) != 0))
 				third |= (long)map.RoadAge() << 50;
+
+			// and the huts, which are gone once visited
+			for (int k = 0; k < 9; k++)
+			{
+				if ((works[k] & HutSite) != 0)
+					third |= 1L << (52 + k);
+			}
 
 			return (first, second | ((((long)y << 7) | (long)x) << 47), third);
 		}
@@ -861,6 +892,43 @@ namespace OpenCiv1
 		private const int RoadWork = (int)TerrainImprovementFlagsEnum.Road;
 		private const int RailWork = (int)TerrainImprovementFlagsEnum.RailRoad;
 
+		// what stands on a clearing of its own in the square, kept beside the improvements
+		private const int HutSite = 0x10000;
+		private const int TreasureSite = 0x20000;
+
+		/// <summary>
+		/// True if the renderer draws the huts itself, as part of the land
+		/// </summary>
+		public bool DrawsHuts => this.objects.ContainsKey("HUT");
+
+		/// <summary>
+		/// True if the renderer draws the treasure of this terrain itself, as part of the land
+		/// </summary>
+		public bool DrawsTreasure(int terrain) => terrain >= 0 && terrain < this.treasures.Length && (this.treasures[terrain] != null ||
+			(terrain == (int)TerrainTypeEnum.Water && this.objects.ContainsKey("FISH")));
+
+		/// <summary>
+		/// The hut and the treasure the player can see on a square
+		/// </summary>
+		private int SitesAt(MapManagement map, int x, int y, int terrain)
+		{
+			if (y < 0 || y >= MapHeight || (terrain == (int)TerrainTypeEnum.Water && !DrawsTreasure(terrain)))
+				return 0;
+
+			int sites = 0;
+			x = map.AdjustXPosition(x);
+
+			if (this.DrawsHuts && map.IsExplored(x, y) && map.F0_2aea_1894_CellHasMinorTribeHut(x, y, (TerrainTypeEnum)terrain))
+				sites |= HutSite;
+
+			// (never asking whether it is explored: treasures do not change, so they are not in the signature, and a square
+			// painted ahead, before it was explored, would be left without its treasure)
+			if (DrawsTreasure(terrain) && map.F0_2aea_1836_CellHasSpecialResource(x, y))
+				sites |= TreasureSite;
+
+			return sites;
+		}
+
 		/// <summary>
 		/// The five improvement flags the picture depends on, in five bits
 		/// </summary>
@@ -914,7 +982,7 @@ namespace OpenCiv1
 				shadeGrid[k] = 0.92 + (shading * 0.16);
 
 				if (landGrid[k] > 0.0)
-					shadeGrid[k] *= 1.0 + ((Lie(gx, gy, x, y, wide) - 1.0) * landGrid[k]);
+					shadeGrid[k] *= 1.0 + ((Lie(gx, gy, x, y, wide) - 1.0) * landGrid[k] * GroundRelief);
 				double relief;
 
 				if (uniform)
@@ -931,7 +999,7 @@ namespace OpenCiv1
 				}
 
 				// hills and mountains: the ground rolls, lit from the upper left like the rest of the artwork
-				reliefGrid[k] = (relief > 0.0) ? Relief(gx, gy, relief) : 1.0;
+				reliefGrid[k] = (relief > 0.0) ? 1.0 + ((Relief(gx, gy, relief) - 1.0) * GroundRelief) : 1.0;
 			}
 
 			// painted roughly: one colour every few pixels, blended in between (the details on top are drawn as usual)
@@ -1012,7 +1080,7 @@ namespace OpenCiv1
 			return pixels;
 		}
 
-		private readonly record struct Placed(double X, double Y, Texture Picture);
+		private readonly record struct Placed(double X, double Y, Texture Picture, bool Shadow = true);
 
 		/// <summary>
 		/// Stands the objects of this square and of its neighbours on the picture, back to front, each with a soft shadow.
@@ -1029,11 +1097,26 @@ namespace OpenCiv1
 			{
 				for (int i = -1; i <= 1; i++)
 				{
+					int[] around = Around(wide, i, j);
+					int work = works[((j + 1) * 3) + i + 1];
+
+					PlaceSite(placed, x + i, y + j, around[4], work);
+
 					// nothing grows on fields, roads, mines or cities
-					if ((works[((j + 1) * 3) + i + 1] & (CityWork | IrrigationWork | MineWork | RoadWork | RailWork)) != 0)
+					if ((work & Worked) != 0)
 						continue;
 
-					PlaceObjects(placed, x + i, y + j, Around(wide, i, j));
+					if (around[4] == (int)TerrainTypeEnum.Mountains && this.objects.ContainsKey("PEAKFAR"))
+					{
+						PlaceMountains(placed, x, y, i, j, around, works);
+						continue;
+					}
+
+					// (trees leave a clearing around a hut or a treasure, also those of the square below, which would hide it)
+					bool site = (work & (HutSite | TreasureSite)) != 0;
+					bool siteAbove = j >= 0 && (works[(j * 3) + i + 1] & (HutSite | TreasureSite)) != 0;
+
+					PlaceObjects(placed, x + i, y + j, around, site, siteAbove);
 				}
 			}
 
@@ -1047,7 +1130,8 @@ namespace OpenCiv1
 				int ox = (int)Math.Round(item.X - left - (picture.Width / 2.0));
 				int oy = (int)Math.Round(item.Y - top - picture.Height);
 
-				DrawShadow(pixels, item.X - left, item.Y - top - 1.0, picture.Width * 0.42, Math.Max(2.0, picture.Width * 0.12));
+				if (item.Shadow)
+					DrawShadow(pixels, item.X - left, item.Y - top - 1.0, picture.Width * 0.46, Math.Max(2.0, picture.Width * 0.14));
 
 				for (int j = Math.Max(0, -oy); j < picture.Height && oy + j < Size; j++)
 				{
@@ -1066,10 +1150,102 @@ namespace OpenCiv1
 			}
 		}
 
+		private const int Worked = CityWork | IrrigationWork | MineWork | RoadWork | RailWork;
+
 		/// <summary>
-		/// The objects of the square at world position x, y (around: its terrain and its neighbours'), where they stand in the world
+		/// The hut and the treasure of a square: they stand on the ground at its front, before the trees and peaks behind them
 		/// </summary>
-		private void PlaceObjects(List<Placed> placed, int x, int y, int[] around)
+		private void PlaceSite(List<Placed> placed, int x, int y, int terrain, int work)
+		{
+			if ((work & CityWork) != 0)
+				return;
+
+			bool both = (work & (HutSite | TreasureSite)) == (HutSite | TreasureSite);
+
+			if ((work & TreasureSite) != 0 && terrain == (int)TerrainTypeEnum.Water && this.objects.TryGetValue("FISH", out Texture[]? fish))
+			{
+				// fish jump or swim in groups of several kinds, here and there in their square. The special squares lie in a regular
+				// pattern, one in each block of 4 x 4: the kinds follow the blocks, so that no two neighbours are alike
+				int kind = ((x / 4) * 2) + ((y / 4) * 3);
+
+				placed.Add(new Placed((x * Size) + 32.0 + ((Hash(x, y, 71) - 0.5) * 12.0), (y * Size) + 50.0 + ((Hash(x, y, 72) - 0.5) * 14.0),
+					fish[kind % fish.Length], false));
+			}
+			else if ((work & TreasureSite) != 0 && this.treasures[terrain] is Texture treasure)
+				placed.Add(new Placed((x * Size) + (both ? 18.0 : 32.0), (y * Size) + 57.0, treasure));
+
+			if ((work & HutSite) != 0 && this.objects.TryGetValue("HUT", out Texture[]? huts))
+				placed.Add(new Placed((x * Size) + (both ? 42.0 : 32.0), (y * Size) + 58.0, huts[0]));
+		}
+
+		/// <summary>
+		/// The peaks of the square i, j squares from x, y: one in its middle, and between it and the mountains beside and below it
+		/// others, so that neighbours join into one range. Rocks and small pines stand along the foot of a range, where the
+		/// drawn mountain meets the ground. A hut or a treasure has a clear place, with a smaller peak behind it.
+		/// </summary>
+		private void PlaceMountains(List<Placed> placed, int x, int y, int i, int j, int[] around, int[] works)
+		{
+			int mountains = (int)TerrainTypeEnum.Mountains, water = (int)TerrainTypeEnum.Water;
+			int sx = x + i, sy = y + j;
+			double left = sx * Size, top = sy * Size;
+			bool site = (works[((j + 1) * 3) + i + 1] & (HutSite | TreasureSite)) != 0;
+
+			bool Free(int di, int dj) => i + di <= 1 && j + dj <= 1 && around[((dj + 1) * 3) + di + 1] == mountains &&
+				(works[((j + dj + 1) * 3) + i + di + 1] & (Worked | HutSite | TreasureSite)) == 0;
+
+			void Add(string kind, int salt, double u, double v, bool shadow)
+			{
+				Texture[] variants = this.objects[kind];
+				Texture picture = variants[(int)(Hash(sx, sy, salt) * variants.Length) % variants.Length];
+
+				if (OnLand(sx, sy, around, u, v, picture.Width * 0.45, water))
+					placed.Add(new Placed(left + u, top + v, picture, shadow));
+				else if (kind != "FOOT" && this.objects.TryGetValue("BOULDER", out Texture[]? small) && OnLand(sx, sy, around, u, v, small[0].Width * 0.45, water))
+					placed.Add(new Placed(left + u, top + v, small[0]));
+			}
+
+			if (site)
+			{
+				Add("PEAKFAR", 120, 32.0, 36.0, false);
+				return;
+			}
+
+			// (below a hut or a treasure the peak is a smaller one, which does not hide it)
+			bool siteAbove = j >= 0 && (works[(j * 3) + i + 1] & (HutSite | TreasureSite)) != 0;
+			double foot = 50.0 + ((Hash(sx, sy, 61) - 0.5) * 6.0);
+			Add(siteAbove ? "PEAKFAR" : "PEAK", 120, 32.0 + ((Hash(sx, sy, 41) - 0.5) * 8.0), foot, false);
+
+			// (only squares that are seen whole from here are asked; what stands further off does not reach into the picture)
+			if (Free(1, 0))
+			{
+				if (!siteAbove && (j < 0 || (works[(j * 3) + i + 2] & (HutSite | TreasureSite)) == 0))
+					Add("PEAKFAR", 121, 64.0 + ((Hash(sx, sy, 42) - 0.5) * 8.0), 35.0 + ((Hash(sx, sy, 62) - 0.5) * 6.0), false);
+
+				if (Free(0, 1) && Free(1, 1))
+					Add("PEAK", 122, 64.0 + ((Hash(sx, sy, 43) - 0.5) * 10.0), 82.0 + ((Hash(sx, sy, 63) - 0.5) * 6.0), false);
+			}
+
+			if (!this.objects.ContainsKey("FOOT"))
+				return;
+
+			for (int k = 0; k < 5; k++)
+			{
+				if (Hash(sx, sy, 150 + k) < 0.85)
+				{
+					// (along the base of the peak, which curves: its middle is nearer than its ends)
+					double u = 4.0 + (k * 14.0) + ((Hash(sx, sy, 160 + k) - 0.5) * 8.0);
+					double v = foot + 3.0 - (Math.Abs(u - 32.0) * 0.16) + ((Hash(sx, sy, 170 + k) - 0.5) * 4.0);
+
+					Add("FOOT", 180 + k, u, v, true);
+				}
+			}
+		}
+
+		/// <summary>
+		/// The objects of the square at world position x, y (around: its terrain and its neighbours'), where they stand in the world;
+		/// with a hut or a treasure (site) on it or in the square above its front or back is left free
+		/// </summary>
+		private void PlaceObjects(List<Placed> placed, int x, int y, int[] around, bool site, bool siteAbove)
 		{
 			int type = around[4];
 
@@ -1117,6 +1293,15 @@ namespace OpenCiv1
 					v = 52.0 + ((Hash(x, y, 61) - 0.5) * 6.0);
 				}
 
+				if (kind == "HILL")
+				{
+					// (hills lie about, they do not stand in rows; behind a hut or a treasure)
+					u = 32.0 + ((Hash(x, y, 41) - 0.5) * 30.0);
+					v = site ? 34.0 : 44.0 + ((Hash(x, y, 61) - 0.5) * 30.0);
+				}
+				else if ((site && v > 24.0 && Math.Abs(u - 32.0) < 30.0) || (siteAbove && v < 34.0 && Math.Abs(u - 32.0) < 26.0))
+					continue;
+
 				if (!this.objects.TryGetValue(kind, out Texture[]? variants))
 					continue;
 
@@ -1136,7 +1321,8 @@ namespace OpenCiv1
 					if (!OnLand(x, y, around, u, v, picture.Width * 0.45, water))
 						continue;
 				}
-				placed.Add(new Placed((x * Size) + u, (y * Size) + v + (k * 0.001), picture));
+				// (a hill is the ground itself: it throws no shadow under its foot)
+				placed.Add(new Placed((x * Size) + u, (y * Size) + v + (k * 0.001), picture, kind != "HILL"));
 			}
 		}
 
@@ -1166,7 +1352,9 @@ namespace OpenCiv1
 				return;
 
 			bool across = Hash(x, y, 200) < 0.5;
-			bool wheat = Hash(x, y, 201) < 0.45;
+			// with the artwork the crop goes with the land: wheat on the dry plains, green crops in the grass and by the rivers
+			bool wheat = this.objects.ContainsKey("FIELD") ? terrain is (int)TerrainTypeEnum.Plains or (int)TerrainTypeEnum.Desert :
+				Hash(x, y, 201) < 0.45;
 			uint crop = wheat ? 0xffd2ae4e : 0xff6f9e3c;
 			const uint Furrow = 0xff8a6840;
 			double[]? banks = (terrain == River) ? DistanceToRiver(pixels, 5) : null;
@@ -1191,7 +1379,7 @@ namespace OpenCiv1
 					if (field != null)
 					{
 						double toSide = Math.Max(((i < 32) ? left : right) ? 0.0 : Math.Abs(i - 31.5), ((j < 32) ? above : below) ? 0.0 : Math.Abs(j - 31.5));
-						inside = 1.0 - SmoothStep(25.5, 30.0, toSide + ((Noise(wx / 7.0, wy / 7.0, 202) - 0.5) * 6.0));
+						inside = 1.0 - SmoothStep(20.0, 31.0, toSide + ((Noise(wx / 7.0, wy / 7.0, 202) - 0.5) * 12.0));
 					}
 
 					// a river runs on through the field, with a strip of its grass on both banks (the original too draws the river
@@ -1206,7 +1394,7 @@ namespace OpenCiv1
 					{
 						uint painted = field.Pixels[(Math.Min(j, field.Height - 1) * field.Width) + Math.Min(mirrored ? Size - 1 - i : i, field.Width - 1)];
 						int at = (j * Size) + i;
-						pixels[at] = Mix(pixels[at], Scale(painted, 0.92 + (Noise(wx / 13.0, wy / 13.0, 203) * 0.16)), inside * 0.88);
+						pixels[at] = Mix(pixels[at], Scale(painted, 0.92 + (Noise(wx / 13.0, wy / 13.0, 203) * 0.16)), inside * ((painted >> 24) / 255.0));
 						continue;
 					}
 
@@ -2062,10 +2250,9 @@ namespace OpenCiv1
 			double lush = 1.0 - SmoothStep(1.0, Green, edge + ((Noise(wx / 9.0, wy / 9.0, 18) - 0.5) * 8.0));
 			color = Mix(color, Mix(Scale(this.terrain[(int)TerrainTypeEnum.Grassland].At(ix, iy), 0.92), 0xff55803a, 0.3), lush * 0.6);
 
-			// the bank: damp earth, and here and there a strip of sand
-			double sandy = SmoothStep(0.56, 0.68, Noise(wx / 24.0, wy / 24.0, 19));
-			double bank = 1.0 - SmoothStep(0.3, 2.2 + (sandy * 2.2), edge);
-			color = Mix(color, Mix(Scale(Mix(color, 0xff5c5236, 0.5), 0.85), this.beach.At(ix, iy), sandy * 0.85), bank * 0.75);
+			// the bank: a little damp earth
+			double bank = 1.0 - SmoothStep(0.3, 3.0, edge);
+			color = Mix(color, Scale(Mix(color, 0xff5c5236, 0.5), 0.85), bank * 0.6);
 
 			// stones along it, at most one in every 9 x 9 pixels, lit from the upper left
 			if (edge > 0.0 && edge < 7.0)
@@ -2094,6 +2281,10 @@ namespace OpenCiv1
 				flowDirection = -1;
 
 			color = Mix(color, river, inWater);
+
+			// an ink line along both banks, like the outlines of everything else that is drawn on the land
+			double line = SmoothStep(-1.0, -0.2, edge) * (1.0 - SmoothStep(0.3, 1.2, edge));
+			color = Mix(color, 0xff343c36, line * 0.8);
 
 			// tufts of reeds that stand at the water's edge: some of the places in a grid of 20 x 20 pixels that are there
 			int tuftX = ix / 20;

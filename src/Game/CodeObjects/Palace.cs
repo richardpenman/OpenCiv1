@@ -697,6 +697,52 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// Where a piece (see pieceKinds) of a style is in a castle picture, with all the room above it
+		/// </summary>
+		private static GRectangle PieceRectangle(int style, int kind)
+		{
+			int x = (style & 1) * 160;
+			int y = (style & 2) * 50 + 1;
+
+			return kind switch
+			{
+				0 => new(x, y, 52, 99),
+				1 => new(x + 53, y, 24, 99),
+				2 => new(x + 78, y, 24, 99),
+				// the second style's towers stand apart, below
+				3 => (style == 1) ? new(160, 101, 35, 99) : new(x + 103, y, 28, 99),
+				_ => (style == 1) ? new(196, 101, 35, 99) : new(x + 132, y, 27, 99)
+			};
+		}
+
+		/// <summary>
+		/// A rectangle of a picture without the empty columns and rows at its edges
+		/// </summary>
+		private static GRectangle WithoutEmptyEdges(GBitmap picture, GRectangle rect)
+		{
+			int left = rect.Right;
+			int right = rect.Left;
+			int top = rect.Bottom;
+			int bottom = rect.Top;
+
+			for (int y = rect.Top; y < rect.Bottom; y++)
+			{
+				for (int x = rect.Left; x < rect.Right; x++)
+				{
+					if (picture.Pixels[(y * picture.Width) + x] != 0)
+					{
+						left = Math.Min(left, x);
+						right = Math.Max(right, x + 1);
+						top = Math.Min(top, y);
+						bottom = Math.Max(bottom, y + 1);
+					}
+				}
+			}
+
+			return (left < right) ? new GRectangle(left, top, right - left, bottom - top) : rect;
+		}
+
+		/// <summary>
 		/// Cuts the palace's pieces from the castle pictures of the levels in use (the original's 0x0e95)
 		/// </summary>
 		private void CutPieces(Player player)
@@ -717,39 +763,13 @@ namespace OpenCiv1
 						continue;
 
 					int style = player.PalaceTypes[part];
-					int x = (style & 1) * 160;
-					int y = (style & 2) * 50 + 1;
 
 					for (int piece = 0; piece < 2; piece++)
 					{
-						GRectangle rect;
+						if (this.pieceKinds[part, piece] < 0)
+							continue;
 
-						switch (this.pieceKinds[part, piece])
-						{
-							case 0:
-								rect = new(x, y, 52, 99);
-								break;
-
-							case 1:
-								rect = new(x + 53, y, 24, 99);
-								break;
-
-							case 2:
-								rect = new(x + 78, y, 24, 99);
-								break;
-
-							case 3:
-								// the second style's towers stand apart, below
-								rect = (style == 1) ? new(160, 101, 35, 99) : new(x + 103, y, 28, 99);
-								break;
-
-							case 4:
-								rect = (style == 1) ? new(196, 101, 35, 99) : new(x + 132, y, 27, 99);
-								break;
-
-							default:
-								continue;
-						}
+						GRectangle rect = PieceRectangle(style, this.pieceKinds[part, piece]);
 
 						this.pieces[part, piece] = this.parent.Graphics.BitmapToBitmap(castle, rect.X, rect.Y, rect.Width, rect.Height);
 					}
@@ -940,11 +960,21 @@ namespace OpenCiv1
 
 				if (palace != null)
 				{
+					bool isReplacement = CustomAssets.HasReplacement($"CASTLE{i}.PIC");
+
 					for (int j = 0; j < 3; j++)
 					{
 						for (int k = 0; k < 5; k++)
 						{
 							GRectangle rect = this.bitmapRectangles[i, j, k];
+
+							// the original's pieces fit their boxes exactly; those of a replacement picture may be taller or wider
+							// (and stand side by side on the ground as they are)
+							if (isReplacement && i > 0)
+							{
+								rect = WithoutEmptyEdges(palace, PieceRectangle(j, k));
+								this.bitmapOffsets[i, j, k] = new GRectangle();
+							}
 
 							this.bitmaps[i, j, k] = this.parent.Graphics.BitmapToBitmap(palace, rect.X, rect.Y, rect.Width, rect.Height);
 						}

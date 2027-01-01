@@ -1407,10 +1407,9 @@ namespace OpenCiv1
 			// function body
 			// without the story's pictures there is nothing to show: build the world without waiting.
 			// The world builder (StartNewMap) does not show the story: the game thread does.
-			// With the replacement art the story is not shown either: its pictures do not match the rest of the art.
 			// (The thread is checked first: the builder calls this thousands of times, and in the browser every look for a file
 			// from a thread is a call to the page's own thread, which made the world slow to build and now and then hung it.)
-			if (this.parent.BotsOnly || Thread.CurrentThread == this.mapThread || !OpenCiv1Game.ResourceExists("BIRTH1.PIC") || CustomAssets.HasReplacement("BIRTH1.PIC"))
+			if (this.parent.BotsOnly || Thread.CurrentThread == this.mapThread || !OpenCiv1Game.ResourceExists("BIRTH1.PIC"))
 			{
 				return false;
 			}
@@ -1510,7 +1509,13 @@ namespace OpenCiv1
 						}
 						else
 						{
-							if (this.buildImageIndex < 9)
+							if (this.buildImageIndex < 9 && !OpenCiv1Game.ResourceExists($"BIRTH{this.buildImageIndex}.PIC"))
+							{
+								// this picture is missing: the one before it stays, and only its last line of text is cleared
+								this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 0, 160, 320, 8, this.parent.Var_aa_Screen0_Rectangle, 0, 160);
+								this.buildImageIndex++;
+							}
+							else if (this.buildImageIndex < 9)
 							{
 								// Instruction address 0x0000:0x19e3, size: 5
 								string imageFileName = $"BIRTH{this.buildImageIndex}.PIC";
@@ -1549,7 +1554,8 @@ namespace OpenCiv1
 								// Instruction address 0x0000:0x1a93, size: 5
 								this.parent.CommonTools.TransformPalette(8, palette);
 
-								PaletteCycleInfo[] paletteSlots = this.storyImagePaletteCycles[this.buildImageIndex - 1];
+								// the colour cycles belong to the original pictures
+								PaletteCycleInfo[] paletteSlots = CustomAssets.HasReplacement($"BIRTH{this.buildImageIndex}.PIC") ? [] : this.storyImagePaletteCycles[this.buildImageIndex - 1];
 
 								this.paletteSlotCount = paletteSlots.Length;
 

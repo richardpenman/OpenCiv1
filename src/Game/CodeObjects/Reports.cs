@@ -1163,7 +1163,7 @@ namespace OpenCiv1
 			if (progressBarXStart > 40)
 			{
 				// Instruction address 0x0000:0x0226, size: 5
-				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 280, 140, 40, 60, this.parent.Var_aa_Screen0_Rectangle, 278, 2);
+				this.parent.DrawTools.DrawAdvisor(3, 278, 2, 1, 9);
 			}
 
 			// Instruction address 0x0000:0x0244, size: 5
@@ -1263,7 +1263,10 @@ namespace OpenCiv1
 					if (this.parent.GameData.Players[playerID].UnitsInProduction[i] > 0)
 					{
 						// Instruction address 0x0000:0x05cb, size: 5
-						this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Players[playerID].UnitsInProduction[i]} in production", 232, yPosition, 11);
+						// (in the original the advisor's picture covers the end of the first lines: with the replacement pictures it is short enough)
+						bool isReplacement = DrawTools.HasReplacementAdvisors;
+						this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Players[playerID].UnitsInProduction[i]} {(isReplacement ? "in prod." : "in production")}",
+							isReplacement ? 218 : 232, yPosition, 11);
 					}
 
 					yPosition += 9;
@@ -1271,7 +1274,7 @@ namespace OpenCiv1
 			}
 
 			// Instruction address 0x0000:0x0603, size: 5
-			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 160, 140, 40, 60, this.parent.Var_aa_Screen0_Rectangle, 278, 2);
+			this.parent.DrawTools.DrawAdvisor(0, 278, 2, 1, 9);
 
 			this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
 
@@ -1387,7 +1390,7 @@ namespace OpenCiv1
 			F14_0000_001c_DrawReportScreen("TRADE REPORT", 2);
 
 			// Instruction address 0x0000:0x085f, size: 5
-			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 200, 140, 40, 60, this.parent.Var_aa_Screen0_Rectangle, 278, 2);
+			this.parent.DrawTools.DrawAdvisor(1, 278, 2, 2, 10);
 
 			// Instruction address 0x0000:0x0877, size: 5
 			this.parent.DrawTools.DrawStringToScreen0("City Trade", 8, 32, 15);

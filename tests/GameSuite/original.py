@@ -109,6 +109,11 @@ def saved_game():
 	return steps
 
 
+# a spaceship's title and panel, without the line 'Prob. of Success', which the original cuts off at the right edge
+# ('Success:' in OpenCiv1, on purpose)
+SHIP_PANEL = [(0, 0, 320, 9), (240, 9, 80, 93), (240, 111, 80, 89)]
+
+
 def spaceship():
 	"""The saved game with the human player building a spaceship (CIVIL1: CIVIL0 with the player's bit set in the
 	spaceship flags, byte 37234): the World menu's SpaceShips item, the list of nations, and the ship."""
@@ -116,8 +121,8 @@ def spaceship():
 	steps = [('still', None, 'title', [(96, 136, 130, 56)]), ('key', 'Down', None, None), enter(None),
 		('original-key', 'Enter', 'load list', 'same'), enter('loaded', game_screen), ('key', 'Escape', 'map', game_screen)]
 	steps += [('key', 'Alt+w', 'world menu', game_screen)] + [('key', 'Down', None, None)] * 5
-	# the ship: its stars are placed at random, so the title and the panel on the right
-	steps += [enter('spaceship nations', game_screen), enter('spaceship', [(0, 0, 320, 9), (240, 9, 80, 191)]), ('key', 'Escape', None, None)]
+	# the ship: its stars are placed at random, so the title and the panel on the right (see SHIP_PANEL)
+	steps += [enter('spaceship nations', game_screen), enter('spaceship', SHIP_PANEL), ('key', 'Escape', None, None)]
 	return steps
 
 
@@ -246,7 +251,7 @@ def space_arrival():
 	waits (s), the turn ends, and the space victory plays: its animation is kept to look at; the newspaper's story (its
 	name, banner, motto and torn edge chosen by chance) and the screens after it must match. The original's
 	advertisement at the end is left out on purpose."""
-	steps = loaded_save() + [('key', 's', 'animation', 'random'), ('key', 'Space', 'annals', 'random'), enter('newspaper', NEWSPAPER)]
+	steps = loaded_save() + ARRIVAL
 	# the replay question and the last question are over the map: without the renamed Civilopedia menu and the armour,
 	# which blinks (at 224, 32)
 	over_map = without([(0, 0, 240, 8), (0, 8, 320, 192)], [(224, 32, 16, 16)])
@@ -258,7 +263,7 @@ def space_replay():
 	"""The space victory's save (CIVIL6), as space_arrival, with the quick replay picked at the question: the
 	replay frame by frame (its line of history at the top, every civilization's cities on the map), then the question
 	again, which the original asks after a replay too."""
-	steps = loaded_save() + [('key', 's', 'animation', 'random'), ('key', 'Space', 'annals', 'random'), enter('newspaper', NEWSPAPER)]
+	steps = loaded_save() + ARRIVAL
 	over_map = without([(0, 0, 240, 8), (0, 8, 320, 192)], [(224, 32, 16, 16)])
 	steps += [enter('power graph'), enter('replay asked', over_map), ('key', 'Down', 'quick replay chosen', over_map),
 		# (the replay frame by frame; back at the question, the original shows the map a moment before it builds the menu
@@ -299,7 +304,9 @@ def later_city():
 	houses are laid out by chance, kept to look at."""
 	game_screen = [(0, 0, 240, 8), (0, 8, 320, 114), (80, 122, 240, 14), (0, 136, 320, 64)]
 	city = [(0, 0, 320, 23), (0, 23, 127, 167), (209, 23, 111, 167), (127, 105, 82, 85), (0, 190, 230, 10), (274, 190, 46, 10)]
-	return loaded_save() + [('click', '40 62', 'palace', PALACE), ('key', 'Enter', 'palace left', game_screen),
+	return loaded_save() + [('click', '40 62', 'palace', PALACE), ('key', 'Enter', 'palace left',
+		# (the armour blinks, on the map and on the small one)
+		without(game_screen, [(224, 40, 16, 16), (36, 24, 12, 10)])),
 		# the city's dot on the small map (scrolled to the armour), which centres the map on it (as in the saved game's scenario)
 		('click', '39 49', 'centred on the city', 'random'), ('click', '200 112', 'city', city), ('click', '210 110', 'city view', 'random'), ('key', 'Escape', 'city again', city)]
 
@@ -317,7 +324,7 @@ def rival_space():
 	make-rival-space-save): the armour waits, the turn ends, and the game is lost: as the space victory (CIVIL6), the
 	arrival's animation kept to look at, the newspaper and the screens after it compared (the original's advertisement
 	left out)."""
-	steps = loaded_save() + [('key', 's', 'animation', 'random'), ('key', 'Space', 'annals', 'random'), enter('newspaper', NEWSPAPER)]
+	steps = loaded_save() + ARRIVAL
 	over_map = without([(0, 0, 240, 8), (0, 8, 320, 192)], [(224, 32, 16, 16)])
 	return steps + [enter('power graph'), enter('replay asked', over_map), enter('score'), enter('hall of fame'),
 		enter('keep playing asked', over_map)]
@@ -348,6 +355,9 @@ PALACE = without([(0, 0, 320, 200)], [POINTER])
 # a newspaper: without its name, banner and motto, and its torn edge, which are chosen by chance, and the menu bar's
 # renamed Civilopedia
 NEWSPAPER = without([(0, 0, 320, 200)], [(0, 0, 320, 28), (0, 98, 320, 12), POINTER])
+# the armour waits (s), the turn ends and the spaceship arrives: the animation plays to its last screen, the annals, in both
+# games (a key pressed earlier would end it in the one and not in the other)
+ARRIVAL = [('key', 's', None, None), ('pause', 25, 'annals', 'random'), ('key', 'Space', 'newspaper', NEWSPAPER)]
 CHOOSER = without([(0, 116, 320, 84)], [POINTER])
 PALACE_STEPS = [enter('gift', PALACE), enter('section asked', PALACE), ('key', '4', 'section chosen', CHOOSER)] + \
 	[enter(f'after the palace {n}', 'random') for n in range(1, 4)]
@@ -406,8 +416,9 @@ def discovery():
 	"""The saved game in which the human knows Electricity and all but has Theory of Gravity (CIVIL15, made by
 	suite.py make-discovery-save): the armour waits, which ends the turn, and the scientists announce the discovery (after
 	Electricity, the later scientists' picture); then the advance's page, without its frame (one of two, by chance) and
-	its renamed subtitle; what follows kept to look at."""
-	page = without([(8, 8, 304, 184)], [(140, 28, 130, 16)])
+	its renamed subtitle and its title (moved a little to the right on purpose: it keeps clear of the picture); what
+	follows kept to look at."""
+	page = without([(8, 8, 304, 184)], [(100, 14, 212, 30)])
 	return loaded_save() + [('key', 's', 'discovery', without([(0, 0, 320, 200)], [POINTER])), ('key', 'Space', 'advance page', page),
 		enter('after the discovery 1', 'random'), enter('after the discovery 2', 'random')]
 
@@ -415,9 +426,9 @@ def discovery():
 def spaceship_part():
 	"""The saved game in which the human's city is about to build an SS Structural (CIVIL16, made by suite.py
 	make-spaceship-save): the armour waits, which ends the turn; the news, then the spaceship's screen (which drops the
-	keys pressed while it is drawn: a pause first). Its 'Prob. of Success' is cut off at the right edge in both."""
-	return loaded_save() + [('key', 's', 'news', 'random'), ('key', 'Space', None, None), ('pause', 3, 'spaceship 1', [(0, 0, 320, 8), (240, 8, 80, 192)]),
-		enter('spaceship 2', [(0, 0, 320, 8), (240, 8, 80, 192)]), enter('spaceship 3', 'random')]
+	keys pressed while it is drawn: a pause first)."""
+	return loaded_save() + [('key', 's', 'news', 'random'), ('key', 'Space', None, None), ('pause', 3, 'spaceship 1', SHIP_PANEL),
+		enter('spaceship 2', SHIP_PANEL), enter('spaceship 3', 'random')]
 
 
 def ship():

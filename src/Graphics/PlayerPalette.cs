@@ -12,11 +12,17 @@ namespace OpenCiv1.Graphics
 	{
 		private const int First = 44;
 
+		/// <summary>
+		/// The cream of the text panels in the replacement pictures, which the menus look for: it stays as it is, and the color
+		/// that would have its place is the last one instead
+		/// </summary>
+		public const int Paper = 48;
+
 		private static readonly Color[] colours =
 		{
 			Color.FromRgb(0x3e, 0x3e, 0x46), Color.FromRgb(0x18, 0x18, 0x1c), // Germans, charcoal
 			Color.FromRgb(0xbb, 0xaa, 0x00),                                  // Egyptians, the dark shade of their yellow
-			Color.FromRgb(0xff, 0x8a, 0x00), Color.FromRgb(0xb8, 0x5a, 0x00), // Indians, orange
+			Color.FromRgb(0xff, 0x8a, 0x00), Color.FromRgb(0xff, 0xea, 0xda), // Indians, orange; the paper
 			Color.FromRgb(0x7a, 0x00, 0x14), Color.FromRgb(0x44, 0x00, 0x0a), // Russians, maroon
 			Color.FromRgb(0x96, 0x59, 0x2b), Color.FromRgb(0x5a, 0x30, 0x10), // Zulus, brown
 			Color.FromRgb(0x0e, 0x8c, 0x96), Color.FromRgb(0x06, 0x52, 0x5a), // Aztecs, teal
@@ -26,6 +32,7 @@ namespace OpenCiv1.Graphics
 			Color.FromRgb(0x9c, 0x9c, 0xac), Color.FromRgb(0xd8, 0x48, 0x68), // Germans, Russians
 			Color.FromRgb(0xc8, 0x8c, 0x58), Color.FromRgb(0x2c, 0xb8, 0xc4), // Zulus, Aztecs
 			Color.FromRgb(0x30, 0xb8, 0x68),                                  // Chinese
+			Color.FromRgb(0xb8, 0x5a, 0x00),                                  // Indians, the dark shade of their orange
 		};
 
 		/// <summary>The original's light shades of its 8 players</summary>
@@ -39,7 +46,7 @@ namespace OpenCiv1.Graphics
 		public static readonly byte[] BigGameLight = { 12, 15, 10, First, 14, 11, 13, First + 3, First + 5, First + 7, 9, First + 9, First + 11, First + 13, 7 };
 
 		/// <summary>The dark shades of the players in a big game</summary>
-		public static readonly byte[] BigGameDark = { 4, 7, 2, First + 1, First + 2, 3, 5, First + 4, First + 6, First + 8, 1, First + 10, First + 12, First + 14, 8 };
+		public static readonly byte[] BigGameDark = { 4, 7, 2, First + 1, First + 2, 3, 5, First + 20, First + 6, First + 8, 1, First + 10, First + 12, First + 14, 8 };
 
 		/// <summary>The players' colours in a big game for texts and lines: the light shades, or brighter ones for the dark colours</summary>
 		public static readonly byte[] BigGameText = { 12, 15, 10, First + 15, 14, 11, 13, First + 3, First + 16, First + 17, 9, First + 18, First + 19, First + 13, 7 };
@@ -53,7 +60,7 @@ namespace OpenCiv1.Graphics
 		/// </summary>
 		public static bool Active { get; set; }
 
-		private static bool IsReserved(int index) => index >= First && index < First + colours.Length;
+		private static bool IsReserved(int index) => index >= First && index < First + colours.Length && index != Paper;
 
 		/// <summary>
 		/// A colour of the game's own palette
@@ -67,7 +74,8 @@ namespace OpenCiv1.Graphics
 		{
 			for (int i = 0; Active && i < colours.Length; i++)
 			{
-				palette[(byte)(First + i)] = colours[i];
+				if (IsReserved(First + i))
+					palette[(byte)(First + i)] = colours[i];
 			}
 		}
 
@@ -83,7 +91,7 @@ namespace OpenCiv1.Graphics
 			{
 				int entry = 6 + ((First + i - palette[4]) * 3);
 
-				if (First + i >= palette[4] && entry + 2 < palette.Length)
+				if (IsReserved(First + i) && First + i >= palette[4] && entry + 2 < palette.Length)
 				{
 					Color colour = GBitmap.ColorToColor18(colours[i]);
 

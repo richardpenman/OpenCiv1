@@ -535,7 +535,7 @@ namespace OpenCiv1
 
 		/// <summary>
 		/// How the new map draws the city on a square, as the original's map shows it: 0 for no city, otherwise
-		/// 1 + walls + 2 x size (1 - 3, 4 - 7, 8 - 12, 13 and more) + 8 once its owner has Industrialization
+		/// 1 + walls + 2 x size (1 - 3, 4 - 7, 8 - 12, 13 and more) + 16 once its owner has Invention, or 8 once Industrialization
 		/// </summary>
 		public int CityLook(int x, int y)
 		{
@@ -559,7 +559,9 @@ namespace OpenCiv1
 			int sizeClass = (size >= 13) ? 3 : (size >= 8) ? 2 : (size >= 4) ? 1 : 0;
 			bool modern = this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(city.PlayerID, TechnologyAdvanceEnum.Industrialization);
 
-			return 1 + (city.HasImprovement(ImprovementEnum.CityWalls) ? 1 : 0) + (sizeClass * 2) + (modern ? 8 : 0);
+			bool medieval = this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(city.PlayerID, TechnologyAdvanceEnum.Invention);
+
+			return 1 + (city.HasImprovement(ImprovementEnum.CityWalls) ? 1 : 0) + (sizeClass * 2) + (modern ? 8 : medieval ? 16 : 0);
 		}
 
 		/// <summary>
@@ -1284,7 +1286,7 @@ namespace OpenCiv1
 				}
 
 				// Instruction address 0x2aea:0x0b11, size: 3
-				if (F0_2aea_1836_CellHasSpecialResource(x, y))
+				if (F0_2aea_1836_CellHasSpecialResource(x, y) && !(this.Renderer?.DrawsTreasure((int)terrainType) ?? false))
 				{
 					// Draw special resources
 
@@ -1293,7 +1295,7 @@ namespace OpenCiv1
 				}
 
 				// Instruction address 0x2aea:0x0b3a, size: 3
-				if (F0_2aea_1894_CellHasMinorTribeHut(x, y, terrainType))
+				if (F0_2aea_1894_CellHasMinorTribeHut(x, y, terrainType) && !(this.Renderer?.DrawsHuts ?? false))
 				{
 					// Draw Minot tribe hut
 

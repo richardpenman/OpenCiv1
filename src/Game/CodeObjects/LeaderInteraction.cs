@@ -1,3 +1,4 @@
+using OpenCiv1.Graphics;
 using System.Text;
 
 namespace OpenCiv1
@@ -844,30 +845,24 @@ namespace OpenCiv1
 
 						if (respondMenuSelection == 1)
 						{
-							StringBuilder attackPlayerText = new();
+							List<int> attackPlayers = new();
+							List<string> attackNations = new();
 
-							// Instruction address 0x0000:0x13b6, size: 5
-							attackPlayerText.Append("You must attack the evil:\n ");
-
-							int[] attackPlayers = new int[this.parent.GameData.PlayerCount];
-
-							for (int i = 1, j = 0; i < this.parent.GameData.PlayerCount; i++)
+							for (int i = 1; i < this.parent.GameData.PlayerCount; i++)
 							{
 								if (i != visitingPlayerID && i != playerID && (this.parent.GameData.ActiveCivilizations & (0x1 << i)) != 0)
 								{
-									attackPlayers[j] = i;
-
-									j++;
+									attackPlayers.Add(i);
 
 									// Instruction address 0x0000:0x13e5, size: 5
-									attackPlayerText.Append($"{this.parent.GameData.Players[i].Nation}\n ");
+									attackNations.Add(this.parent.GameData.Players[i].Nation);
 								}
 							}
 
-							int attackMenuSelection = this.parent.MenuBoxDialog.ShowInlineDialog(attackPlayerText.ToString(), 36, 139);
+							int attackMenuSelection = this.parent.MenuBoxDialog.ShowInlineChoice("You must attack the evil:", attackNations, 36, 139);
 							this.parent.Var_3936 = 1;
 
-							if (attackMenuSelection != -1)
+							if (attackMenuSelection >= 0 && attackMenuSelection < attackPlayers.Count)
 							{
 								int attackPlayerID = attackPlayers[attackMenuSelection];
 
@@ -1346,6 +1341,41 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The picture with the people who stand behind the leader: the government's, or a replacement with people of the leader's own land
+		/// (PEOPLE and a letter for the land, then A or M). Those have no moving heads
+		/// </summary>
+		private string GetAttendantsFileName(int playerID)
+		{
+			// Zulus, Egyptians and Babylonians, Indians, Chinese and Mongols, Aztecs (by the number of the leader's picture)
+			char land = this.parent.Array_3938_NationalityIDToLeaderID[this.parent.GameData.Players[playerID].NationalityID] switch
+			{
+				3 => 'Z',
+				1 or 7 => 'E',
+				2 => 'I',
+				5 or 6 => 'C',
+				9 => 'A',
+				_ => ' '
+			};
+
+			if (land != ' ')
+			{
+				GovernmentTypeEnum government = this.parent.GameData.Players[playerID].GovernmentType;
+
+				// as the rooms: new after Invention, but a king's are old ones also later on, and a communist's are new
+				bool hasNewPeople = government == GovernmentTypeEnum.Communist || (this.Var_67ee_PlayerHasInvention && (int)government / 2 != 1);
+				string people = $"PEOPLE{land}{(hasNewPeople ? 'M' : 'A')}.PIC";
+
+				if (CustomAssets.HasReplacement(people) && CustomAssets.HasReplacement("GOVT0A.PIC"))
+					return people;
+			}
+
+			bool isCommunist = this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Communist;
+
+			return $"GOVT{(isCommunist ? 3 : (int)this.parent.GameData.Players[playerID].GovernmentType / 2)}" +
+				$"{((this.Var_67ee_PlayerHasInvention && !isCommunist) ? 'M' : 'A')}.PIC";
+		}
+
+		/// <summary>
 		/// Loads government resources
 		/// </summary>
 		/// <param name="playerID"></param>
@@ -1360,9 +1390,7 @@ namespace OpenCiv1
 			this.Var_67ee_PlayerHasInvention = this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Invention);
 
 			// Instruction address 0x0000:0x1e98, size: 5
-			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "GOVT" +
-				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? (char)('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : '3')}" +
-				$"{(this.Var_67ee_PlayerHasInvention && this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? "M" : "A")}.PIC", false);
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, GetAttendantsFileName(playerID), false);
 
 			for (int i = 0; i < 4; i++)
 			{
@@ -1411,9 +1439,7 @@ namespace OpenCiv1
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
 
 			// Instruction address 0x0000:0x20b9, size: 5
-			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "GOVT" +
-				$"{(this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? (char)('0' + ((int)this.parent.GameData.Players[playerID].GovernmentType / 2)) : '3')}" +
-				$"{(this.Var_67ee_PlayerHasInvention && this.parent.GameData.Players[playerID].GovernmentType != GovernmentTypeEnum.Communist ? "M" : "A")}.PIC", false);
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, GetAttendantsFileName(playerID), false);
 
 			for (int i = 0; i < 4; i++)
 			{
@@ -1592,26 +1618,48 @@ namespace OpenCiv1
 				}
 			}
 
-			x = 90;
-			y = 0;
-
-			x += this.parent.Array_36fa_10_48[this.Var_67f8_LeaderID].X - 180;
-			x -= this.parent.Array_36fa_12_4a[this.Var_67f8_LeaderID].X;
-
-			y += this.parent.Array_36fa_10_48[this.Var_67f8_LeaderID].Y - 64;
-			y -= this.parent.Array_36fa_12_4a[this.Var_67f8_LeaderID].Y;
+			(GPoint eyes, GPoint mouth) = FacePlaces(this.Var_67f8_LeaderID);
 
 			if (param1 != -1)
 			{
 				// Instruction address 0x0000:0x24e3, size: 5
-				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y - 2, this.Array_7efe[param1, 0]);
+				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, eyes.X, eyes.Y, this.Array_7efe[param1, 0]);
 			}
 
 			if (param2 != -1)
 			{
 				// Instruction address 0x0000:0x250a, size: 5
-				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y + 18, this.Array_7efe[param2, 1]);
+				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, mouth.X, mouth.Y, this.Array_7efe[param2, 1]);
 			}
+		}
+
+		// the replacement pictures of the leaders: how far the moving face is from the left of the leader, and its eyes and mouth from the top
+		private static readonly (int X, int Eyes, int Mouth)[] replacementFaces =
+		{
+			(40, 38, 63), (40, 34, 63), (40, 37, 64), (40, 48, 70), (40, 34, 62),
+			(40, 37, 63), (41, 30, 62), (40, 35, 58), (40, 35, 62), (40, 48, 74),
+			(40, 32, 59), (40, 44, 68), (40, 37, 65), (40, 33, 59)
+		};
+
+		/// <summary>
+		/// The places on the screen for the moving eyes (20 pixels high) and mouth (29) of a leader
+		/// </summary>
+		public (GPoint Eyes, GPoint Mouth) FacePlaces(int leaderID)
+		{
+			if (CustomAssets.HasReplacement($"KING{leaderID:d2}.PIC"))
+			{
+				(int left, int eyes, int mouth) = replacementFaces[leaderID];
+
+				return (new GPoint(90 + left, eyes), new GPoint(90 + left, mouth));
+			}
+
+			GPoint face = this.parent.Array_36fa_10_48[leaderID];
+			GPoint inPicture = this.parent.Array_36fa_12_4a[leaderID];
+
+			int x = 90 + face.X - 180 - inPicture.X;
+			int y = face.Y - 64 - inPicture.Y;
+
+			return (new GPoint(x, y - 2), new GPoint(x, y + 18));
 		}
 
 		/// <summary>
@@ -1694,6 +1742,15 @@ namespace OpenCiv1
 				this.Var_6b8e = variant;
 				this.parent.Var_3936 = mood;
 				this.Var_d76c = 12;
+				if (parts.Length > 3 && parts[3] == "*RIVALS")
+				{
+					// (every nation to choose from: more than there is room for)
+					this.parent.MenuBoxDialog.ShowInlineChoice("You must attack the evil:", Enumerable.Range(1, 14).Where(i => i != 8)
+						.Select(i => this.parent.GameData.Nations[i].Nation).ToList(), 36, 139);
+					F6_0000_16ac_RestoreGameScreen();
+					continue;
+				}
+
 				this.parent.MenuBoxDialog.ShowInlineDialog(parts.Length > 3 && parts[3].Length > 0 ? this.parent.LanguageTools.F0_2f4d_044f_GetTextFromKingSection(parts[3]) :
 					"Test: leader mood.\n Yes\n No\n", 36, 139);
 

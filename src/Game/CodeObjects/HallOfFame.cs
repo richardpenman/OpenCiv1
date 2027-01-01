@@ -270,10 +270,10 @@ namespace OpenCiv1
 				this.parent.UnitManagement.F0_1866_260e_DrawRandomFoodIcons();
 
 				// Instruction address 0x0000:0x070e, size: 5
-				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 200, 140, 40, 60, this.parent.Var_aa_Screen0_Rectangle, 10, 10);
+				this.parent.DrawTools.DrawAdvisor(1, 10, 10, 15, 7);
 
 				// Instruction address 0x0000:0x0736, size: 5
-				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, 240, 140, 40, 60, this.parent.Var_aa_Screen0_Rectangle, 270, 10);
+				this.parent.DrawTools.DrawAdvisor(2, 270, 10, 15, 7);
 
 				this.parent.Var_aa_Screen0_Rectangle.FontID = 7;
 

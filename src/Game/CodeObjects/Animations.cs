@@ -91,6 +91,12 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F22_0000_0eaf({cityID})");
 
 			// function body
+			if (!CityView.HasOriginalPictures)
+			{
+				this.parent.CityView.F19_0000_0000_ShowCityLayout(cityID, -3, null);
+				return;
+			}
+
 			// Instruction address 0x0000:0x0ecd, size: 5
 			this.parent.CommonTools.StopPaletteCycleSlots();
 

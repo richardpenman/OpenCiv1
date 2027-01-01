@@ -553,6 +553,37 @@ namespace OpenCiv1.Graphics
 		}
 
 		/// <summary>
+		/// How bright the palette is compared to the game's own, 0 to 256: the middle one of what its first 16 colors, which
+		/// every screen has in common, still have of their brightness
+		/// </summary>
+		private uint PaletteLight()
+		{
+			Span<int> lights = stackalloc int[15];
+			int count = 0;
+
+			for (int i = 1; i < 16; i++)
+			{
+				Avalonia.Media.Color full = GBitmapPalette.DefaultPalette[i];
+				Avalonia.Media.Color now = this.oPalette[(byte)i];
+				int brightness = full.R + full.G + full.B;
+
+				if (brightness > 120)
+					lights[count++] = (now.R + now.G + now.B) * 256 / brightness;
+			}
+
+			lights = lights.Slice(0, count);
+			lights.Sort();
+			int light = lights[count / 2];
+
+			return (uint)((light > 245) ? 256 : light);
+		}
+
+		private static uint Darken(uint color, uint light)
+		{
+			return (color & 0xff000000) | ((((color >> 16) & 0xff) * light / 256) << 16) | ((((color >> 8) & 0xff) * light / 256) << 8) | ((color & 0xff) * light / 256);
+		}
+
+		/// <summary>
 		/// Writes this bitmap, scaled by HiResScale, to a 32-bit BGRA frame buffer row by row.
 		/// Pixels with a valid high resolution block show that block over their palette color,
 		/// all other pixels are drawn as HiResScale x HiResScale blocks of their palette color.
@@ -570,6 +601,9 @@ namespace OpenCiv1.Graphics
 			{
 				palette[i] = PaletteArgb((byte)i);
 			}
+
+			// while the palette fades to black or back, the painted pixels fade with it
+			uint light = PaletteLight();
 
 			// a wide screen that does not show the map: its first 320 columns, between black bars
 			int offset = this.PresentOffset;
@@ -600,7 +634,7 @@ namespace OpenCiv1.Graphics
 
 						for (int j = 0; j < HiResScale; j++)
 						{
-							uint pixel = valid ? BlendOver(this.aHiPixels![s + j], baseColor) : baseColor;
+							uint pixel = valid ? BlendOver((light < 256) ? Darken(this.aHiPixels![s + j], light) : this.aHiPixels![s + j], baseColor) : baseColor;
 
 							if (valid && wet != null && wet[s + j] != 0)
 								pixel = (pixel & 0xffffff) | ((uint)(255 - wet[s + j]) << 24);

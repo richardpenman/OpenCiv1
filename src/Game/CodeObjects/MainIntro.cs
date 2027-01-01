@@ -108,6 +108,12 @@ namespace OpenCiv1
 			// Instruction address 0x0000:0x0b7b, size: 5
 			this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle, 0, 64, logoBitmapID);
 
+			if (CustomAssets.HasReplacement("LOGO.PIC"))
+			{
+				// the replacement is a picture for the whole screen, with the name in it
+				this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "LOGO.PIC", false);
+			}
+
 			this.parent.Graphics.F0_VGA_06b7_DrawScreenToScreen0WithEffect(1);
 
 			// Instruction address 0x0000:0x0bab, size: 5
@@ -217,7 +223,11 @@ namespace OpenCiv1
 					bitmapID = 0;
 				}
 
-				this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle, 135, 51, bitmaps[bitmapID]);
+				// the replacement picture has its own moons where the turning planet would be
+				if (!CustomAssets.HasReplacement("PLANET1.PIC"))
+				{
+					this.parent.Graphics.F0_VGA_0c3e_DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle, 135, 51, bitmaps[bitmapID]);
+				}
 
 				if (i < 320)
 				{

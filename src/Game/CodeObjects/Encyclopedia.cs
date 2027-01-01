@@ -383,8 +383,31 @@ namespace OpenCiv1
 
 			// centred on the page for concepts, wonders (their pictures are drawn large) and pages without pictures;
 			// the original keeps the title right of the picture for every other page (technologies and units above 24 too)
-			if (topicType == EncyclopediaTopicEnum.GameConcept || this.parent.Var_3c62 != 0 ||
-				(topicType == EncyclopediaTopicEnum.CityImprovement && topicIndex > 24))
+			string? pictureFile = topicType switch
+			{
+				EncyclopediaTopicEnum.TechnologyAdvance => $"ICONPG{(GetTechnologyAdvanceFileID(topicIndex) / 9) + 1}.PIC",
+				EncyclopediaTopicEnum.UnitType => $"ICONPG{(char)('A' + (GetUnitTypeFileID(topicIndex) / 6))}.PIC",
+				EncyclopediaTopicEnum.CityImprovement => (topicIndex <= 1 || topicIndex > 21) ?
+					$"ICONPGW{(GetAddedImprovementPicture(topicIndex) / 9) + 1}.PIC" : "CITYPIX2.PIC",
+				_ => null
+			};
+
+			// The original leaves the picture out when the page opens during a meeting or from a city: the picture would take the place
+			// and the colours of what was on the screen. A replacement picture has its own colours, and is loaded aside
+			GBitmap? pictureAside = (this.parent.Var_3c62 != 0 && pictureFile != null && CustomAssets.HasReplacement(pictureFile)) ?
+				LoadAside(pictureFile) : null;
+
+			// the original has no picture of the wonders here, nor of the Palace and the spaceship's parts; the replacement pictures have
+			bool addedPicture = topicType == EncyclopediaTopicEnum.CityImprovement && (topicIndex <= 1 || topicIndex > 21) &&
+				pictureFile != null && CustomAssets.HasReplacement(pictureFile);
+
+			if (addedPicture)
+			{
+				pictureAside ??= LoadAside(pictureFile!);
+			}
+
+			if (topicType == EncyclopediaTopicEnum.GameConcept || (this.parent.Var_3c62 != 0 && pictureAside == null) ||
+				(topicType == EncyclopediaTopicEnum.CityImprovement && topicIndex > 24 && !addedPicture))
 			{
 				xPosition = 160;
 			}
@@ -392,15 +415,18 @@ namespace OpenCiv1
 			switch (topicType)
 			{
 				case EncyclopediaTopicEnum.TechnologyAdvance:
-					if (this.parent.Var_3c62 == 0)
+					if (this.parent.Var_3c62 == 0 || pictureAside != null)
 					{
 						int fileID = GetTechnologyAdvanceFileID(topicIndex);
 
-						// Instruction address 0x0000:0x0760, size: 5
-						this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(fileID / 9) + 1}.PIC", false);
+						if (pictureAside == null)
+						{
+							// Instruction address 0x0000:0x0760, size: 5
+							this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(fileID / 9) + 1}.PIC", false);
 
-						// Instruction address 0x0000:0x076c, size: 5
-						this.parent.CommonTools.ReadAndSetPalette("ICONPG1.PAL");
+							// Instruction address 0x0000:0x076c, size: 5
+							this.parent.CommonTools.ReadAndSetPalette("ICONPG1.PAL");
+						}
 
 						int pictureX = ((fileID % 3) * 111) + 1;
 						int pictureY = (((fileID % 9) / 3) * 69) + 1;
@@ -409,7 +435,7 @@ namespace OpenCiv1
 						{
 							// the paintings fill their squares to the edge (the original's leave some room there): a little less of
 							// them is shown, so that they touch neither the page's frame nor the text below
-							pictureRight = DrawEncyclopediaImage(pictureX + 4, pictureY + 3, 102, 61, 62, 42);
+							pictureRight = DrawEncyclopediaImage(pictureX + 4, pictureY + 3, 102, 61, 62, 42, pictureAside);
 						}
 						else
 						{
@@ -442,6 +468,16 @@ namespace OpenCiv1
 						// Instruction address 0x0000:0x099d, size: 5
 						this.parent.Graphics.FreeResource(bitmapID, "Encyclopedia");
 					}
+					else if ((topicIndex <= 1 || topicIndex > 21) && pictureAside != null)
+					{
+						int picture = GetAddedImprovementPicture(topicIndex);
+
+						pictureRight = DrawEncyclopediaImage(((picture % 3) * 111) + 5, (((picture % 9) / 3) * 69) + 4, 102, 61, 62, 42, pictureAside);
+					}
+					else if (pictureAside != null)
+					{
+						DrawAside(pictureAside, new GRectangle((((topicIndex - 2) >> 2) * 50) + 1, (((topicIndex - 2) & 0x3) * 50) + 1, 49, 49), 37, 17);
+					}
 
 					if (topicIndex > 24)
 					{
@@ -459,17 +495,20 @@ namespace OpenCiv1
 					break;
 
 				case EncyclopediaTopicEnum.UnitType:
-					if (this.parent.Var_3c62 == 0)
+					if (this.parent.Var_3c62 == 0 || pictureAside != null)
 					{
 						int fileID = GetUnitTypeFileID(topicIndex);
 
-						// Instruction address 0x0000:0x0a14, size: 5
-						this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(char)('A' + (fileID / 6))}.PIC", false);
+						if (pictureAside == null)
+						{
+							// Instruction address 0x0000:0x0a14, size: 5
+							this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(char)('A' + (fileID / 6))}.PIC", false);
 
-						// Instruction address 0x0000:0x0a20, size: 5
-						this.parent.CommonTools.ReadAndSetPalette("ICONPGA.PAL");
+							// Instruction address 0x0000:0x0a20, size: 5
+							this.parent.CommonTools.ReadAndSetPalette("ICONPGA.PAL");
+						}
 
-						pictureRight = DrawEncyclopediaImage(((fileID & 1) * 160) + 1, ((fileID % 6) >> 1) * 61, 158, 61, 88, 42);
+						pictureRight = DrawEncyclopediaImage(((fileID & 1) * 160) + 1, ((fileID % 6) >> 1) * 61, 158, 61, 88, 42, pictureAside);
 					}
 
 					// Instruction address 0x0000:0x0a87, size: 5
@@ -529,14 +568,25 @@ namespace OpenCiv1
 			string title = topicName.ToUpperInvariant();
 			int titleWidth = this.parent.DrawTools.GetStringWidth(title);
 			int titleX = xPosition;
+			int titleY = 20;
 
 			if (pictureRight > 0 && xPosition - (titleWidth / 2) < pictureRight + 3)
 			{
 				// a long title would run into the picture: it goes to the right, up to the page's frame, and if there is still too
 				// little room the picture makes way
 				int left = Math.Min(pictureRight + 3, 310 - titleWidth);
+				int lastSpace = title.LastIndexOf(' ');
 
-				if (left < pictureRight + 3)
+				if (left < pictureRight + 3 && addedPicture && lastSpace > 0)
+				{
+					// (the original has no picture on these pages, so the title may have two lines beside it)
+					this.parent.DrawTools.DrawCenteredStringToScreen0(title.Substring(0, lastSpace), xPosition, 10, 0);
+					title = title.Substring(lastSpace + 1);
+					titleY = 23;
+					left = xPosition - (this.parent.DrawTools.GetStringWidth(title) / 2);
+					titleWidth = this.parent.DrawTools.GetStringWidth(title);
+				}
+				else if (left < pictureRight + 3)
 				{
 					this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, left - 3, 8, pictureRight - left + 3, 78, (byte)colour);
 				}
@@ -544,7 +594,7 @@ namespace OpenCiv1
 				titleX = left + (titleWidth / 2);
 			}
 
-			this.parent.DrawTools.DrawCenteredStringToScreen0(title, titleX, 20, 0);
+			this.parent.DrawTools.DrawCenteredStringToScreen0(title, titleX, titleY, 0);
 
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 7;
 			
@@ -914,6 +964,14 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The place of an added picture (the original has none) in the ICONPGW files: the 21 wonders, the Palace, the three spaceship parts
+		/// </summary>
+		private static int GetAddedImprovementPicture(int topicIndex)
+		{
+			return (topicIndex > 24) ? topicIndex - 25 : (topicIndex <= 1) ? 21 : topicIndex;
+		}
+
+		/// <summary>
 		/// Gets file ID according to chosen topic
 		/// </summary>
 		/// <param name="topicIndex"></param>
@@ -986,7 +1044,7 @@ namespace OpenCiv1
 		/// <param name="xOffset"></param>
 		/// <param name="yOffset"></param>
 		/// <returns>Where the picture ends on the right</returns>
-		public int DrawEncyclopediaImage(int x, int y, int width, int height, int xOffset, int yOffset)
+		public int DrawEncyclopediaImage(int x, int y, int width, int height, int xOffset, int yOffset, GBitmap? pictureAside = null)
 		{
 			//this.oCPU.Log.EnterBlock($"F8_0000_16f7({x}, {y}, {width}, {height}, {xOffset}, {yOffset})");
 
@@ -1007,11 +1065,41 @@ namespace OpenCiv1
 				width = xOffset * 2;
 			}
 		
+			if (pictureAside != null)
+			{
+				DrawAside(pictureAside, new GRectangle(x, y, width, height), xOffset - (width / 2), yOffset - (height / 2));
+
+				return xOffset - (width / 2) + width;
+			}
+
 			// Instruction address 0x0000:0x1783, size: 5
 			this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle,
 				x, y, width, height, this.parent.Var_aa_Screen0_Rectangle, xOffset - (width / 2), yOffset - (height /2));
 
 			return xOffset - (width / 2) + width;
+		}
+
+		/// <summary>
+		/// A picture in a bitmap of its own: the screens and the colours stay as they are
+		/// </summary>
+		private static GBitmap LoadAside(string filename)
+		{
+			GBitmap picture = new();
+
+			picture.LoadPIC(OpenCiv1Game.ResourcePath + OpenCiv1Game.GetDOSFileName(filename), 0, 0, out _);
+
+			return picture;
+		}
+
+		/// <summary>
+		/// Draws a part of a picture loaded aside on the screen
+		/// </summary>
+		private void DrawAside(GBitmap picture, GRectangle part, int x, int y)
+		{
+			lock (OpenCiv1Game.KeyboardAndMouseLock)
+			{
+				this.parent.Graphics.Screens.GetValueByKey(0).DrawBitmap(x, y, picture, part, false);
+			}
 		}
 	}
 }

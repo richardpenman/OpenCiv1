@@ -215,18 +215,12 @@ You can also compile with CLI method:
 ## Current screenshots of the OpenCiv1 game
 
 <p align="center">
-<img src="src/Resources/Screenshots/Screenshot1.png" alt="Screenshot 1" width="400" />
-<img src="src/Resources/Screenshots/Screenshot2.png" alt="Screenshot 2" width="400" />
-<img src="src/Resources/Screenshots/Screenshot3.png" alt="Screenshot 3" width="400" />
-<img src="src/Resources/Screenshots/Screenshot4.png" alt="Screenshot 4" width="400" />
-<img src="src/Resources/Screenshots/Screenshot5.png" alt="Screenshot 5" width="400" />
-<img src="src/Resources/Screenshots/Screenshot6.png" alt="Screenshot 6" width="400" />
-<img src="src/Resources/Screenshots/Screenshot7.png" alt="Screenshot 7" width="400" />
-<img src="src/Resources/Screenshots/Screenshot8.png" alt="Screenshot 8" width="400" />
-<img src="src/Resources/Screenshots/Screenshot9.png" alt="Screenshot 9" width="400" />
-<img src="src/Resources/Screenshots/Screenshot10.png" alt="Screenshot 10" width="400" />
-<img src="src/Resources/Screenshots/Screenshot11.png" alt="Screenshot 11" width="400" />
-<img src="src/Resources/Screenshots/Screenshot12.png" alt="Screenshot 12" width="400" />
-<img src="src/Resources/Screenshots/Screenshot13.png" alt="Screenshot 13" width="400" />
-<img src="src/Resources/Screenshots/Screenshot14.png" alt="Screenshot 14" width="400" />
+<img src="Documentation/Screenshots/title.jpg" alt="Title screen" width="400" />
+<img src="Documentation/Screenshots/map-early.jpg" alt="The map of Earth in 2080 BC: the Zulus in southern Africa, with gold, gems, coal, game, horses, fish and an oasis; land out of sight is darker (fog of war)" width="400" />
+<img src="Documentation/Screenshots/map-coast.jpg" alt="Europe in 1700 AD, in another game: Roman cities with railroads, farms and mines" width="400" />
+<img src="Documentation/Screenshots/city-view.jpg" alt="City view: Rome in 1750 AD" width="400" />
+<img src="Documentation/Screenshots/city.jpg" alt="City screen" width="400" />
+<img src="Documentation/Screenshots/diplomacy.jpg" alt="A meeting with Ramesses of the Egyptians" width="400" />
+<img src="Documentation/Screenshots/discovery.jpg" alt="A discovery: the Wheel" width="400" />
+<img src="Documentation/Screenshots/palace.jpg" alt="The palace" width="400" />
 </p>

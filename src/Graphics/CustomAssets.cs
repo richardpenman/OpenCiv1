@@ -387,7 +387,11 @@ namespace OpenCiv1.Graphics
 				}
 
 				original.SetHiResPixels(hiPixels);
-				InvalidateFlatBlocks(original, !hasTransparency);
+				// (people are painted too, although they have no background: a plain grey suit is no flat colour of the game)
+				bool painted = Path.GetFileName(picPath).StartsWith("PEOPLE", StringComparison.OrdinalIgnoreCase) ||
+					Path.GetFileName(picPath).StartsWith("KING", StringComparison.OrdinalIgnoreCase);
+
+				InvalidateFlatBlocks(original, !hasTransparency || painted);
 			}
 #if BROWSER
 			Console.WriteLine($"OpenCiv1 picture {Path.GetFileName(replacementPath)}: decode {decodeTime} ms, resize {resizeTime - decodeTime} ms, palette {paletteTime - resizeTime} ms, hi-res {timing.ElapsedMilliseconds - paletteTime} ms");

@@ -234,6 +234,12 @@ namespace OpenCiv1
 			// (a report's is 1 pixel taller than its picture, as the original's)
 			int windowHeight = contentHeight + (windowFrame ? (reportStyle ? 1 : 6) : 0);
 
+			// (with more choices than fit beside the picture, the line that offers help must still be inside the frame)
+			if (reportStyle && helpOption)
+			{
+				windowHeight = Math.Max(windowHeight, (menuItems.Length * lineHeight) + 14);
+			}
+
 			// a box that reaches one edge of the screen, with space left on the other side, looks off center
 			if (x >= 16 && x + windowWidth >= this.parent.ScreenSize.Width - 2)
 			{
@@ -250,6 +256,8 @@ namespace OpenCiv1
 			int textColor;
 			int backgroundColor = 7;
 			int highlightColor = 22;
+			int selectedColor = 11;
+			bool isPaperPanel = false;
 
 			if (y == 139)
 			{
@@ -261,9 +269,31 @@ namespace OpenCiv1
 				// in this case we want for a background color to be as color on the screen
 				backgroundColor = this.parent.Graphics.F0_VGA_038c_GetPixel(0, x, y);
 				highlightColor = -1;
+
+				if (backgroundColor == PaperColor)
+				{
+					isPaperPanel = true;
+					selectedColor = SelectedPaperColor;
+				}
 			}
 
 			if (!windowFrame && (optionIndexes.Count > 0 || y == 139) &&
+				!IsPlainBackground(contentLeft - 2, contentTop - 1, maxLineWidth + 5, contentHeight, backgroundColor, highlightColor))
+			{
+				int panelColor = this.parent.Graphics.F0_VGA_038c_GetPixel(0, contentLeft - 1, contentTop - 1);
+
+				// a replacement picture with a plain panel of its own along the bottom, as the original's: dark text on it
+				isPaperPanel = y == 139 && panelColor == PaperColor && IsPlainBackground(contentLeft - 2, contentTop - 1, maxLineWidth + 5, contentHeight, panelColor, panelColor);
+
+				if (isPaperPanel)
+				{
+					backgroundColor = panelColor;
+					highlightColor = -1;
+					selectedColor = SelectedPaperColor;
+				}
+			}
+
+			if (!isPaperPanel && !windowFrame && (optionIndexes.Count > 0 || y == 139) &&
 				!IsPlainBackground(contentLeft - 2, contentTop - 1, maxLineWidth + 5, contentHeight, backgroundColor, highlightColor))
 			{
 				// The text is drawn straight on the picture, and the selected choice is shown by recoloring the picture's plain
@@ -274,7 +304,16 @@ namespace OpenCiv1
 				this.parent.DrawTools.FillRectangleWithDoubleShadow(contentLeft - 5, contentTop - 4, maxLineWidth + 11, contentHeight + 6, 7);
 			}
 
-			textColor = (backgroundColor == 15) ? 3 : 15;
+			// the bar of the selected choice, which on a picture's paper panel leaves the same space on both sides
+			int barLeft = contentLeft - 2;
+			int barWidth = maxLineWidth + 5;
+
+			if (isPaperPanel && y == 139)
+			{
+				barWidth = Math.Max(barWidth, 320 - (2 * barLeft));
+			}
+
+			textColor = isPaperPanel ? 1 : ((backgroundColor == 15) ? 3 : 15);
 
 			if (windowFrame)
 			{
@@ -289,9 +328,7 @@ namespace OpenCiv1
 						this.parent.Var_2f9e_MessageBoxStyle == MenuBoxReportTypeEnum.ForeignMinisterReport ||
 						this.parent.Var_2f9e_MessageBoxStyle == MenuBoxReportTypeEnum.ScienceAdvisorReport)
 					{
-						this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle,
-							40 + (40 * (int)this.parent.Var_2f9e_MessageBoxStyle), 140, 40, 60,
-							this.parent.Var_aa_Screen0_Rectangle, contentLeft - 45, contentTop - 3);
+						this.parent.DrawTools.DrawAdvisor((int)this.parent.Var_2f9e_MessageBoxStyle - 3, contentLeft - 45, contentTop - 3, -1, -1);
 					}
 					else
 					{
@@ -311,7 +348,8 @@ namespace OpenCiv1
 				GSize helpSize = this.parent.Graphics.GetDrawStringSize(this.parent.Var_aa_Screen0_Rectangle.FontID, helpText);
 
 				// Instruction address 0x2d05:0x0787, size: 5
-				this.parent.DrawTools.DrawStringToScreen0(helpText, contentLeft + contentWidth - helpSize.Width, contentTop + contentHeight - helpSize.Height, 10);
+				this.parent.DrawTools.DrawStringToScreen0(helpText, contentLeft + contentWidth - helpSize.Width,
+					Math.Min(contentTop + contentHeight, y + windowHeight - 1) - helpSize.Height, 10);
 
 				this.parent.Var_aa_Screen0_Rectangle.FontID = fontID;
 			}
@@ -345,7 +383,7 @@ namespace OpenCiv1
 
 				if (optionIndex == -1)
 				{
-					if (lineHeight > 9)
+					if (lineHeight > 9 && !isPaperPanel)
 					{
 						// Instruction address 0x2d05:0x08c6, size: 5
 						this.parent.DrawTools.DrawStringWithShadowToScreen0(menuItem, contentLeft, contentTop + (i * lineHeight) - ((i == 0) ? titleRaise : 0), (byte)textColor);
@@ -559,13 +597,13 @@ namespace OpenCiv1
 
 							// Instruction address 0x2d05:0x027c, size: 5
 							this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-								contentLeft - 2, contentTop + (oldLineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, 11, (byte)backgroundColor);
+								barLeft, contentTop + (oldLineIndex * lineHeight) - 1, barWidth, lineHeight, (byte)selectedColor, (byte)backgroundColor);
 
 							if (highlightColor != -1)
 							{
 								// Instruction address 0x2d05:0x02b2, size: 5
 								this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-									contentLeft - 2, contentTop + (oldLineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, 3, (byte)highlightColor);
+									barLeft, contentTop + (oldLineIndex * lineHeight) - 1, barWidth, lineHeight, 3, (byte)highlightColor);
 							}
 
 							WriteDisabledOption(oldSelectedOptionIndex, 3);
@@ -576,20 +614,20 @@ namespace OpenCiv1
 							int lineIndex = optionIndexes[selectedOptionIndex];
 
 							if (TestProbe.CheckLayout &&
-								!IsPlainBackground(contentLeft - 2, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, backgroundColor, highlightColor))
+								!IsPlainBackground(barLeft, contentTop + (lineIndex * lineHeight) - 1, barWidth, lineHeight, backgroundColor, highlightColor))
 							{
 								TestProbe.LayoutProblem($"the selected choice does not stand out from the others: '{menuItems[lineIndex].Trim()}'");
 							}
 
 							// Instruction address 0x2d05:0x02ee, size: 5
 							this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-								contentLeft - 2, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, (byte)backgroundColor, 11);
+								barLeft, contentTop + (lineIndex * lineHeight) - 1, barWidth, lineHeight, (byte)backgroundColor, (byte)selectedColor);
 
 							if (highlightColor != -1)
 							{
 								// Instruction address 0x2d05:0x0324, size: 5
 								this.parent.Graphics.F0_VGA_009a_ReplaceColor(this.parent.Var_aa_Screen0_Rectangle,
-									contentLeft - 2, contentTop + (lineIndex * lineHeight) - 1, maxLineWidth + 5, lineHeight, (byte)highlightColor, 3);
+									barLeft, contentTop + (lineIndex * lineHeight) - 1, barWidth, lineHeight, (byte)highlightColor, 3);
 							}
 
 							WriteDisabledOption(selectedOptionIndex, 8);
@@ -653,6 +691,39 @@ namespace OpenCiv1
 
 			return selectedChoice;
 		}
+
+		/// <summary>
+		/// A question with choices over the lower part of the screen, as under a leader: there is room for five of them. When there are
+		/// more, as the rivals in a game of 14 civilizations, they are shown four at a time, with a line that leads to the next ones
+		/// </summary>
+		/// <returns>The number of the choice, or -1</returns>
+		public int ShowInlineChoice(string question, IReadOnlyList<string> choices, int x, int y)
+		{
+			const int Room = 5;
+			const int PageSize = Room - 1;
+
+			if (this.parent.BotsOnly || choices.Count <= Room)
+				return ShowInlineDialog($"{question}\n {string.Join("\n ", choices)}\n", x, y);
+
+			int first = 0;
+
+			while (true)
+			{
+				int count = Math.Min(PageSize, choices.Count - first);
+				int answer = ShowInlineDialog($"{question}\n {string.Join("\n ", choices.Skip(first).Take(count))}\n More...\n", x, y);
+
+				if (answer != count)
+					return (answer == -1) ? -1 : first + answer;
+
+				first = (first + count < choices.Count) ? first + count : 0;
+			}
+		}
+
+		/// <summary>
+		/// The colors of the text panels in the replacement pictures (under a leader, for example): paper, and the ochre of the selected choice
+		/// </summary>
+		private const int PaperColor = PlayerPalette.Paper;
+		private const int SelectedPaperColor = 230;
 
 		/// <summary>
 		/// Is at least half of this part of the screen in one of the two colors that a selected choice recolors? If not, the

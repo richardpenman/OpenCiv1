@@ -39,14 +39,24 @@ namespace OpenCiv1
 			new(240, 60, 266, 114)};
 
 		/// <summary>
-		/// True if the game can show a city from the hill: only with the original game's pictures. Without them the city screen has no
-		/// View button, and what the view would announce is in the newspaper or an advisor's report, as with animations off.
+		/// True if the game can show a city from the hill: with the original game's pictures, or with the custom artwork for
+		/// CityPicture. Without them the city screen has no View button, and what the view would announce is in the newspaper.
 		/// </summary>
-		public static bool Available => OpenCiv1Game.ResourceExists("HILL.PIC") && !CustomAssets.HasReplacement("HILL.PIC");
+		public static bool Available => HasOriginalPictures || CityPicture.Available;
+
+		/// <summary>
+		/// True if the original game's pictures are there. Only they have the moving crowds (invaders, riots,
+		/// celebrations, the founding of a city); the custom artwork shows each as one still picture.
+		/// </summary>
+		public static bool HasOriginalPictures => OpenCiv1Game.ResourceExists("HILL.PIC") && !CustomAssets.HasReplacement("HILL.PIC");
+
+		private readonly CityPicture cityPicture;
+		private (int CityID, string? Message) cityEvent;
 
 		public CityView(OpenCiv1Game parent)
 		{
 			this.parent = parent;
+			this.cityPicture = new CityPicture(parent);
 		}
 
 		/// <summary>
@@ -65,6 +75,85 @@ namespace OpenCiv1
 		}
 		
 		/// <summary>
+		/// Shows the city as a picture of the custom artwork. With a new building (improvementID) first without it, then with it.
+		/// </summary>
+		private void ShowCityPicture(int cityID, int improvementID, string? message, CityPicture.Crowd crowd = CityPicture.Crowd.None)
+		{
+			string name = this.parent.Actions.F0_2459_08c6_GetCityName(cityID);
+			bool building = improvementID > 0;
+
+			this.parent.CommonTools.StopPaletteCycleSlots();
+
+			for (int step = building ? 0 : 1; step < 2; step++)
+			{
+				uint[]? pixels = this.cityPicture.Paint(cityID, name, (step == 0) ? improvementID : -1, crowd);
+
+				this.parent.DrawTools.FillRectangle(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, 0);
+
+				if (pixels != null)
+				{
+					lock (OpenCiv1Game.GraphicsLock)
+					{
+						this.parent.Graphics.Screens.GetValueByKey(1).SetHiResRegion(0, 0, 320, 200, pixels);
+					}
+				}
+
+				this.parent.Var_aa_Screen0_Rectangle.ScreenID = 1;
+				this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
+
+				if (string.IsNullOrEmpty(message))
+				{
+					string title = $"{name} ({this.parent.GameEngine.YearToString(this.parent.GameData.Year)})";
+
+					// (with a pale edge: a wonder may stand behind it)
+					for (int i = 0; i < 9; i++)
+					{
+						if (i != 4)
+							this.parent.DrawTools.DrawCenteredStringToScreen0(title, 159 + (i % 3), 3 + (i / 3), 15);
+					}
+
+					this.parent.DrawTools.DrawCenteredStringToScreen0(title, 160, 4, 0);
+				}
+				else
+				{
+					this.parent.Var_db38 = 1;
+					this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(message, 80, 8, true, false, true);
+				}
+
+				this.parent.Var_aa_Screen0_Rectangle.ScreenID = 0;
+				this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
+
+				if (building && step == 1)
+				{
+					this.parent.CommonTools.PlayTune(44, 0);
+					this.parent.Graphics.F0_VGA_06b7_DrawScreenToScreen0WithEffect(1);
+				}
+				else
+				{
+					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
+				}
+
+				if (step == 0)
+				{
+					this.parent.CommonTools.WaitTimer(60);
+				}
+			}
+
+			if (this.parent.kbhit() != 0)
+			{
+				this.parent.CommonTools.ClearKeyboardAndMouseEvents();
+			}
+			else
+			{
+				this.parent.Actions.F0_2459_0918_WaitForKeyPressOrMouseClick();
+			}
+
+			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 0);
+			this.parent.CommonTools.LoadAndApplyDefaultColorPalette();
+			this.parent.CommonTools.StartPaletteCycleSlots();
+		}
+
+		/// <summary>
 		/// Shows the city layout with buildings, streets, wonders, etc.
 		/// </summary>
 		/// <param name="cityID"></param>
@@ -72,6 +161,17 @@ namespace OpenCiv1
 		public void F19_0000_0000_ShowCityLayout(int cityID, int wonderID, string? message)
 		{
 			//this.oCPU.Log.EnterBlock($"F19_0000_0000({cityID}, {wonderID})");
+
+			if (!HasOriginalPictures)
+			{
+				// (an event is shown by the method of its crowd, which the game calls next)
+				if (wonderID == -2)
+					this.cityEvent = (cityID, message);
+				else
+					ShowCityPicture(cityID, wonderID, message, (wonderID == -3) ? CityPicture.Crowd.Settlers : CityPicture.Crowd.None);
+
+				return;
+			}
 
 			// function body
 			City city = this.parent.GameData.Cities[cityID];
@@ -912,6 +1012,14 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F19_0000_167b({playerID})");
 
 			// function body
+			if (!HasOriginalPictures)
+			{
+				ShowCityPicture(this.cityEvent.CityID, -1, this.cityEvent.Message,
+					!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Gunpowder) ? CityPicture.Crowd.Spearmen :
+					!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Automobile) ? CityPicture.Crowd.Musketeers : CityPicture.Crowd.ModernSoldiers);
+				return;
+			}
+
 			// Instruction address 0x0000:0x1682, size: 5
 			this.parent.CommonTools.StopPaletteCycleSlots();
 
@@ -1010,6 +1118,12 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F19_0000_18c1_CivilDisorderAnimation()");
 
 			// function body
+			if (!HasOriginalPictures)
+			{
+				ShowCityPicture(this.cityEvent.CityID, -1, this.cityEvent.Message, CityPicture.Crowd.Rioters);
+				return;
+			}
+
 			int[] bitmaps = new int[10];
 
 			// Instruction address 0x0000:0x18c8, size: 5
@@ -1099,6 +1213,12 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F19_0000_1ae1()");
 
 			// function body
+			if (!HasOriginalPictures)
+			{
+				ShowCityPicture(this.cityEvent.CityID, -1, this.cityEvent.Message, CityPicture.Crowd.Revellers);
+				return;
+			}
+
 			// Instruction address 0x0000:0x1ae8, size: 5
 			this.parent.CommonTools.StopPaletteCycleSlots();
 

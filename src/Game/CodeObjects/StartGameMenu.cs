@@ -1194,8 +1194,7 @@ namespace OpenCiv1
 				for (int i = 0; i < 4; i++)
 				{
 					// Instruction address 0x0000:0x1cbb, size: 5
-					this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19e8_Screen2_Rectangle, (40 * i) + 160, 140, 40, 60,
-						this.parent.Var_aa_Screen0_Rectangle, (80 * i) + 20, 118);
+					this.parent.DrawTools.DrawAdvisor(i, (80 * i) + 20, 118, 15, 7);
 
 					// Instruction address 0x0000:0x1c7c, size: 5
 					this.parent.DrawTools.DrawCenteredStringToScreen0(this.parent.Array_2fac[i].Substring(0, this.parent.Array_2fac[i].Length - 1), 

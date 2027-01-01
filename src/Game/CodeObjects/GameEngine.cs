@@ -2667,14 +2667,19 @@ namespace OpenCiv1
 						}
 						else
 						{
-							if (researchFieldCount != 0 && CustomAssets.HasReplacement("DISCOVR2.PIC"))
+							// a replacement picture with a pale wall on the right: dark letters on it, and below them a display that holds the discovery's picture
+							bool onPaleWall = CustomAssets.HasReplacement((researchFieldCount == 0) ? "DISCOVR1.PIC" : "DISCOVR2.PIC") &&
+								IsScreenBright(136, 28, 180, 42);
+
+							if (onPaleWall)
 							{
-								// the replacement picture has no whiteboard: the text is dark, on the pale wall along its top
 								string[] lines = discoveryText.TrimEnd().Split('\n');
+
+								this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
 
 								for (int i = 0; i < lines.Length; i++)
 								{
-									this.parent.DrawTools.DrawCenteredStringToScreen0(lines[i], 160, 4 + (i * 10), 0);
+									this.parent.DrawTools.DrawStringToScreen0(lines[i], 136, 28 + (i * 14), 0);
 								}
 							}
 							else
@@ -2696,7 +2701,7 @@ namespace OpenCiv1
 							this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(researchFileID / 9 + 1)}.PIC", false);
 
 							this.parent.Encyclopedia.DrawEncyclopediaImage(
-								((researchFileID % 3) * 111) + 1, (((researchFileID % 9) / 3) * 69) + 1, 110, 68, 174, (researchFieldCount != 0 ? 87 : 96));
+								((researchFileID % 3) * 111) + 1, (((researchFileID % 9) / 3) * 69) + 1, 110, 68, onPaleWall ? 226 : 174, onPaleWall ? 122 : ((researchFieldCount != 0) ? 87 : 96));
 
 							byte[] palette; // 0xc1d6
 							byte[] palette1; // 0xc5be
@@ -3078,6 +3083,28 @@ namespace OpenCiv1
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// True if this part of the screen is bright, so that dark text is easier to read there than light text
+		/// </summary>
+		private bool IsScreenBright(int x, int y, int width, int height)
+		{
+			int total = 0;
+			int count = 0;
+
+			for (int i = 0; i < height; i += 4)
+			{
+				for (int j = 0; j < width; j += 4)
+				{
+					Color color = this.parent.Graphics.GetPaletteColor(this.parent.Graphics.F0_VGA_038c_GetPixel(0, x + j, y + i));
+
+					total += (color.R * 3) + (color.G * 6) + color.B;
+					count++;
+				}
+			}
+
+			return total / (count * 10) >= 128;
 		}
 
 		/// <summary>
