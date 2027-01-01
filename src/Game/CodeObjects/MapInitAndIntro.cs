@@ -158,6 +158,66 @@ namespace OpenCiv1
 			}
 		}
 
+		/// <summary>
+		/// A walk of up to 64 steps from a random place, three squares of land at each step (0x0000:0x0988). It ends near the edge
+		/// of the map, so no land crosses the seam
+		/// </summary>
+		private bool[,] CreateLandCloud(MT19937 rng)
+		{
+			bool[,] cloud = new bool[80, 50];
+			int x = rng.Next(72) + 4;
+			int y = rng.Next(34) + 8;
+			int steps = rng.Next(64) + 1;
+
+			do
+			{
+				cloud[x, y] = true;
+				cloud[x + 1, y] = true;
+				cloud[x, y + 1] = true;
+
+				GPoint direction = this.parent.MoveDirections[(rng.Next(4) * 2) + 1];
+				x += direction.X;
+				y += direction.Y;
+				steps--;
+			}
+			while (steps > 0 && x > 2 && x < 77 && y > 2 && y < 46);
+
+			return cloud;
+		}
+
+		/// <summary>
+		/// Where land, or sea, touches only at a corner, the squares between become land (0x0000:0x00c4)
+		/// </summary>
+		private void JoinDiagonalLand(int[,] heights)
+		{
+			for (int i = 1; i < 79; i++)
+			{
+				for (int j = 1; j < 49; j++)
+				{
+					bool corner = heights[i, j] != 0;
+					bool right = heights[i + 1, j] != 0;
+					bool below = heights[i, j + 1] != 0;
+					bool opposite = heights[i + 1, j + 1] != 0;
+
+					if (corner == opposite && right == below && corner != right)
+					{
+						heights[i + 1, j] = 1;
+						heights[i, j + 1] = 1;
+						heights[i + 1, j + 1] = 1;
+
+						// look again from one square back, as this may have made another corner
+						if (i != 0)
+							i--;
+
+						if (j != 0)
+							j--;
+					}
+				}
+
+				AdvanceAnimation();
+			}
+		}
+
 		private void BuildNewMap()
 		{
 			MT19937 rng = new MT19937(this.parent.GameData.RandomSeed);
@@ -169,132 +229,55 @@ namespace OpenCiv1
 
 				int totalCellCount = this.parent.Var_7ef6_PlanetLandMass * 320 + 640;
 
+				// how many clouds of land lie on a square: one is flat land, two are hills, more are mountains
+				int[,] heights = new int[80, 50];
+
 				for (int i = 0; i < totalCellCount;)
 				{
-					int cloudCellCount = 0;
-					bool[,] cloud = new bool[80, 50];
+					bool[,] cloud = CreateLandCloud(rng);
 
-					for (int j = 0; j < 80; j++)
-					{
-						for (int k = 0; k < 50; k++)
-						{
-							cloud[j, k] = false;
-						}
-					}
-
-					int x = rng.Next(72) + 4;
-					int y = rng.Next(34) + 8;
-					int cloudSize = rng.Next(64) + 1;
-
-					do
-					{
-						int x1 = this.map.AdjustXPosition(x + 1);
-						int xm1 = this.map.AdjustXPosition(x - 1);
-
-						cloud[x, y] = true;
-						cloud[x, y - 1] = true;
-						cloud[x1, y] = true;
-						cloud[x, y + 1] = true;
-						cloud[xm1, y] = true;
-
-						switch (rng.Next(4))
-						{
-							case 0:
-								x += 0;
-								y -= 1;
-								break;
-
-							case 1:
-								x += 1;
-								y += 0;
-								break;
-
-							case 2:
-								x += 0;
-								y += 1;
-								break;
-
-							case 3:
-								x -= 1;
-								y += 0;
-								break;
-						}
-
-						x = map.AdjustXPosition(x);
-
-						cloudSize--;
-
-					} while (cloudSize > 0 && y > 4 && y < 45);
-
-					// Copy the map cloud to actual map
 					for (int j = 0; j < 80; j++)
 					{
 						for (int k = 0; k < 50; k++)
 						{
 							if (cloud[j, k])
 							{
-								// Are continents on map overlapping?
-								switch (this.map.GetTerrainType(j, k))
-								{
-									case TerrainTypeEnum.Water:
-										this.map.SetTerrainType(j, k, TerrainTypeEnum.Plains);
-										break;
-
-									case TerrainTypeEnum.Plains:
-										this.map.SetTerrainType(j, k, TerrainTypeEnum.Hills);
-										break;
-
-									case TerrainTypeEnum.Hills:
-										this.map.SetTerrainType(j, k, TerrainTypeEnum.Mountains);
-										break;
-								}
-
-								cloudCellCount++;
+								heights[j, k]++;
+								i++;
 							}
 						}
 					}
-
-					i += cloudCellCount;
 
 					AdvanceAnimation();
 				}
 
-				/*for (int i = 0; i < 80; i++)
+				// the two outermost rows and columns are sea (0x0000:0x009f)
+				for (int i = 0; i < 80; i++)
 				{
-					for (int j = 1; j < 49; j++)
+					for (int j = 0; j < 50; j++)
 					{
-						int edges = 0;
+						if (i < 2 || i > 77 || j < 2 || j > 47)
+							heights[i, j] = 0;
+					}
+				}
 
-						edges |= (this.oParent.Graphics.F0_VGA_038c_GetPixel(1, i, j) != 0) ? 0x1 : 0;
-						edges |= (this.oParent.Graphics.F0_VGA_038c_GetPixel(1, i + 1, j) != 0) ? 0x2 : 0;
-						edges |= (this.oParent.Graphics.F0_VGA_038c_GetPixel(1, i, j + 1) != 0) ? 0x4 : 0;
-						edges |= (this.oParent.Graphics.F0_VGA_038c_GetPixel(1, i + 1, j + 1) != 0) ? 0x8 : 0;
+				JoinDiagonalLand(heights);
 
-						if (edges == 0x6 || edges == 0x9)
+				for (int i = 0; i < 80; i++)
+				{
+					for (int j = 0; j < 50; j++)
+					{
+						if (heights[i, j] > 0)
 						{
-							// Instruction address 0x0000:0x0157, size: 5
-							this.oParent.Graphics.F0_VGA_0550_SetPixel(1, i + 1, j, 1);
-
-							// Instruction address 0x0000:0x016c, size: 5
-							this.oParent.Graphics.F0_VGA_0550_SetPixel(1, i, j + 1, 1);
-
-							// Instruction address 0x0000:0x017b, size: 5
-							this.oParent.Graphics.F0_VGA_0550_SetPixel(1, i + 1, j + 1, 1);
-
-							if (i != 0)
+							this.map.SetTerrainType(i, j, heights[i, j] switch
 							{
-								i--;
-							}
-
-							if (j != 0)
-							{
-								j--;
-							}
+								1 => TerrainTypeEnum.Plains,
+								2 => TerrainTypeEnum.Hills,
+								_ => TerrainTypeEnum.Mountains
+							});
 						}
 					}
-
-					F7_0000_17cf_AdvanceAnimation();
-				}*/
+				}
 				#endregion
 
 				#region Stage 2 - Add map details according to temperature

@@ -119,5 +119,42 @@ namespace OpenCiv1.Tests
 			Assert.Equal((11, 5, 1), (cell.X, cell.Y, cell.BitmapIndex));
 			Assert.Equal(67, TestGame.Game.GameData.SpaceshipCells.Length);
 		}
+
+		/// <summary>The land of a new world keeps two columns away from the map's edge, and fills about as much as the player asked for</summary>
+		[Theory]
+		[InlineData(0)]
+		[InlineData(1)]
+		[InlineData(2)]
+		public void NewWorldsHaveTheOriginalsLand(int landMass)
+		{
+			for (int seed = 1; seed <= 8; seed++)
+			{
+				OpenCiv1Game game = new OpenCiv1Game(null!) { BotsOnly = true };
+				game.Graphics.AllocateScreen(2);
+				game.GameData.RandomSeed = (ushort)(seed * 1000);
+				game.Var_7ef6_PlanetLandMass = landMass;
+				(game.Var_7ef8_PlanetTemperature, game.Var_7efa_PlanetClimate, game.Var_7efc_PlanetAge) = (1, 1, 1);
+				game.MapInitAndIntro.MakeMap();
+
+				int land = 0;
+
+				for (int y = 2; y < 48; y++)
+				{
+					for (int x = 0; x < 80; x++)
+					{
+						bool isLand = game.MapManagement.GetTerrainType(x, y) != TerrainTypeEnum.Water;
+						Assert.False(isLand && (x < 2 || x > 77), $"land at {x}, {y} of world {seed}");
+						land += isLand ? 1 : 0;
+					}
+				}
+
+				// (clouds of land overlap, so there is less land than was drawn)
+				Assert.InRange(land, (320 * landMass + 640) / 2, (320 * landMass + 640) * 13 / 10);
+
+				if (Environment.GetEnvironmentVariable("WORLDS") is string folder)
+					File.WriteAllLines(Path.Combine(folder, $"{landMass}-{seed}.txt"), Enumerable.Range(0, 50).Select(y =>
+						string.Concat(Enumerable.Range(0, 80).Select(x => (char)('A' + (int)game.MapManagement.GetTerrainType(x, y))))));
+			}
+		}
 	}
 }
