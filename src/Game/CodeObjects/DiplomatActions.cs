@@ -61,10 +61,12 @@ namespace OpenCiv1
 				}
 				else
 				{
-					// !!! To Do: The default AI action is to Steal Technology, but we will need to expand that later
-					selectedAction = 2; // + this.oParent.CAPI.RNG.Next(2);
+					// a computer player's diplomat steals a technology, or sabotages when there is none to steal (below);
+					// at peace with the player it does nothing in the player's cities (0x0000:0x010c)
+					selectedAction = 2;
 
-					if (barbariansInvolved || this.parent.GameData.Players[diplomatPlayerID].Diplomacy[cityPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
+					if (cityPlayerID == this.parent.GameData.HumanPlayerID &&
+						this.parent.GameData.Players[cityPlayerID].Diplomacy[diplomatPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
 					{
 						// Instruction address 0x0000:0x0141, size: 5
 						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
@@ -95,55 +97,56 @@ namespace OpenCiv1
 						return;
 
 					case 2:
+						if (diplomatPlayerID == this.parent.GameData.HumanPlayerID)
+						{
+							// (the menu does not offer this when a technology was stolen here before)
+							if (this.parent.AttackActions.F0_29f3_0c9e_ConfirmAttackAction(cityPlayerID) == -1)
+								return;
+
+							// Instruction address 0x0000:0x01c6, size: 5
+							this.parent.Diplomacy.F0_2517_0aa1_ClearDiplomacyFlags(diplomatPlayerID, cityPlayerID, DiplomacyFlagsEnum.Peace);
+						}
+
 						if (!barbariansInvolved && (this.parent.GameData.Cities[destinationCityID].Status & CityStatusEnum.TechnologyStolen) == CityStatusEnum.None)
 						{
-							if (diplomatPlayerID != this.parent.GameData.HumanPlayerID || this.parent.AttackActions.F0_29f3_0c9e_ConfirmAttackAction(cityPlayerID) != -1)
+							int technologyIndex = this.parent.GameRNG.Next(72);
+
+							for (int i = 0; i < 72; i++)
 							{
-								// Instruction address 0x0000:0x01c6, size: 5
-								this.parent.Diplomacy.F0_2517_0aa1_ClearDiplomacyFlags(diplomatPlayerID, cityPlayerID, DiplomacyFlagsEnum.Peace);
+								TechnologyAdvanceEnum selectedTechnology = (TechnologyAdvanceEnum)((technologyIndex + i) % 72);
 
-								if (diplomatPlayerID != 0)
+								if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(cityPlayerID, selectedTechnology) &&
+									!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(diplomatPlayerID, selectedTechnology))
 								{
-									int technologyIndex = this.parent.GameRNG.Next(72);
+									// Instruction address 0x0000:0x0249, size: 5
+									this.parent.GameEngine.F0_1ade_1d2e_ResearchFinished(diplomatPlayerID, cityPlayerID, selectedTechnology);
 
-									for (int i = 0; i < 72; i++)
-									{
-										TechnologyAdvanceEnum selectedTechnology = (TechnologyAdvanceEnum)((technologyIndex + i) % 72);
+									this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.SpiesReport;
 
-										if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(cityPlayerID, selectedTechnology) &&
-											!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(diplomatPlayerID, selectedTechnology))
-										{
-											// Instruction address 0x0000:0x0249, size: 5
-											this.parent.GameEngine.F0_1ade_1d2e_ResearchFinished(diplomatPlayerID, cityPlayerID, selectedTechnology);
+									// Instruction address 0x0000:0x02ab, size: 5
+									this.parent.MenuBoxDialog.ShowDialog(
+										$"{this.parent.GameData.Players[diplomatPlayerID].Nation} steal\n" +
+										$"{this.parent.GameData.TechnologyAdvances[(int)selectedTechnology].Name}.\n", 80, 80);
 
-											this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.SpiesReport;
+									this.parent.GameData.Cities[destinationCityID].Status |= CityStatusEnum.TechnologyStolen;
 
-											// Instruction address 0x0000:0x02ab, size: 5
-											this.parent.MenuBoxDialog.ShowDialog(
-												$"{this.parent.GameData.Players[diplomatPlayerID].Nation} steal\n" +
-												$"{this.parent.GameData.TechnologyAdvances[(int)selectedTechnology].Name}.\n", 80, 80);
+									// Instruction address 0x0000:0x0141, size: 5
+									this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
 
-											// !!! why are we creating a free City Wall in a destination city?
-											this.parent.GameData.Cities[destinationCityID].Status |= CityStatusEnum.TechnologyStolen;
-
-											// Instruction address 0x0000:0x0141, size: 5
-											this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
-
-											return;
-										}
-									}
-								}
-
-								barbariansInvolved = true;
-
-								if (diplomatPlayerID == this.parent.GameData.HumanPlayerID)
-								{
-									// Instruction address 0x0000:0x0393, size: 5
-									this.parent.MenuBoxDialog.ShowDialog("No new technology found.", 80, 80);
+									return;
 								}
 							}
 						}
-						break;
+
+						if (diplomatPlayerID == this.parent.GameData.HumanPlayerID)
+						{
+							// Instruction address 0x0000:0x0393, size: 5
+							this.parent.MenuBoxDialog.ShowDialog("No new technology found.", 80, 80);
+							return;
+						}
+
+						// nothing to steal: the computer player's diplomat sabotages instead (0x0000:0x02ca)
+						goto case 3;
 
 					case 3:
 						if (this.parent.GameRNG.Next(2) != 0 || this.parent.GameData.Cities[destinationCityID].ShieldsCount == 0)
@@ -306,14 +309,16 @@ namespace OpenCiv1
 					actionCost /= 2;
 				}
 
-				if (this.parent.GameData.Players[diplomatPlayerID].Coins >= actionCost)
+				// a computer player pays at most half its money; the player is told the price also when it is too high (0x0000:0x06b8)
+				if (diplomatPlayerID == this.parent.GameData.HumanPlayerID || this.parent.GameData.Players[diplomatPlayerID].Coins / 2 >= actionCost)
 				{
 					if (diplomatPlayerID == this.parent.GameData.HumanPlayerID)
 					{
 						if (this.parent.MenuBoxDialog.ShowDialog($"{this.parent.GameData.Players[destinationPlayerID].Nationality} " +
 							$"{this.parent.GameData.Units[(int)this.parent.GameData.Players[destinationPlayerID].Units[destinationUnitID].UnitType].Name}\n" +
 							$"will desert for {actionCost} coins.\nOur treasury currently contains {this.parent.GameData.Players[diplomatPlayerID].Coins} coins.\n" +
-							$"{((this.parent.GameData.Players[diplomatPlayerID].Coins >= actionCost) ? " Cancel action\n Bribe unit\n" : "")}", 100, 80) != 1)
+							$"{((this.parent.GameData.Players[diplomatPlayerID].Coins >= actionCost) ? " Cancel action\n Bribe unit\n" : "")}", 100, 80) != 1 ||
+							this.parent.GameData.Players[diplomatPlayerID].Coins < actionCost)
 							return;
 					}
 
