@@ -1640,6 +1640,22 @@ namespace OpenCiv1
 			}
 		}
 
+		/// <summary>
+		/// Makes the unexplored square x, y black again, at this place on the screen, where something was drawn on it
+		/// </summary>
+		public void DrawUnexploredSquare(int x, int y, GPoint screen)
+		{
+			lock (OpenCiv1Game.GraphicsLock)
+			{
+				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, screen.X, screen.Y, 16, 16, 0);
+
+				if (this.bannerSquares.Count > 0 && !this.HidesBanners)
+				{
+					RedrawBannersOver(x, y);
+				}
+			}
+		}
+
 		private void DrawCellWithUnitPieces(int x, int y)
 		{
 			// this.oCPU.Log.EnterBlock($"F0_2aea_11d4({x}, {y})");
@@ -2237,6 +2253,12 @@ namespace OpenCiv1
 
 			return -1;
 		}
+
+		/// <summary>
+		/// True if the human player has explored the square (in debug mode all are shown)
+		/// </summary>
+		public bool IsExplored(int x, int y) => this.parent.GlobalPreferences.Debug.DebugMode ||
+			(this.parent.GameData.MapVisibility[x, y] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0;
 
 		/// <summary>
 		/// Checks if this map cell has special resource available at specified coordinates

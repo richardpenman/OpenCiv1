@@ -180,7 +180,10 @@ namespace OpenCiv1
 		{
 			foreach (GPoint square in this.drawnOn)
 			{
-				this.parent.MapManagement.F0_2aea_11d4_DrawCellWithUnit(square.X, square.Y);
+				if (this.parent.MapManagement.IsExplored(square.X, square.Y))
+					this.parent.MapManagement.F0_2aea_11d4_DrawCellWithUnit(square.X, square.Y);
+				else if (OnScreen(square) is GPoint at)
+					this.parent.MapManagement.DrawUnexploredSquare(square.X, square.Y, at);
 			}
 
 			this.drawnOn.Clear();

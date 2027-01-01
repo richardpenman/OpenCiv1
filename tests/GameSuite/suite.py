@@ -1034,6 +1034,30 @@ def test_goto(game):
 	game.snap('goto under way')
 
 
+def test_goto_unexplored(game):
+	"""A square that is not explored stays black after the mark of a GoTo to it has gone."""
+	game.open()
+	game.start(earth=True, tribe='American')
+	game.dismiss_notes()
+	game.key('g')
+	game.wait('the choice of a destination', lambda s: s.get('goTo') >= 0, 10)
+	scale = None
+	for dx, dy in ((-2, 0), (0, 2), (2, -2), (-4, -2)):     # (the land around the unit is explored one square far)
+		x, y = 80 + 16 * (7 + dx), 8 + 16 * (6 + dy)
+		for where, marked in (((x + 8, y + 8), True), ((40, 150), False)):
+			game.move(*where)
+			game.settle(limit=10)
+			view = player_view(game)
+			if view is None:
+				return
+			scale = view.height / 200
+			left = (view.width - (320 * scale)) / 2
+			square = view.crop((round(left + x * scale), round(y * scale), round(left + (x + 16) * scale), round((y + 16) * scale)))
+			if (square.getbbox() is not None) != marked:
+				raise Failure('the mark on an unexplored square is not shown' if marked else 'an unexplored square shows after the mark has gone')
+	game.key('Escape')
+
+
 def test_unit_badges(game):
 	"""What units are doing shows on the map: at work (R, I, M, F, P), fortifying (F), fortified and on sentry."""
 	game.open()
@@ -2336,6 +2360,7 @@ TESTS = {
 	'whole-map': test_whole_map,
 	'disabled-choices': test_disabled_choices,
 	'goto': test_goto,
+	'goto-unexplored': test_goto_unexplored,
 	'unit-badges': test_unit_badges,
 	'save-load': test_save_load,
 	'load-while-playing': test_load_while_playing,

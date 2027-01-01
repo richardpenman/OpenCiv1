@@ -96,7 +96,7 @@ jobs:
         run: dotnet build tests/ScreenRunner -c Debug
       - name: Headless Chromium
         run: |
-          python3 -m pip install --user playwright
+          python3 -m pip install --user playwright pillow
           python3 -m playwright install --with-deps chromium
       - name: Compare the browser with the desktop
         timeout-minutes: 60
