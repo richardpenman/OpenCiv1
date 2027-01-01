@@ -176,10 +176,10 @@ namespace OpenCiv1
 				{
 					bool local_16 = false;
 
-					if ((local_24 == 0 && (this.parent.GameData.Units[(int)unit2Type].AttackStrength > 4 ||
-							this.parent.GameData.Units[(int)unit2Type].DefenseStrength > 2)) ||
-						this.parent.GameData.Units[(int)unit1Type].AttackStrength > 4 ||
-						this.parent.GameData.Units[(int)unit1Type].DefenseStrength > 2)
+					// (the winner decides between the small and the large battle sound)
+					UnitDefinition winner = this.parent.GameData.Units[(int)((local_24 != 0) ? unit1Type : unit2Type)];
+
+					if (winner.AttackStrength > 4 || winner.DefenseStrength > 2)
 					{
 						local_16 = true;
 					}

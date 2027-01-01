@@ -632,6 +632,8 @@ namespace OpenCiv1
 					{
 						unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 						unit.GoToNextDirection = -1;
+						// (no way there: the unit waits for an order, or the 'r' above would have it build a road)
+						command = -1;
 					}
 					else
 					{
@@ -697,7 +699,7 @@ namespace OpenCiv1
 					if (unit == null || unitID >= 128) break;
 
 					if (!this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.City) &&
-						unit.UnitType != UnitTypeEnum.Fighter)
+						unit.UnitType != UnitTypeEnum.Fighter && unit.UnitType < UnitTypeEnum.Diplomat)
 					{
 						// Instruction address 0x1403:0x0df1, size: 5
 						int cityID = this.parent.MapManagement.FindNearestCity(unit.Position.X, unit.Position.Y);
@@ -2405,7 +2407,6 @@ namespace OpenCiv1
 					}
 
 					if (newTerrainType == TerrainTypeEnum.Water &&
-						this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Air &&
 						this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Water)
 					{
 						// Instruction address 0x1403:0x30f6, size: 5

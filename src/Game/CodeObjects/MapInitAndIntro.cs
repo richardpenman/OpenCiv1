@@ -549,7 +549,7 @@ namespace OpenCiv1
 				int riverCellCount = 0;
 				TerrainTypeEnum[,] mapCopy = new TerrainTypeEnum[80, 50];
 
-				for (int i = 0; i < 256 && riverCellCount <= riverValue; i++)
+				for (int i = 0; i < 256 && riverCellCount < riverValue; i++)
 				{
 					int riverStepCount = 0;
 					int riverX;

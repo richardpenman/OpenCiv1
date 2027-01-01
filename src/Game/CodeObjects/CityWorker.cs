@@ -956,6 +956,10 @@ namespace OpenCiv1
 								newProductionID = -1;
 							}
 
+							// (the original keeps this in the same place as the city's shields, and looks at it below: -1, the city has it
+							// already or the wonder is taken, lets a city that chooses for itself choose something else)
+							newShields = newProductionID;
+
 							if (newProductionID != -1)
 							{
 								if (newProductionID == 41)
@@ -2528,7 +2532,10 @@ namespace OpenCiv1
 											this.parent.GameData.GetImprovementType(-city.CurrentProductionID).Name)} is {costToComplete} coins" +
 										$"\nOur treasury has {this.parent.GameData.Players[this.Var_6548_PlayerID].Coins} coins.\n";
 
-								if ((city.Status & CityStatusEnum.CivilDisorder) != CityStatusEnum.None)
+								// (a city in disorder builds no units, but the building that may calm it can be bought: 0x1d12:0x4dbe)
+								bool refusesUnits = city.CurrentProductionID >= 0 && (city.Status & CityStatusEnum.CivilDisorder) != CityStatusEnum.None;
+
+								if (refusesUnits)
 								{
 									completeProductionText += "CIVIL DISORDER\n";
 								}
@@ -2539,11 +2546,11 @@ namespace OpenCiv1
 
 								this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
 
-								// (the cost is shown also when the treasury has too little, and that the city is in disorder: then there is no choice)
+								// (the cost is shown also when the treasury has too little, and that a city in disorder builds no units: then there is no choice)
 								// Instruction address 0x1d12:0x4e32, size: 5
 								int answer = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(completeProductionText, 100, 80, true, false, true);
 
-								if (answer == 0 && (city.Status & CityStatusEnum.CivilDisorder) == CityStatusEnum.None &&
+								if (answer == 0 && !refusesUnits &&
 									this.parent.GameData.Players[this.Var_6548_PlayerID].Coins >= costToComplete)
 								{
 									city.ShieldsCount = (short)(itemShieldCost * 10);

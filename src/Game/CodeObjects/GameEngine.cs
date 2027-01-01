@@ -8,7 +8,6 @@ namespace OpenCiv1
 	{
 		private OpenCiv1Game parent;
 
-		private bool populationHighRange = false;
 		private int nextPopulationThreshold = 1;
 
 		public GameEngine(OpenCiv1Game parent)
@@ -21,7 +20,6 @@ namespace OpenCiv1
 		/// </summary>
 		public void ForgetGame()
 		{
-			this.populationHighRange = false;
 			this.nextPopulationThreshold = 1;
 			this.parent.Var_b884 = 0;
 			this.parent.Var_d76a_EarthMap = false;
@@ -507,14 +505,14 @@ namespace OpenCiv1
 				return;
 			}
 
-			if (this.parent.GameData.Year >= 2080 - (20 * this.parent.GameData.DifficultyLevel))
+			if (this.parent.GameData.Year == 2080 - (20 * this.parent.GameData.DifficultyLevel))
 			{
 				this.parent.News.F21_0000_0000_ShowNews(-1,
 					$"{this.parent.Array_19b2_GovernmentTypeNames[(int)humanPlayer.GovernmentType]} {humanPlayer.Name}\nplans retirement\nin 20 years.\n");
 			}
 
 			if (playerIDSpaceVictory != -1 || this.parent.Var_b884 != 0 ||
-				this.parent.GameData.Year >= 2100 - (20 * this.parent.GameData.DifficultyLevel))
+				this.parent.GameData.Year == 2100 - (20 * this.parent.GameData.DifficultyLevel))
 			{
 				// (as the original: the game's end told without '*** GAME OVER ***', which it puts in the paper's text and then
 				// writes the story over)
@@ -539,7 +537,7 @@ namespace OpenCiv1
 						$"{this.parent.GameData.Players[playerIDSpaceVictory].Nationality} spaceship\narrives at Alpha Centauri.\n");
 				}
 
-				if (this.parent.GameData.Year >= 2100 - (20 * this.parent.GameData.DifficultyLevel))
+				if (this.parent.GameData.Year == 2100 - (20 * this.parent.GameData.DifficultyLevel))
 				{
 					// Instruction address 0x1238:0x0816, size: 5
 					this.parent.CommonTools.PlayTune(this.parent.GameData.Nations[humanPlayer.NationalityID].LongTune, 3);
@@ -704,12 +702,12 @@ namespace OpenCiv1
 
 							this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.TravelersReport;
 
-							if (this.parent.GameData.GetFirstDiscoverer(35) != 0)
+							if (this.parent.GameData.GetFirstDiscoverer(TechnologyAdvanceEnum.Industrialization) != 0)
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
 									$"Guerrilla uprising\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
 							}
-							else if (this.parent.GameData.GetFirstDiscoverer(68) != 0)
+							else if (this.parent.GameData.GetFirstDiscoverer(TechnologyAdvanceEnum.Gunpowder) != 0)
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
 									$"Native unrest\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
@@ -941,10 +939,10 @@ namespace OpenCiv1
 			}
 			else
 			{
-				if (!this.populationHighRange || this.nextPopulationThreshold * 100 < populationCount)
+				// (from a million on the count runs on from 9, so the first million is told too)
+				if ((this.nextPopulationThreshold - 9) * 100 < populationCount)
 				{
-					this.nextPopulationThreshold = populationCount / 100;
-					this.populationHighRange = true;
+					this.nextPopulationThreshold = (populationCount / 100) + 9;
 				}
 			}
 
@@ -2175,9 +2173,8 @@ namespace OpenCiv1
 						{
 							int buildScore = 999;
 							bool currentBuildUnitPreference = false;
-							buidID = 27 - buidID;
 
-							switch (buidID)
+							switch (27 - buidID)
 							{
 								case 0:
 									if (this.parent.GameData.Cities[cityID].TradeCityIDs[2] == -1)
@@ -3647,28 +3644,29 @@ namespace OpenCiv1
 							if (!this.parent.GameData.Cities[cityID].HasImprovement(ImprovementEnum.Palace) &&
 								this.parent.GameData.Players[this.parent.GameData.Cities[cityID].PlayerID].CityCount > 3)
 							{
+								// The original looks no further than the city itself or the first free place in the list (0x0000:0x0acd)
 								for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 								{
-									if (i != cityID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
+									if (i == cityID || this.parent.GameData.Cities[i].Status == CityStatusEnum.Invalid)
+										break;
+
+									// Instruction address 0x0000:0x0a9a, size: 5
+									this.parent.CityWorker.F0_1d12_0045_ProcessCityState(i, -1);
+
+									int cityScore = ((this.parent.Var_70e2_CityHappyCitizenCount - this.parent.Var_70e4_CityUnhappyCitizenCount) * 32) /
+										this.parent.MapManagement.GetDistance(this.parent.GameData.Cities[cityID].Position, this.parent.GameData.Cities[i].Position);
+
+									if (cityScore > happinessScore)
 									{
-										// Instruction address 0x0000:0x0a9a, size: 5
-										this.parent.CityWorker.F0_1d12_0045_ProcessCityState(i, -1);
-
-										int cityScore = ((this.parent.Var_70e2_CityHappyCitizenCount - this.parent.Var_70e4_CityUnhappyCitizenCount) * 32) /
-											this.parent.MapManagement.GetDistance(this.parent.GameData.Cities[cityID].Position, this.parent.GameData.Cities[i].Position);
-
-										if (cityScore > happinessScore)
-										{
-											happinessScore = cityScore;
-											happyCityID = i;
-										}
+										happinessScore = cityScore;
+										happyCityID = i;
 									}
 								}
 
 								if (happyCityID != -1 && this.parent.GameData.Cities[happyCityID].PlayerID != this.parent.GameData.Cities[cityID].PlayerID)
 								{
-									if ((this.parent.GameData.MapVisibility[this.parent.GameData.Cities[happyCityID].Position.X,
-										this.parent.GameData.Cities[happyCityID].Position.Y] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
+									if ((this.parent.GameData.MapVisibility[this.parent.GameData.Cities[cityID].Position.X,
+										this.parent.GameData.Cities[cityID].Position.Y] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
 									{
 										// Instruction address 0x0000:0x0b8a, size: 5
 										this.parent.MenuBoxDialog.ShowDialog($"Residents of {this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} admire\nthe prosperity of " +

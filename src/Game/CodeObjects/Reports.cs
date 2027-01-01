@@ -74,7 +74,7 @@ namespace OpenCiv1
 
 				for (int i = 0; i < 80; i++)
 				{
-					if ((this.parent.GameData.MapVisibility[i, 0] & playerMask) != 0 || (this.parent.GameData.MapVisibility[i, 1] & playerMask) != 0)
+					if ((this.parent.GameData.MapVisibility[i, 0] & playerMask) != 0 || (this.parent.GameData.MapVisibility[i, 49] & playerMask) != 0)
 					{
 						yMinimum = 0;
 						yMaximum = 49;

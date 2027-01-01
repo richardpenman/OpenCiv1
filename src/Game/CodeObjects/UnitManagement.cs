@@ -855,7 +855,7 @@ namespace OpenCiv1
 			}
 
 			this.Var_6530 = unitID;
-			this.Var_6534 = -1;
+			this.Var_6534 = 0;
 
 			for (int i = 0; i < 128; i++)
 			{
@@ -2227,7 +2227,7 @@ namespace OpenCiv1
 					if ((this.parent.GameData.Players[playerID].Units[selectedUnitID].Status & (UnitStatusEnum.SettlerBuildRoadOrRail | 
 						UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest)) != UnitStatusEnum.None)
 					{
-						this.parent.GameData.Players[playerID].Units[unitID].RemainingMoves =
+						this.parent.GameData.Players[playerID].Units[selectedUnitID].RemainingMoves =
 							(short)(this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[selectedUnitID].UnitType].MoveCount * 3);
 					}
 

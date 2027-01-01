@@ -41,7 +41,7 @@ namespace OpenCiv1
 				}
 			}
 
-			if (this.parent.GameData.DifficultyLevel < -1)
+			if (this.parent.GameData.DifficultyLevel < 0)
 			{
 				this.parent.GameData.DifficultyLevel = 0;
 			}
