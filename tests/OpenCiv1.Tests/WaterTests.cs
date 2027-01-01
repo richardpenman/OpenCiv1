@@ -68,7 +68,8 @@ namespace OpenCiv1.Tests
 		}
 
 		// the pictures of the sea and the land repeat over the map: no line at their edges or half way (they were put together
-		// there from four quarters) where the colour jumps, against what is usual between two lines of the same picture
+		// there from four quarters) where the colour jumps, against the lines beside it: a wave drawn across the edge changes
+		// those as much. (Pictures that repeat come to 1.3 at most, pieces cut out of them, which do not, to 2.7 at least)
 		[Theory]
 		[MemberData(nameof(Textures))]
 		public void TheGroundHasNoSeams(string file)
@@ -103,10 +104,16 @@ namespace OpenCiv1.Tests
 
 			foreach (double[] steps in new[] { across, down })
 			{
-				double usual = steps.Order().ElementAt(size / 2);
-
 				foreach (int line in new[] { 0, size / 2 })
-					Assert.True(steps[line] < 2.3 * usual, $"{file} has a seam at {line}: {steps[line] / usual:f1} times the usual step");
+				{
+					// (at least half a level of the 255: less is not seen)
+					double beside = size * 0.5;
+
+					for (int distance = 2; distance <= 6; distance++)
+						beside = Math.Max(beside, Math.Max(steps[(line + distance) % size], steps[(line + size - distance) % size]));
+
+					Assert.True(steps[line] < 1.8 * beside, $"{file} has a seam at {line}: {steps[line] / beside:f1} times the lines beside it");
+				}
 			}
 		}
 	}
