@@ -92,8 +92,28 @@ namespace OpenCiv1
 			{
 				unit.PlayerID = (short)playerID;
 
-				// (barbarians, who have explored nothing, find their way anywhere, as in the original)
-				return GetNextGoToMove(unit, playerID != 0);
+				if (playerID == this.parent.GameData.HumanPlayerID)
+					return GetNextGoToMove(unit, true);
+
+				// (computer players and barbarians find their way also where they have not been, as in the original; where there
+				// is no route, such as for a ship to a place inland, they come as near as they can)
+				GPoint destination = unit.GoToDestination;
+				short lastDirection = unit.GoToNextDirection;
+				int direction = GetNextGoToMove(unit, false, true);
+
+				if (direction == -1 && destination != OpenCiv1Game.InvalidPosition)
+				{
+					unit.GoToDestination = new(this.parent.MapManagement.AdjustXPosition(destination.X), destination.Y);
+					unit.GoToNextDirection = lastDirection;
+
+					return F0_2e31_000e_GetNearestStep(playerID, unitID);
+				}
+
+				// (the last direction stays until the unit has moved: one that turns straight back gives up, PlayerTurn)
+				if (direction != -1 && lastDirection != -1)
+					unit.GoToNextDirection = lastDirection;
+
+				return direction;
 			}
 
 			return -1;
@@ -102,7 +122,10 @@ namespace OpenCiv1
 		/// <summary>
 		/// Gets the next position that this unit should move to
 		/// </summary>
-		public int GetNextGoToMove(Unit unit, bool testVisibility)
+		/// <param name="unit"></param>
+		/// <param name="testVisibility">Only squares the player has explored</param>
+		/// <param name="landing">A ship may be sent to a square on the coast, where it puts its units ashore</param>
+		public int GetNextGoToMove(Unit unit, bool testVisibility, bool landing = false)
 		{
 			int direction = -1;
 
@@ -117,7 +140,7 @@ namespace OpenCiv1
 				if (newPos == null && unit.GoToDestination != OpenCiv1Game.InvalidPosition)
 				{
 					// We have changed unit destination, recompute unit path
-					this.FindGoToPath(unit, testVisibility);
+					this.FindGoToPath(unit, testVisibility, landing);
 
 					newPos = (unit.GoToPath.Count == 0) ? null : unit.GoToPath.Pop();
 				}
@@ -142,7 +165,7 @@ namespace OpenCiv1
 						// ivalidate stale path
 						unit.GoToPath.Clear();
 
-						return GetNextGoToMove(unit, testVisibility);
+						return GetNextGoToMove(unit, testVisibility, landing);
 					}
 				}
 			}
@@ -331,7 +354,7 @@ namespace OpenCiv1
 		/// </summary>
 		/// <param name="unit"></param>
 		/// <param name="testVisibility">ID of the unit</param>
-		private void FindGoToPath(Unit unit, bool testVisibility)
+		private void FindGoToPath(Unit unit, bool testVisibility, bool landing = false)
 		{
 			if (unit.GoToDestination != OpenCiv1Game.InvalidPosition)
 			{
@@ -404,7 +427,7 @@ namespace OpenCiv1
 				{
 					for (int i = 1; i < 9; i++)
 					{
-						GPoint newPosition = unit.Position + moveDirections[i];
+						GPoint newPosition = unit.GoToDestination + moveDirections[i];
 
 						if (map.ValidateMapCoordinates(newPosition) && 
 							startGroup == map.F0_2aea_1942_GetGroupID(newPosition) && startGroupType == map.GetGroupType(newPosition))
@@ -429,7 +452,7 @@ namespace OpenCiv1
 
 				// water unit entering or exiting from a coastal city
 				bool waterUnitCanMove = (unitMovementType == UnitMovementTypeEnum.Water) && 
-					((startGroupAdjacentToDestination && destinationCityID >= 0 && startGroupType == TerrainMapGroupTypeEnum.Water && destinationGroupType == TerrainMapGroupTypeEnum.Land) ||
+					((startGroupAdjacentToDestination && (destinationCityID >= 0 || landing) && startGroupType == TerrainMapGroupTypeEnum.Water && destinationGroupType == TerrainMapGroupTypeEnum.Land) ||
 						(destinationGroupAdjacentToStart && startCityID >= 0 && startGroupType == TerrainMapGroupTypeEnum.Land && destinationGroupType == TerrainMapGroupTypeEnum.Water));
 
 				// land unit embarking or disembarking to/from a transport
@@ -719,12 +742,13 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// Gets next move unit should take on it's path
+		/// The original's last resort for a unit under way, when it found no route: the neighbouring square that brings it
+		/// nearest, or none (-1)
 		/// </summary>
 		/// <param name="playerID"></param>
 		/// <param name="unitID"></param>
 		/// <returns></returns>
-		public int F0_2e31_000e_GetNextMove(int playerID, int unitID)
+		private int F0_2e31_000e_GetNearestStep(int playerID, int unitID)
 		{
 			//this.oParent.GoToLog.EnterBlock($"F0_2e31_000e({playerID}, {unitID})");
 			//OpenCiv1Game.LogUnit(this.oParent, this.oParent.GoToLog, playerID, unitID, this.oParent.GameData.HumanPlayerID);
@@ -738,67 +762,8 @@ namespace OpenCiv1
 				return -1;
 			}
 
-			GPoint move = unit.GoToDestination - unit.Position;
-			GPoint absMove = GPoint.Abs(move);
-
-			if (playerID == this.parent.GameData.HumanPlayerID && absMove.X < 2 && absMove.Y < 2)
-			{
-				move = new((absMove.X >= 40) ? -Math.Sign(move.X) : Math.Sign(move.X), Math.Sign(move.Y));
-
-				unit.GoToDestination = new GPoint(-1);
-
-				for (int i = 1; i < 9; i++)
-				{
-					if (this.parent.MoveDirections[i] == move)
-					{
-						return i;
-					}
-				}
-
-				return -1;
-			}
-
-			if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Air)
-			{
-				this.Var_6590_DestinationX = unit.GoToDestination.X;
-				this.Var_6592_DestinationY = unit.GoToDestination.Y;
-			}
-			else
-			{
-				bool local_e = false;
-
-				if (absMove.Y > 6 || (absMove.X > 6 && absMove.X < 74))
-				{
-					this.Var_6590_DestinationX = unit.GoToDestination.X;
-					this.Var_6592_DestinationY = unit.GoToDestination.Y;
-
-					// Instruction address 0x2e31:0x01bf, size: 3
-					int moveDirection = F0_2e31_0c1d_FindShortestPath(unit, 999);
-
-					if (moveDirection != -1)
-					{
-						return moveDirection;
-					}
-
-					local_e = true;
-				}
-
-				// Instruction address 0x2e31:0x01df, size: 3
-				if (F0_2e31_05e6_ComputeGoToPath(unit) || !local_e)
-				{
-					// Instruction address 0x2e31:0x01fa, size: 3
-					int moveDirection = F0_2e31_0c1d_FindShortestPath(unit, 999);
-
-					if (moveDirection != -1)
-					{
-						return moveDirection;
-					}
-				}
-			}
-
-			move = new(this.Var_6590_DestinationX - unit.Position.X, this.Var_6592_DestinationY - unit.Position.Y);
-			absMove = GPoint.Abs(move);
-			int vector = (absMove.X > absMove.Y) ? Math.Abs(move.X) : Math.Abs(move.Y) + absMove.X + absMove.Y;
+			// (the shorter way around the world)
+			GPoint move = this.parent.MapManagement.GetDistanceOffset(unit.Position, unit.GoToDestination);
 
 			if (move.X == 0 && move.Y == 0)
 			{
@@ -821,59 +786,60 @@ namespace OpenCiv1
 				for (int i = 1; i < 9; i++)
 				{
 					GPoint direction = this.parent.MoveDirections[i];
-					int unitNewX = unit.Position.X + direction.X;
+					int unitNewX = this.parent.MapManagement.AdjustXPosition(unit.Position.X + direction.X);
 					int unitNewY = unit.Position.Y + direction.Y;
-					absMove = new(Math.Abs(move.X - direction.X), Math.Abs(move.Y - direction.Y));
+
+					if (!this.parent.MapManagement.ValidateMapCoordinates(unitNewX, unitNewY))
+						continue;
+
+					GPoint absMove = new(Math.Abs(move.X - direction.X), Math.Abs(move.Y - direction.Y));
 					int newVector = ((absMove.X <= absMove.Y) ? absMove.Y : absMove.X) + absMove.X + absMove.Y;
 
-					if (playerID != this.parent.GameData.HumanPlayerID || newVector <= vector)
+					// Instruction address 0x2e31:0x03b7, size: 5
+					TerrainTypeEnum newTerrainType = this.parent.MapManagement.GetTerrainType(unitNewX, unitNewY);
+
+					// Instruction address 0x2e31:0x03c8, size: 5
+					int cellOwner = this.parent.MapManagement.F0_2aea_14e0_GetCellActiveUnitPlayerID(unitNewX, unitNewY);
+
+					if (((cellOwner == -1 || cellOwner == playerID) &&
+						((((this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water) ? 1 : 0) == (newTerrainType == TerrainTypeEnum.Water ? 1 : 0) &&
+							(!unitIsNear || !this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, unitNewX, unitNewY))) ||
+							this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Air)) ||
+						(this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitNewX, unitNewY).HasFlag(TerrainImprovementFlagsEnum.City) &&
+							this.parent.MapManagement.F0_2aea_1369_GetCityOwner(unitNewX, unitNewY) == playerID))
 					{
-						// Instruction address 0x2e31:0x03b7, size: 5
-						TerrainTypeEnum newTerrainType = this.parent.MapManagement.GetTerrainType(unitNewX, unitNewY);
-
-						// Instruction address 0x2e31:0x03c8, size: 5
-						int cellOwner = this.parent.MapManagement.F0_2aea_14e0_GetCellActiveUnitPlayerID(unitNewX, unitNewY);
-
-						if (((cellOwner == -1 || cellOwner == playerID) &&
-							((((this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water) ? 1 : 0) == (newTerrainType == TerrainTypeEnum.Water ? 1 : 0) &&
-								(!unitIsNear || !this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, unitNewX, unitNewY))) ||
-								this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Air)) ||
-							(this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitNewX, unitNewY).HasFlag(TerrainImprovementFlagsEnum.City) &&
-								this.parent.MapManagement.F0_2aea_1369_GetCityOwner(unitNewX, unitNewY) == playerID))
+						if (newTerrainType != TerrainTypeEnum.Water || this.parent.MapManagement.F0_2aea_195d_GetMapGroupSize(unitNewX, unitNewY) >= 5)
 						{
-							if (newTerrainType != TerrainTypeEnum.Water || this.parent.MapManagement.F0_2aea_195d_GetMapGroupSize(unitNewX, unitNewY) >= 5)
+							int movementCost;
+
+							if (terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Road) &&
+								this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitNewX, unitNewY).HasFlag(TerrainImprovementFlagsEnum.Road))
 							{
-								int movementCost;
+								movementCost = 1;
+							}
+							else
+							{
+								movementCost = ((this.parent.GameData.Units[(int)unit.UnitType].MoveCount > 1) ? (this.parent.GameData.Terrains[(int)newTerrainType].MovementCost * 3) : 3);
+							}
 
-								if (terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Road) &&
-									this.parent.MapManagement.F0_2aea_1585_GetVisibleTerrainImprovements(unitNewX, unitNewY).HasFlag(TerrainImprovementFlagsEnum.Road))
+							movementCost += (newVector * 4) + absMove.X + absMove.Y;
+
+							if (unit.GoToNextDirection != -1)
+							{
+								int movement = Math.Abs(unit.GoToNextDirection - i);
+
+								if (movement > 4)
 								{
-									movementCost = 1;
-								}
-								else
-								{
-									movementCost = ((this.parent.GameData.Units[(int)unit.UnitType].MoveCount > 1) ? (this.parent.GameData.Terrains[(int)newTerrainType].MovementCost * 3) : 3);
-								}
-
-								movementCost += (newVector * 4) + absMove.X + absMove.Y;
-
-								if (unit.GoToNextDirection != -1)
-								{
-									int movement = Math.Abs(unit.GoToNextDirection - i);
-
-									if (movement > 4)
-									{
-										movement = 8 - movement;
-									}
-
-									movementCost += movement * movement;
+									movement = 8 - movement;
 								}
 
-								if (movementCost < newDistance)
-								{
-									newMoveDirection = i;
-									newDistance = movementCost;
-								}
+								movementCost += movement * movement;
+							}
+
+							if (movementCost < newDistance)
+							{
+								newMoveDirection = i;
+								newDistance = movementCost;
 							}
 						}
 					}
@@ -903,329 +869,6 @@ namespace OpenCiv1
 					return newMoveDirection;
 				}
 			}
-		}
-
-		/// <summary>
-		/// Checks if there is a more favorable path available
-		/// </summary>
-		/// <param name="playerID"></param>
-		/// <param name="unitID"></param>
-		/// <returns></returns>
-		private bool F0_2e31_05e6_ComputeGoToPath(Unit unit)
-		{
-			//this.oParent.GoToLog.EnterBlock($"F0_2e31_05e6({playerID}, {unitID})");
-			//OpenCiv1Game.LogUnit(this.oParent, this.oParent.GoToLog, playerID, unitID, this.oParent.GameData.HumanPlayerID);
-
-			// function body
-			bool waterUnit = this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water;
-			int pathCost = 0;
-			int unitX = unit.Position.X;
-			int unitY = unit.Position.Y;
-			this.Var_6590_DestinationX = unit.GoToDestination.X;
-			this.Var_6592_DestinationY = unit.GoToDestination.Y;
-
-			if (!F0_2e31_0a2c_CanUnitMove(unitX, unitY, waterUnit))
-			{
-				this.Var_6590_DestinationX = unit.GoToDestination.X;
-				this.Var_6592_DestinationY = unit.GoToDestination.Y;
-
-				return false;
-			}
-
-			unitX = this.Var_6590_DestinationX;
-			unitY = this.Var_6592_DestinationY;
-
-			// Instruction address 0x2e31:0x06a7, size: 3
-			F0_2e31_0a2c_CanUnitMove(unit.GoToDestination.X, unit.GoToDestination.Y, waterUnit);
-
-			// Instruction address 0x2e31:0x06b8, size: 5
-			for (int i = 0; i < this.Arr_d816.GetLength(0); i++)
-			{
-				for (int j = 0; j < this.Arr_d816.GetLength(1); j++)
-				{
-					this.Arr_d816[i, j] = 0;
-				}
-			}
-
-			int pathCount1 = 0;
-			int pathCount2 = 0;
-
-			this.Arr_6594_PathX[pathCount1] = this.Var_6590_DestinationX;
-			this.Arr_6694_PathY[pathCount1] = this.Var_6592_DestinationY;
-
-			pathCount1++;
-
-			this.Arr_d816[this.Var_6590_DestinationX, this.Var_6592_DestinationY] = 1;
-
-			bool oldPath = false;
-
-			do
-			{
-				int prevPathX = this.Arr_6594_PathX[pathCount2];
-				int prevPathY = this.Arr_6694_PathY[pathCount2];
-
-				if (prevPathX != unitX || prevPathY != unitY)
-				{
-					int pathFlags;
-
-					pathCost = this.Arr_d816[prevPathX, prevPathY];
-
-					pathCount2++;
-					pathCount2 &= 0xff;
-
-					if (waterUnit)
-					{
-						pathFlags = this.Arr_7f38_WaterPath[prevPathX, prevPathY];
-					}
-					else
-					{
-						pathFlags = this.Arr_db44_LandPath[prevPathX, prevPathY];
-					}
-
-					for (int i = 1; i < 9; i++)
-					{
-						if ((pathFlags & (0x1 << (i - 1))) != 0)
-						{
-							GPoint direction = this.parent.MoveDirections[i];
-
-							int newX = prevPathX + direction.X;
-
-							if (newX == 20)
-							{
-								newX = 0;
-							}
-
-							if (newX == -1)
-							{
-								newX = 19;
-							}
-
-							int newY = prevPathY + direction.Y;
-
-							if (this.Arr_d816[newX, newY] == 0)
-							{
-								this.Arr_d816[newX, newY] = pathCost + 1;
-								this.Arr_6594_PathX[pathCount1] = newX;
-								this.Arr_6694_PathY[pathCount1] = newY;
-
-								pathCount1++;
-								pathCount1 &= 0xff;
-							}
-						}
-					}
-				}
-				else
-				{
-					oldPath = true;
-				}
-			}
-			while (!oldPath && pathCount2 != pathCount1);
-
-			this.Var_6590_DestinationX = -1;
-
-			if (oldPath)
-			{
-				int local_6 = 0;
-				int local_8 = 99;
-				int newDirection = -1;
-				int pathFlags;
-
-				if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water)
-				{
-					pathFlags = this.Arr_7f38_WaterPath[unitX, unitY];
-				}
-				else
-				{
-					pathFlags = this.Arr_db44_LandPath[unitX, unitY];
-				}
-
-				for (int i = 1; i < 9; i++)
-				{
-					if ((pathFlags & (0x1 << (i - 1))) != 0)
-					{
-						GPoint direction = this.parent.MoveDirections[i];
-						int newX = unitX + direction.X;
-						int newY = unitY + direction.Y;
-
-						if (newX == 20)
-						{
-							newX = 0;
-						}
-
-						if (newX == -1)
-						{
-							newX = 19;
-						}
-
-						local_6 = this.Arr_d816[newX, newY];
-
-						if (local_6 != 0)
-						{
-							if (local_6 < local_8)
-							{
-								local_8 = local_6;
-								newDirection = i;
-
-								// Instruction address 0x2e31:0x0976, size: 5
-								pathCost = this.parent.MapManagement.GetDistance(unit.GoToDestination, newX * 4 + 1, newY * 4 + 1);
-							}
-							else if (local_6 == local_8)
-							{
-								// Instruction address 0x2e31:0x08b0, size: 5
-								int local_12 = this.parent.MapManagement.GetDistance(unit.GoToDestination, newX * 4 + 1, newY * 4 + 1);
-
-								if (local_12 < pathCost)
-								{
-									newDirection = i;
-									pathCost = local_12;
-								}
-							}
-						}
-					}
-				}
-
-				if (newDirection != -1)
-				{
-					GPoint direction = this.parent.MoveDirections[newDirection];
-
-					// Instruction address 0x2e31:0x099d, size: 3
-					this.Var_6590_DestinationX = this.parent.MapManagement.AdjustXPosition(((unitX + direction.X) * 4) + 1);
-					this.Var_6592_DestinationY = ((unitY + direction.Y) * 4) + 1;
-
-					if ((this.parent.MapManagement.GetTerrainType(this.Var_6590_DestinationX, this.Var_6592_DestinationY) == TerrainTypeEnum.Water) != waterUnit)
-					{
-						this.Var_6590_DestinationX++;
-
-						if ((this.parent.MapManagement.GetTerrainType(this.Var_6590_DestinationX, this.Var_6592_DestinationY) == TerrainTypeEnum.Water) != waterUnit)
-						{
-							this.Var_6592_DestinationY++;
-						}
-					}
-				}
-			}
-
-			if (this.Var_6590_DestinationX == -1)
-			{
-				this.Var_6590_DestinationX = unit.GoToDestination.X;
-				this.Var_6592_DestinationY = unit.GoToDestination.Y;
-			}
-
-			return oldPath;
-		}
-
-		/// <summary>
-		/// Tests if unit can move in any direction
-		/// </summary>
-		/// <param name="x"></param>
-		/// <param name="y"></param>
-		/// <param name="waterUnit"></param>
-		/// <returns>true if unit can move in any direction</returns>
-		private bool F0_2e31_0a2c_CanUnitMove(int x, int y, bool waterUnit)
-		{
-			//this.oParent.GoToLog.EnterBlock($"F0_2e31_0a2c({x}, {y}, {waterFlag})");
-
-			// function body
-			int newMoveDirection = -1;
-			int shortX = x / 4;
-			int shortY = y / 4;
-
-			if (waterUnit)
-			{
-				if (this.Arr_7f38_WaterPath[shortX, shortY] != 0)
-				{
-					newMoveDirection = 0;
-				}
-			}
-			else if (this.Arr_db44_LandPath[shortX, shortY] != 0)
-			{
-				newMoveDirection = 0;
-			}
-
-			if (newMoveDirection == -1)
-			{
-				int minDistance = 99;
-
-				for (int i = 1; i < 9; i++)
-				{
-					GPoint direction = this.parent.MoveDirections[i];
-
-					int newShortX = shortX + direction.X;
-					int newShortY = shortY + direction.Y;
-
-					if ((waterUnit && this.Arr_7f38_WaterPath[newShortX, newShortY] != 0) ||
-						(!waterUnit && this.Arr_db44_LandPath[newShortX, newShortY] != 0))
-					{
-						// Instruction address 0x2e31:0x0b43, size: 5
-						int distance = this.parent.MapManagement.GetDistance(x - (newShortX * 4) - 1, y - (newShortY * 4) - 1);
-
-						if (distance < minDistance)
-						{
-							int testShortX = newShortX + 1;
-							int testShortY = newShortY + 1;
-
-							if ((this.parent.MapManagement.GetTerrainType(testShortX, testShortY) == TerrainTypeEnum.Water) == waterUnit)
-							{
-								if (F0_2e31_111c_CheckUnitPath(testShortX, testShortY, x, y, waterUnit, 18) != -1)
-								{
-									minDistance = distance;
-									newMoveDirection = i;
-								}
-							}
-							else
-							{
-								testShortX++;
-
-								if ((this.parent.MapManagement.GetTerrainType(testShortX, testShortY) == TerrainTypeEnum.Water) == waterUnit)
-								{
-									if (F0_2e31_111c_CheckUnitPath(testShortX, testShortY, x, y, waterUnit, 18) != -1)
-									{
-										minDistance = distance;
-										newMoveDirection = i;
-									}
-								}
-								else
-								{
-									testShortY++;
-
-									if ((this.parent.MapManagement.GetTerrainType(testShortX, testShortY) == TerrainTypeEnum.Water) == waterUnit)
-									{
-										if (F0_2e31_111c_CheckUnitPath(testShortX, testShortY, x, y, waterUnit, 18) != -1)
-										{
-											minDistance = distance;
-											newMoveDirection = i;
-										}
-									}
-									else
-									{
-										testShortX--;
-
-										if ((this.parent.MapManagement.GetTerrainType(testShortX, testShortY) == TerrainTypeEnum.Water) == waterUnit)
-										{
-											if (F0_2e31_111c_CheckUnitPath(testShortX, testShortY, x, y, waterUnit, 18) != -1)
-											{
-												minDistance = distance;
-												newMoveDirection = i;
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-
-			if (newMoveDirection != -1)
-			{
-				GPoint direction = this.parent.MoveDirections[newMoveDirection];
-
-				this.Var_6590_DestinationX = (shortX * 4) + direction.X;
-				this.Var_6592_DestinationY = (shortY * 4) + direction.Y;
-
-				return true;
-			}
-
-			return false;
 		}
 
 		/// <summary>
