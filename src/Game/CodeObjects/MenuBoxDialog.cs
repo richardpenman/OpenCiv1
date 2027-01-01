@@ -240,6 +240,14 @@ namespace OpenCiv1
 				windowHeight = Math.Max(windowHeight, (menuItems.Length * lineHeight) + 14);
 			}
 
+			// a box that does not fit to the right of x, as with the name of a long city in it, moves to the left
+			if (windowFrame && x + windowWidth >= this.parent.ScreenSize.Width - 2)
+			{
+				int shift = x - Math.Max(0, Math.Min(x, this.parent.ScreenSize.Width - 4 - windowWidth));
+				x -= shift;
+				contentLeft -= shift;
+			}
+
 			// a box that reaches one edge of the screen, with space left on the other side, looks off center
 			if (x >= 16 && x + windowWidth >= this.parent.ScreenSize.Width - 2)
 			{
