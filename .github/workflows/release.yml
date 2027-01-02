@@ -61,7 +61,12 @@ jobs:
         run: |
           git tag -f latest "$SHA"
           git push -f origin refs/tags/latest
-          gh release delete latest --yes 2>/dev/null || true
+          # (GitHub now and then refuses to delete the old one: tried again, as the new one can not be made beside it)
+          for wait in 5 15 45 90; do
+            gh release view latest > /dev/null 2>&1 || break
+            gh release delete latest --yes && break
+            sleep $wait
+          done
           gh release create latest artifacts/* --title "OpenCiv1 (latest, $SHORT)" --latest --notes "Built from $SHA after the tests passed.
 
           Downloads for Windows, Linux and macOS (Intel and Apple silicon), each one executable.
