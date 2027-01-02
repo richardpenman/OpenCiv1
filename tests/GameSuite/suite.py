@@ -563,6 +563,7 @@ class DesktopGame(Game):
 		for name, data in files.items():
 			with open(os.path.join(self.data, name), 'wb') as f:
 				f.write(data)
+		self.replace_originals = False     # (the comparison with the browser sets it, where these files would not show)
 		self.restart()
 
 	def close(self):
