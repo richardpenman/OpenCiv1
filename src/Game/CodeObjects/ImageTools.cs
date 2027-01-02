@@ -53,7 +53,7 @@ namespace OpenCiv1
 
 			//this.CPU.Log.EnterBlock($"F0_2fa1_01a2_LoadBitmapOrPalette(0x{screenID:x4}, 0x{xPos:x4}, 0x{yPos:x4}, '{filename1}')");
 
-			if (!File.Exists(filename1) && !OpenCiv1Game.ResourceExists(filename))
+			if (!CustomAssets.OriginalExists(filename1) && !OpenCiv1Game.ResourceExists(filename))
 			{
 				// Optional picture is missing (only the files checked at start are required):
 				// show a blank picture and keep the current colors, so the screen still works without it

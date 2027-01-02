@@ -171,7 +171,39 @@ namespace OpenCiv1.Graphics
 
 			string originalPath = Path.IsPathRooted(picPath) ? picPath : $"{OpenCiv1Game.ResourcePath}{picPath.ToUpperInvariant()}";
 
-			return _replaceOriginals || !File.Exists(originalPath);
+			return _replaceOriginals || !OriginalExists(originalPath);
+		}
+
+		/// <summary>
+		/// Classic graphics (the default): the original game's pictures are shown when its files are there. If false, the
+		/// game looks as without them (the preference "Classic Graphics").
+		/// </summary>
+		public static bool ClassicGraphics { get; set; } = true;
+
+		/// <summary>
+		/// True if the player can choose: the original game's pictures of the map and units are there, and artwork for them too
+		/// </summary>
+		public static bool CanChooseGraphics => _enabled && !_replaceOriginals && new[] { "TER257.PIC", "SP257.PIC" }.All(
+			name => File.Exists($"{OpenCiv1Game.ResourcePath}{name}") && FindReplacement(name) != null);
+
+		/// <summary>
+		/// True if the original game's file is there and wanted. Without classic graphics the pictures that have a replacement
+		/// count as missing, and so do their palettes. The Earth map (MAP.PIC) is no picture: it stays the original's.
+		/// </summary>
+		public static bool OriginalExists(string path)
+		{
+			if (!File.Exists(path))
+				return false;
+
+			if (ClassicGraphics || !_enabled)
+				return true;
+
+			string extension = Path.GetExtension(path).ToUpperInvariant();
+
+			if ((extension != ".PIC" && extension != ".PAL") || Path.GetFileName(path).Equals("MAP.PIC", StringComparison.OrdinalIgnoreCase))
+				return true;
+
+			return FindReplacement(path) == null && !(extension == ".PAL" && OpenCiv1Game.IsBuiltInPalette(path));
 		}
 
 		private static bool _hiResEnabled = Environment.GetEnvironmentVariable("OPENCIV1_NO_HIRES") == null;
@@ -190,7 +222,7 @@ namespace OpenCiv1.Graphics
 		/// </summary>
 		public static bool IsStandalone(string picPath)
 		{
-			return !File.Exists(picPath) && Path.GetExtension(picPath).Equals(".pic", StringComparison.OrdinalIgnoreCase) && HasReplacement(picPath);
+			return !OriginalExists(picPath) && Path.GetExtension(picPath).Equals(".pic", StringComparison.OrdinalIgnoreCase) && HasReplacement(picPath);
 		}
 
 		/// <summary>

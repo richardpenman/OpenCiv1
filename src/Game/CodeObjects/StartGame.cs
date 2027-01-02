@@ -129,6 +129,23 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// Changes between the original game's pictures and the new ones, in the middle of a game
+		/// </summary>
+		public void ChooseGraphics(bool classic)
+		{
+			CustomAssets.ClassicGraphics = classic;
+			this.parent.GlobalPreferences.ClassicGraphics = classic;
+			// kept at once: the browser version has no end at which the preferences are saved
+			this.parent.GlobalPreferences.SerializeToJSON(this.parent, OpenCiv1Game.MainPath);
+
+			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 0);
+			this.parent.StartGameMenu.F5_0000_1455_LoadBitmaps();
+			this.parent.StartGameMenu.F5_0000_1af6_LoadGovernmentImage();
+			this.parent.MapManagement.Renderer?.ForgetMap(this.parent.MapManagement);
+			this.parent.GameEngine.F0_1238_1b44_RedrawMapWithBlankingEffect();
+		}
+
+		/// <summary>
 		/// Shows game logo and main game menu
 		/// </summary>
 		public void ShowLogoAndMainGameMenu()

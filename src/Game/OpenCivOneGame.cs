@@ -186,6 +186,7 @@ namespace OpenCiv1
 			}
 
 			this.globalPreferences = GlobalPreferences.DeSerializeFromJSON(this, OpenCiv1Game.MainPath);
+			CustomAssets.ClassicGraphics = this.globalPreferences.ClassicGraphics;
 
 			// the wide map view: wider screens, with the drawing limits to match (the browser page and tests choose it with OPENCIV1_WIDE=1)
 			ScreenWidth = (this.globalPreferences.WideMap || Environment.GetEnvironmentVariable("OPENCIV1_WIDE") == "1") ? 352 : 320;
@@ -364,7 +365,7 @@ namespace OpenCiv1
 		{
 			string path = $"{ResourcePath}{GetDOSFileName(fileName).ToUpperInvariant()}";
 
-			return File.Exists(path) || CustomAssets.IsStandalone(path);
+			return CustomAssets.OriginalExists(path) || CustomAssets.IsStandalone(path);
 		}
 
 		/// <summary>

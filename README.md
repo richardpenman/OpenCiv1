@@ -12,6 +12,13 @@ In this fork:
 
 The original game's files are optional: they are not needed to build the game or to play it, and none are in this repository. Without them the game uses the replacement pictures and texts; it needs at least the replacement map, unit and terrain pictures, and any other picture that is missing is shown as a black box. With the original files, the game plays as close to the original as possible.
 
+To play with the original graphics, you need your own copy of the original game:
+
+- downloads: put its `.PIC`, `.PAL` and `.TXT` files (names in capitals) next to the OpenCiv1 program, or the program in the original game's folder;
+- browser version: press "Original graphics" on the title screen and choose the game's folder or a zip of it. The files stay in your browser and are not uploaded.
+
+Game, Preferences, Classic Graphics then changes between the original and the new pictures at any time.
+
 # Important Project Participation Rules
 
 <p>All participants must agree to the

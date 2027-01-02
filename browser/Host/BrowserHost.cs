@@ -29,6 +29,9 @@ namespace OpenCiv1.Browser
 		[JSImport("setStatus", "main.js")]
 		private static partial void SetStatus(string text);
 
+		[JSImport("titleShown", "main.js")]
+		private static partial void TitleShown(bool shown);
+
 		[JSImport("showPrompt", "main.js")]
 		internal static partial string? Prompt(string text, string defaultValue);
 
@@ -94,10 +97,18 @@ namespace OpenCiv1.Browser
 			bool first = true;
 			long frames = 0, renderTime = 0, presentTime = 0;
 			int framesSinceRedraw = 0;
+			// the page's button for the original game's files is there until a game is chosen
+			bool titleShown = true;
 
 			while (gameThread.IsAlive)
 			{
 				ReadInput(PollInput());
+
+				if (titleShown != (game.Var_6b32_SelectedGameType == -1))
+				{
+					titleShown = !titleShown;
+					TitleShown(titleShown);
+				}
 
 				// by the clock, not by frames: a slow page shows only a few a second, and a saved game must not wait for them
 				if (Environment.TickCount64 - lastFileCheck >= 1000)
@@ -218,6 +229,7 @@ namespace OpenCiv1.Browser
 			{
 				PublishState(DescribeState(false));
 			}
+			TitleShown(true);     // (also after an error with files the game can not use: they can be removed there)
 			SetStatus(gameException == null ? "The game has ended. Reload the page to play again." :
 				$"The game stopped with an error: {gameException.Message}");
 		}

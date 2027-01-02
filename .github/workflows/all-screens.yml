@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: title and reports, tests: 'title,title-screens,creation-story,reports,screens,disabled-choices,preferences' }
+          - { name: title and reports, tests: 'title,title-screens,creation-story,reports,screens,disabled-choices,preferences,classic-graphics' }
           - { name: map and units, tests: 'whole-map,goto,unit-badges,end-turn,animations,fourteen,load-while-playing' }
           - { name: Earth, tests: 'earth-romans,earth-germans,earth-french,earth-english' }
           - { name: encyclopedia, tests: 'civilopedia,more-screens,tour-encyclopedia' }
@@ -87,7 +87,7 @@ jobs:
       matrix:
         # (the tours and the creation story use hooks that only the desktop has)
         include:
-          - { name: title and reports, tests: 'title,title-screens,reports,disabled-choices,preferences' }
+          - { name: title and reports, tests: 'title,title-screens,reports,disabled-choices,preferences,classic-graphics' }
           - { name: map and units, tests: 'whole-map,goto,unit-badges,end-turn,animations,fourteen,load-while-playing' }
           - { name: Earth, tests: 'earth-romans,earth-germans,earth-french,earth-english' }
           - { name: encyclopedia, tests: 'civilopedia,more-screens' }

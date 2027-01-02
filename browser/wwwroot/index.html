@@ -12,6 +12,16 @@
 	#tilt { position: absolute; right: 6px; bottom: 6px; z-index: 2; font: 11px sans-serif; color: #ccc; background: rgba(0, 0, 0, 0.55);
 		border: 1px solid #555; border-radius: 4px; padding: 3px 7px; opacity: 0.45; cursor: pointer; }
 	#tilt:hover { opacity: 1; }
+	/* the original game's own files: a button on the title screen, and its panel */
+	#originals { position: absolute; right: 6px; bottom: 6px; z-index: 2; font: 12px sans-serif; color: #ccc; background: rgba(0, 0, 0, 0.6);
+		border: 1px solid #555; border-radius: 4px; padding: 4px 9px; opacity: 0.75; cursor: pointer; }
+	#originals:hover, #originals:focus-visible { opacity: 1; }
+	#originals-panel { max-width: 430px; color: #ddd; background: #1c1c1c; border: 1px solid #666; border-radius: 8px; padding: 18px 22px; line-height: 1.45; }
+	#originals-panel::backdrop { background: rgba(0, 0, 0, 0.6); }
+	#originals-panel h2 { margin: 0 0 8px; font-size: 17px; }
+	#originals-panel button { font: 14px sans-serif; color: #eee; background: #3a3a3a; border: 1px solid #777; border-radius: 4px; padding: 6px 11px; margin: 4px 4px 4px 0; cursor: pointer; }
+	#originals-panel button:hover { background: #4a4a4a; }
+	#originals-message { min-height: 1.45em; color: #e8c66a; }
 	#status { position: absolute; left: 0; right: 0; top: 45%; text-align: center; pointer-events: none; }
 	/* the loading bar: .NET's files, then the pictures, then the start */
 	#loading { position: absolute; left: 50%; top: calc(45% + 28px); width: min(60vw, 420px); height: 10px; transform: translateX(-50%);
@@ -22,6 +32,16 @@
 <body>
 <canvas id="screen" width="1280" height="800" tabindex="0"></canvas>
 <button id="tilt" title="Switch between the map seen from straight above and tilted away, as from a hill"></button>
+<button id="originals" hidden>Original graphics</button>
+<dialog id="originals-panel">
+<h2>Play with the original graphics</h2>
+<p>If you own the original DOS game (1991), choose its folder or a zip of it. The game then shows the original pictures and texts.</p>
+<p>The files stay in this browser. They are not uploaded.</p>
+<button id="originals-folder-button">Choose a folder</button><button id="originals-files-button">Choose a zip or files</button>
+<input type="file" id="originals-folder" webkitdirectory hidden><input type="file" id="originals-files" multiple hidden>
+<p id="originals-message" role="status"></p>
+<button id="originals-remove" hidden>Remove the original files</button><button id="originals-close">Close</button>
+</dialog>
 <div id="status">Loading OpenCiv1</div>
 <div id="loading"><div></div></div>
 <script src="isolation.js"></script>

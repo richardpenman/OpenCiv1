@@ -39,6 +39,11 @@ namespace OpenCiv1
 		/// </summary>
 		public bool FogOfWar { get; set; } = false;
 
+		/// <summary>
+		/// Classic graphics: the original game's pictures, when its files are there; otherwise the new ones in any case
+		/// </summary>
+		public bool ClassicGraphics { get; set; } = true;
+
 		[XmlIgnore]
 		[JsonIgnore]
 		public bool SaveGameWarning { get => this._saveGameWarning; set => this._saveGameWarning = value; }

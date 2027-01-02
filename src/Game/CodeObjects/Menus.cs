@@ -1,3 +1,4 @@
+using OpenCiv1.Graphics;
 using OpenCiv1.UI;
 using System.Text;
 
@@ -101,7 +102,16 @@ namespace OpenCiv1
 			{
 				this.parent.Graphics.F0_VGA_07d8_DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
 			}
+
+			if (this.changeGraphics)
+			{
+				this.changeGraphics = false;
+				this.parent.StartGame.ChooseGraphics(!CustomAssets.ClassicGraphics);
+			}
 		}
+
+		// "Classic Graphics" was chosen in the preferences
+		private bool changeGraphics = false;
 
 		/// <summary>
 		/// Shows game menu and handles its options sub menu
@@ -145,22 +155,25 @@ namespace OpenCiv1
 				// Preferences
 				case 3:
 					int index;
+					// (an addition, only with the original game's pictures: without them there is nothing to choose)
+					int classicItems = CustomAssets.CanChooseGraphics ? 1 : 0;
 
 					do
 					{
 						// Write current flags to show as checked in options sub menu
 						this.parent.Var_d7f2_MenuBoxCheckedOptions = this.parent.GameData.GameSettingFlags.Value;
 						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.FogOfWar ? 1 << 8 : 0);
-						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.DebugMode ? 1 << 10 : 0);
-						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.FastMode ? 1 << 11 : 0);
-						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.SaveEveryTurn ? 1 << 12 : 0);
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (classicItems != 0 && CustomAssets.ClassicGraphics) ? 1 << 9 : 0;
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.DebugMode ? 1 << (10 + classicItems) : 0);
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.FastMode ? 1 << (11 + classicItems) : 0);
+						this.parent.Var_d7f2_MenuBoxCheckedOptions |= (this.parent.GlobalPreferences.Debug.SaveEveryTurn ? 1 << (12 + classicItems) : 0);
 
 						// only the painted map can show the fog of war, not the one with the original graphics
 						this.parent.Var_b276_MenuBoxDisabledOptions = (this.parent.MapManagement.Renderer != null) ? 0 : 1 << 8;
 
 						// Process options sub menu, return selected option index or -1 if selection was rejected
 						index = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(
-							"Game:\n Instant Advice\n AutoSave\n End of Turn\n Animations\n Sound\n Enemy Moves\n Encyclopedia Text\n Palace\n Fog of War\n \n" +
+							"Game:\n Instant Advice\n AutoSave\n End of Turn\n Animations\n Sound\n Enemy Moves\n Encyclopedia Text\n Palace\n Fog of War\n" + ((classicItems != 0) ? " Classic Graphics\n" : "") + " \n" +
 							"\u008fDebugging (global):\n Enable debug mode\n Fast mode\n Save game every turn",
 							24, 16, true, false, false);
 
@@ -171,7 +184,14 @@ namespace OpenCiv1
 
 						if (!this.parent.Var_2f9c_MenuBoxHelpRequested)
 						{
-							switch (index)
+							if (classicItems != 0 && index == 9)
+							{
+								// once the menus are closed (they keep what is under them on the screen that pictures are loaded to)
+								this.changeGraphics = true;
+								break;
+							}
+
+							switch ((classicItems != 0 && index > 9) ? index - 1 : index)
 							{
 								case 0:
 								case 1:

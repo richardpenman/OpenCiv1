@@ -1,6 +1,7 @@
 // OpenCiv1 in the browser: starts .NET, shows the game's frames on the canvas and queues keys and mouse events,
 // which the game's host (Host/BrowserHost.cs) collects each frame with pollInput().
 import { dotnet } from './_framework/dotnet.js';
+import { setUpOriginals } from './originals.js';
 
 const canvas = document.getElementById('screen');
 const statusText = document.getElementById('status');
@@ -548,6 +549,7 @@ function keyCode(e) {
 }
 
 window.addEventListener('keydown', e => {
+	if (document.querySelector('dialog[open]')) return;     // the page's own panel has the keys
 	const code = keyCode(e);
 	if (code !== null) {
 		input.push('k ' + code);
@@ -662,6 +664,10 @@ function storedFiles() {
 	});
 }
 
+// the button for the original game's files: before the start, so that files the game can not use can be removed again
+const storageReady = openStorage();
+const showOriginalsButton = setUpOriginals(storageReady);
+
 // --- start .NET ---
 // page address options for tests: ?test publishes the game's state as window.openciv1State, &seed=N fixes the random seed
 const options = new URLSearchParams(location.search);
@@ -687,7 +693,7 @@ await Promise.all(art.map(async name => {
 }));
 
 // saved games and settings: kept in the browser's storage (IndexedDB), put back into the file system here
-const storage = await openStorage();
+const storage = await storageReady;
 for (const { path, data } of await storedFiles()) {
 	const folder = path.substring(0, path.lastIndexOf('/'));
 	fs.FS_createPath('/', folder.substring(1), true, true);
@@ -711,6 +717,7 @@ runtime.setModuleImports('main.js', {
 		return text;
 	},
 	setStatus: setStatus,
+	titleShown: showOriginalsButton,
 	showPrompt: (text, value) => window.prompt(text, value),
 	showConfirm: text => window.confirm(text),
 	showAlert: text => window.alert(text),

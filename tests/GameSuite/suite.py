@@ -27,7 +27,7 @@ The browser needs Python with the playwright package, and Chromium from `playwri
 or the CHROMIUM environment variable. The desktop needs a built runner:
     dotnet build tests/ScreenRunner -c Debug
 """
-import base64, functools, html, http.server, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, zlib
+import base64, functools, html, http.server, io, json, os, re, shutil, struct, subprocess, sys, tempfile, threading, time, traceback, zipfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -558,6 +558,13 @@ class DesktopGame(Game):
 		self.keep_home = True
 		self.launch()
 
+	def give_originals(self, files):
+		"""Puts files in the game's folder, as a player who owns the original game does, and starts again."""
+		for name, data in files.items():
+			with open(os.path.join(self.data, name), 'wb') as f:
+				f.write(data)
+		self.restart()
+
 	def close(self):
 		self.stop()
 		shutil.rmtree(self.empty, ignore_errors=True)
@@ -600,6 +607,43 @@ class BrowserGame(Game):
 		self.page.evaluate('window.openciv1State = null')
 		self.wait('the game to start', lambda s: s.get('running'), LOAD_LIMIT)
 		self.page.locator('#screen').click(position={'x': 2, 'y': 2})
+
+	def give_originals(self, files):
+		"""Chooses a zip with files in the page's panel, as a player who owns the original game does; the page starts again.
+		A zip without the game's pictures is refused first, and the files can be removed and chosen again."""
+		def choose(name, content):
+			packed = io.BytesIO()
+			with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED) as z:
+				for inner, data in content.items():
+					z.writestr(f'CIV/{inner.lower()}', data)
+			self.page.evaluate('window.beforeReload = true')
+			self.page.locator('#originals').click()
+			self.page.locator('#originals-files').set_input_files({'name': f'{name}.zip', 'mimeType': 'application/zip', 'buffer': packed.getvalue()})
+
+		def started():
+			self.page.wait_for_function('!window.beforeReload', timeout=30000)
+			self.wait('the page to start again', lambda s: s.get('running') and 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+
+		choose('others', {'READ.ME': b'no pictures', 'KING.TXT': b'text'})
+		self.page.locator('#originals-message', has_text='not found').wait_for(timeout=10000)
+		self.picture_of_page('original files refused')
+		self.page.locator('#originals-close').click()
+		choose('originals', files)
+		started()
+		if not self.state().get('classicGraphics'):
+			raise Failure('the chosen files are not used')
+		self.page.locator('#originals').click()
+		self.page.evaluate('window.beforeReload = true')
+		self.page.locator('#originals-remove').click()
+		started()
+		if self.state().get('classicGraphics'):
+			raise Failure('the removed files are still used')
+		choose('originals', files)
+		started()
+		self.page.locator('#screen').click(position={'x': 2, 'y': 2})
+
+	def picture_of_page(self, name):
+		self.page.screenshot(path=os.path.join(self.out, f'{self.name}-page-{name}.png'))
 
 	def state(self):
 		return self.page.evaluate('window.openciv1State || null') or {}
@@ -645,6 +689,19 @@ class BrowserGame(Game):
 		self.note_pictures()
 		super().close()
 		self.context.close()
+
+
+def original_stand_ins():
+	"""Files named as the original game's map and unit pictures and in their form, which are neither: two maps of our own
+	saved games, with a palette before them (there are no original files in the repository)."""
+	colours = b''.join(bytes((i >> 2, (i * 7 & 255) >> 2, 63 - (i >> 2))) for i in range(256))
+	palette = b'M0' + struct.pack('<HBB', 2 + len(colours), 0, 255) + colours
+	saves = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'saves')
+	out = {}
+	for name, save in (('TER257.PIC', 'CIVIL1.MAP'), ('SP257.PIC', 'CIVIL2.MAP')):
+		with open(os.path.join(saves, save), 'rb') as f:
+			out[name] = palette + f.read()
+	return out
 
 
 def write_png(path, width, height, rgb):
@@ -1241,6 +1298,35 @@ def test_preferences(game):
 	game.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
 	if not game.state().get('fogOfWar'):
 		raise Failure('the fog of war is off again after restarting the game')
+
+
+def test_classic_graphics(game):
+	"""Classic Graphics in Game, Preferences: with the original game's pictures in place they are shown, and the setting
+	changes to the new pictures and back in the middle of a game, and is kept after a restart."""
+	game.open()
+	if game.state().get('classicGraphics'):
+		raise Failure('classic graphics without the original files')
+	game.give_originals(original_stand_ins())
+	game.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+	game.start()
+	if not game.state().get('classicGraphics'):
+		raise Failure('the original files are there, but not used')
+	screens = [game.screen()]
+	for wanted in (False, True, False):
+		game.key('Alt+g')
+		game.choose('Preferences')
+		game.choose('Classic Graphics')
+		game.wait(f'classic graphics {"on" if wanted else "off"}', lambda s: s.get('classicGraphics') == wanted and not s.get('menu'), 60)
+		game.settle(limit=8)
+		game.snap(f'classic graphics {"on" if wanted else "off"}', animated=True)
+		screens.append(game.screen())
+	different = lambda a, b: sum(x != y for x, y in zip(a[::3], b[::3])) / (len(a) / 3)
+	if different(screens[0], screens[1]) < 0.02 or different(screens[1], screens[2]) < 0.02:
+		raise Failure('the map looks the same with the other pictures')
+	game.restart()
+	game.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+	if game.state().get('classicGraphics'):
+		raise Failure('the setting is lost after restarting the game')
 
 
 def test_fourteen(game):
@@ -2366,6 +2452,7 @@ TESTS = {
 	'save-load': test_save_load,
 	'load-while-playing': test_load_while_playing,
 	'preferences': test_preferences,
+	'classic-graphics': test_classic_graphics,
 	'retire': test_retire,
 	'fourteen': test_fourteen,
 	'animations': test_animations,
