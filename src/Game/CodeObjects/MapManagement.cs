@@ -601,7 +601,7 @@ namespace OpenCiv1
 		/// </summary>
 		public void LoadEarthMap()
 		{
-			GBitmap? earthMap = GBitmap.FromPICFile(OpenCiv1Game.ResourcePath + "MAP.PIC", true);
+			GBitmap? earthMap = GBitmap.FromPICFile(OriginalFiles.PathOf("MAP.PIC"), true);
 
 			if (earthMap == null)
 			{

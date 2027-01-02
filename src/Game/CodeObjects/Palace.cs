@@ -752,7 +752,7 @@ namespace OpenCiv1
 				if (!Enumerable.Range(0, 9).Any(i => player.PalaceLevels[i] == level))
 					continue;
 
-				GBitmap? castle = GBitmap.FromPICFile(OpenCiv1Game.ResourcePath + OpenCiv1Game.GetDOSFileName($"CASTLE{(char)('0' + level)}.PIC"), true);
+				GBitmap? castle = GBitmap.FromPICFile(OriginalFiles.PathOf($"CASTLE{(char)('0' + level)}.PIC"), true);
 
 				if (castle == null)
 					continue;
@@ -956,7 +956,7 @@ namespace OpenCiv1
 			// function body
 			for (int i = 0; i < 5; i++)
 			{
-				GBitmap? palace = GBitmap.FromPICFile(OpenCiv1Game.ResourcePath + OpenCiv1Game.GetDOSFileName($"CASTLE{(char)('0' + i)}.PIC"), true);
+				GBitmap? palace = GBitmap.FromPICFile(OriginalFiles.PathOf($"CASTLE{(char)('0' + i)}.PIC"), true);
 
 				if (palace != null)
 				{

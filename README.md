@@ -14,8 +14,8 @@ The original game's files are optional: they are not needed to build the game or
 
 To play with the original graphics, you need your own copy of the original game:
 
-- downloads: put its `.PIC`, `.PAL` and `.TXT` files (names in capitals) next to the OpenCiv1 program, or the program in the original game's folder;
-- browser version: press "Original graphics" on the title screen and choose the game's folder or a zip of it. The files stay in your browser and are not uploaded.
+- downloads: press "Original graphics" on the title screen. OpenCiv1 looks for the game in the usual places, or you choose its folder or a zip of it. It keeps a copy of the files it needs, in `Games/OpenCiv1/Original` in your home folder;
+- browser version: press "Original graphics" on the title screen and choose the game's folder or a zip of it, or drop one on the page. The files stay in your browser and are not uploaded.
 
 Game, Preferences, Classic Graphics then changes between the original and the new pictures at any time.
 

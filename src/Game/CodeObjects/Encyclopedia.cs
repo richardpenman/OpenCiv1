@@ -1086,7 +1086,7 @@ namespace OpenCiv1
 		{
 			GBitmap picture = new();
 
-			picture.LoadPIC(OpenCiv1Game.ResourcePath + OpenCiv1Game.GetDOSFileName(filename), 0, 0, out _);
+			picture.LoadPIC(OriginalFiles.PathOf(filename), 0, 0, out _);
 
 			return picture;
 		}

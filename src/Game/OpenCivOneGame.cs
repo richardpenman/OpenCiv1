@@ -320,7 +320,7 @@ namespace OpenCiv1
 
 			for (int i = 0; i < aResourceFiles.Length; i++)
 			{
-				string sFilePath = $"{OpenCiv1Game.ResourcePath}{aResourceFiles[i].ToUpper()}";
+				string sFilePath = OriginalFiles.PathOf(aResourceFiles[i]);
 
 				// a picture may be replaced by custom artwork, the two main palettes are built in,
 				// and the text files have built-in replacement texts (see FallbackTexts)
@@ -337,6 +337,28 @@ namespace OpenCiv1
 			this.StartGame.StartMainGame();
 
 			this.Exit(0);
+		}
+
+		/// <summary>
+		/// The title screen is to be drawn again, with the other pictures (see ShowTitleWith)
+		/// </summary>
+		public volatile bool TitleChanged = false;
+
+		/// <summary>
+		/// Changes to the original game's pictures or to the new ones while the title screen shows (called from the window's thread)
+		/// </summary>
+		public void ShowTitleWith(bool classicGraphics)
+		{
+			CustomAssets.ClassicGraphics = classicGraphics;
+			this.globalPreferences.ClassicGraphics = classicGraphics;
+			this.globalPreferences.SerializeToJSON(this, MainPath);
+			this.TitleChanged = true;
+
+			// out of the title's menu, which then sees the change
+			lock (KeyboardAndMouseLock)
+			{
+				this.Keys.Enqueue(0x1b);
+			}
 		}
 
 		public void Exit(int code)
@@ -363,7 +385,7 @@ namespace OpenCiv1
 		/// </summary>
 		public static bool ResourceExists(string fileName)
 		{
-			string path = $"{ResourcePath}{GetDOSFileName(fileName).ToUpperInvariant()}";
+			string path = OriginalFiles.PathOf(fileName);
 
 			return CustomAssets.OriginalExists(path) || CustomAssets.IsStandalone(path);
 		}

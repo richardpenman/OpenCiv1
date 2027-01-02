@@ -47,7 +47,7 @@ namespace OpenCiv1
 		/// <exception cref="Exception"></exception>
 		public void F0_2fa1_01a2_LoadBitmapOrPalette(int screenID, int x, int y, string filename, out byte[] palette)
 		{
-			string filename1 = OpenCiv1Game.ResourcePath + OpenCiv1Game.GetDOSFileName(filename);
+			string filename1 = OriginalFiles.PathOf(filename);
 
 			TestProbe.PictureShown(Path.GetFileName(OpenCiv1Game.GetDOSFileName(filename)));
 

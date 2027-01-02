@@ -505,7 +505,7 @@ namespace OpenCiv1.Graphics
 			if (!OpenCiv1Game.ResourceExists(filename))
 				return bitmapID;
 
-			GBitmap? bitmap = GBitmap.FromPICFile($"{OpenCiv1Game.ResourcePath}{filename}", out aTemp, true);
+			GBitmap? bitmap = GBitmap.FromPICFile(OriginalFiles.PathOf(filename), out aTemp, true);
 
 			if (bitmap != null)
 			{

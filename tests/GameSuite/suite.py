@@ -559,12 +559,19 @@ class DesktopGame(Game):
 		self.launch()
 
 	def give_originals(self, files):
-		"""Puts files in the game's folder, as a player who owns the original game does, and starts again."""
-		for name, data in files.items():
-			with open(os.path.join(self.data, name), 'wb') as f:
-				f.write(data)
-		self.replace_originals = False     # (the comparison with the browser sets it, where these files would not show)
-		self.restart()
+		"""Takes the files from a zip, as the window's "Original graphics" button does on the title screen."""
+		if self.replace_originals:
+			self.replace_originals = False     # (the comparison with the browser sets it, where these files would not show)
+			self.restart()
+			self.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+		path = os.path.join(self.out, f'{self.name}-originals.zip')
+		with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+			for name, data in files.items():
+				z.writestr(f'CIV/{name.lower()}', data)
+		self.command(f'originals {path}')
+		os.remove(path)
+		self.wait('the title with the other pictures', lambda s: s.get('classicGraphics') and 'Start a New Game' in s.get('menu', ''), 30)
+		self.settle()
 
 	def close(self):
 		self.stop()
@@ -611,15 +618,26 @@ class BrowserGame(Game):
 
 	def give_originals(self, files):
 		"""Chooses a zip with files in the page's panel, as a player who owns the original game does; the page starts again.
-		A zip without the game's pictures is refused first, and the files can be removed and chosen again."""
-		def choose(name, content):
+		A zip without the game's pictures is refused first, and the files can be removed, and dropped on the page."""
+		def pack(content):
 			packed = io.BytesIO()
 			with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED) as z:
 				for inner, data in content.items():
 					z.writestr(f'CIV/{inner.lower()}', data)
+			return packed.getvalue()
+
+		def choose(name, content):
 			self.page.evaluate('window.beforeReload = true')
 			self.page.locator('#originals').click()
-			self.page.locator('#originals-files').set_input_files({'name': f'{name}.zip', 'mimeType': 'application/zip', 'buffer': packed.getvalue()})
+			self.page.locator('#originals-files').set_input_files({'name': f'{name}.zip', 'mimeType': 'application/zip', 'buffer': pack(content)})
+
+		def drop(name, content):
+			self.page.evaluate('window.beforeReload = true')
+			self.page.evaluate('''([name, data]) => {
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], name));
+				window.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, cancelable: true }));
+			}''', [f'{name}.zip', base64.b64encode(pack(content)).decode()])
 
 		def started():
 			self.page.wait_for_function('!window.beforeReload', timeout=30000)
@@ -639,7 +657,7 @@ class BrowserGame(Game):
 		started()
 		if self.state().get('classicGraphics'):
 			raise Failure('the removed files are still used')
-		choose('originals', files)
+		drop('originals', files)
 		started()
 		self.page.locator('#screen').click(position={'x': 2, 'y': 2})
 

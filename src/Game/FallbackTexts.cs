@@ -22,7 +22,7 @@ namespace OpenCiv1
 		/// <param name="encoding">Text encoding</param>
 		public static StreamReader OpenText(string fileName, long skipBytes, Encoding encoding)
 		{
-			string path = $"{OpenCiv1Game.ResourcePath}{fileName}";
+			string path = OriginalFiles.PathOf(fileName);
 
 			if (!File.Exists(path) && texts.TryGetValue(fileName.ToUpperInvariant(), out string? text))
 			{

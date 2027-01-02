@@ -54,13 +54,51 @@ async function collect(chosen) {
 
 const isOriginal = path => path.startsWith('/data/') && wanted.test(path.substring(6));
 
+// the game's settings, with classic graphics chosen again (they may have been turned off before the files were removed)
+function withClassicGraphics(stored) {
+	try {
+		const settings = JSON.parse(new TextDecoder().decode(stored.data));
+		settings.ClassicGraphics = true;
+		return { path: stored.path, data: new TextEncoder().encode(JSON.stringify(settings)) };
+	} catch {
+		return stored;
+	}
+}
+
+/** The files among what was dropped on the page, those in folders too. */
+async function dropped(transfer) {
+	// (all asked for at once: the list is empty after the first wait)
+	const entries = [...transfer.items].filter(item => item.kind === 'file').map(item => item.webkitGetAsEntry?.() ?? item.getAsFile());
+	const files = [];
+	const add = async (entry, levels) => {
+		if (entry instanceof File) {
+			files.push(entry);
+		} else if (entry?.isFile) {
+			files.push(await new Promise((resolve, reject) => entry.file(resolve, reject)));
+		} else if (entry?.isDirectory && levels > 0) {
+			const reader = entry.createReader();
+			for (;;) {      // (a reader gives at most 100 at a time)
+				const some = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+				if (some.length === 0) break;
+				for (const inner of some) await add(inner, levels - 1);
+			}
+		}
+	};
+	for (const entry of entries) await add(entry, 4);
+	return files;
+}
+
 /** Removes the original files from the storage and puts the new ones there, all or nothing. */
 function replaceStored(storage, files) {
 	return new Promise((resolve, reject) => {
 		const change = storage.transaction('files', 'readwrite'), store = change.objectStore('files');
 		const keys = store.getAllKeys();
 		keys.onsuccess = () => {
-			for (const path of keys.result) if (isOriginal(path)) store.delete(path);
+			for (const path of keys.result) {
+				if (isOriginal(path)) store.delete(path);
+				if (files.size > 0 && path.endsWith('/Preferences.json'))
+					store.get(path).onsuccess = e => store.put(withClassicGraphics(e.target.result));
+			}
 			for (const [name, data] of files) store.put({ path: '/data/' + name, data });
 		};
 		change.oncomplete = () => resolve();
@@ -107,12 +145,26 @@ export function setUpOriginals(storageReady) {
 	});
 	document.getElementById('originals-close').addEventListener('click', () => panel.close());
 	panel.addEventListener('close', () => document.getElementById('screen').focus());
-	button.addEventListener('click', async () => {
+	const open = async () => {
 		say('');
-		panel.showModal();
+		if (!panel.open) panel.showModal();
 		const storage = await storageReady;
 		const keys = storage.transaction('files').objectStore('files').getAllKeys();
 		keys.onsuccess = () => { remove.hidden = !keys.result.some(isOriginal); };
+	};
+	button.addEventListener('click', open);
+	// a folder or a zip dropped anywhere on the title screen
+	window.addEventListener('dragover', e => e.preventDefault());
+	window.addEventListener('drop', async e => {
+		e.preventDefault();
+		if (button.hidden) return;
+		const files = dropped(e.dataTransfer);
+		open();
+		try {
+			await use(await files);
+		} catch (error) {
+			say(`That did not work: ${error.message}. Nothing was changed.`);
+		}
 	});
 	button.hidden = false;
 	return shown => { button.hidden = !shown; };

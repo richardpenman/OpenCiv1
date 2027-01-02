@@ -132,7 +132,47 @@ namespace OpenCiv1.UI
 			if (!this.closing)
 			{
 				RedrawScreens(false);
+
+				// (twice a second: it looks for files)
+				if (++this.ticks % 25 == 0)
+					UpdateOriginalsButton();
 			}
+		}
+
+		private int ticks = 0;
+		private bool originalsDialogOpen = false;
+
+		/// <summary>
+		/// The button on the title screen: adds the original game's files, or changes between its pictures and the new ones
+		/// </summary>
+		private void UpdateOriginalsButton()
+		{
+			bool canChoose = CustomAssets.CanChooseGraphics;
+
+			this.originalsButton.Content = (canChoose && CustomAssets.ClassicGraphics) ? "New graphics" : "Original graphics";
+			this.originalsButton.IsVisible = this.game.Var_6b32_SelectedGameType == -1 && (canChoose || CustomAssets.CanAddOriginals);
+		}
+
+		private async void OriginalsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+		{
+			if (this.originalsDialogOpen)
+				return;
+
+			if (CustomAssets.CanChooseGraphics)
+			{
+				this.game.ShowTitleWith(!CustomAssets.ClassicGraphics);
+			}
+			else
+			{
+				this.originalsDialogOpen = true;
+
+				if (await new OriginalsDialog().ShowDialog<bool>(this))
+					this.game.ShowTitleWith(true);
+
+				this.originalsDialogOpen = false;
+			}
+
+			UpdateOriginalsButton();
 		}
 
 		#region Keyboard and Mouse events

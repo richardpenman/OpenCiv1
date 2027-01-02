@@ -21,7 +21,6 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F2_0000_0000()");
 
 			// function body
-			byte[] introPalette;
 			this.parent.Var_deba = 8;
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
 
@@ -39,6 +38,16 @@ namespace OpenCiv1
 
 			// Instruction address 0x0000:0x01c8, size: 5
 			this.parent.CommonTools.RandomizeRNG();
+
+			ShowTitle();
+		}
+
+		/// <summary>
+		/// Shows the picture of the title screen
+		/// </summary>
+		public void ShowTitle()
+		{
+			byte[] introPalette;
 
 			// Instruction address 0x0000:0x01e0, size: 5
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 0);

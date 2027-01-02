@@ -39,7 +39,7 @@ namespace OpenCiv1
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 0);
 
 			// Instruction address 0x0000:0x0048, size: 5
-			GBitmap? docker = GBitmap.FromPICFile(OpenCiv1Game.ResourcePath + "DOCKER.PIC", true);
+			GBitmap? docker = GBitmap.FromPICFile(OriginalFiles.PathOf("DOCKER.PIC"), true);
 
 			if (docker == null)
 				throw new Exception("Can't load resource 'DOCKER.PIC'");

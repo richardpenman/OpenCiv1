@@ -169,7 +169,7 @@ namespace OpenCiv1.Graphics
 			if (!_enabled || FindReplacement(picPath) == null)
 				return false;
 
-			string originalPath = Path.IsPathRooted(picPath) ? picPath : $"{OpenCiv1Game.ResourcePath}{picPath.ToUpperInvariant()}";
+			string originalPath = Path.IsPathRooted(picPath) ? picPath : OriginalFiles.PathOf(picPath);
 
 			return _replaceOriginals || !OriginalExists(originalPath);
 		}
@@ -184,7 +184,12 @@ namespace OpenCiv1.Graphics
 		/// True if the player can choose: the original game's pictures of the map and units are there, and artwork for them too
 		/// </summary>
 		public static bool CanChooseGraphics => _enabled && !_replaceOriginals && new[] { "TER257.PIC", "SP257.PIC" }.All(
-			name => File.Exists($"{OpenCiv1Game.ResourcePath}{name}") && FindReplacement(name) != null);
+			name => File.Exists(OriginalFiles.PathOf(name)) && FindReplacement(name) != null);
+
+		/// <summary>
+		/// True if the original game's pictures are not there, and the player could add them
+		/// </summary>
+		public static bool CanAddOriginals => _enabled && !_replaceOriginals && !File.Exists(OriginalFiles.PathOf("TER257.PIC"));
 
 		/// <summary>
 		/// True if the original game's file is there and wanted. Without classic graphics the pictures that have a replacement
