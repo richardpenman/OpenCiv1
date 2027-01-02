@@ -1357,7 +1357,8 @@ namespace OpenCiv1
 		/// </summary>
 		private string GetAttendantsFileName(int playerID)
 		{
-			// Zulus, Egyptians and Babylonians, Indians, Chinese and Mongols, Aztecs (by the number of the leader's picture)
+			// Zulus, Egyptians and Babylonians, Indians, Chinese and Mongols, Aztecs, and until Invention Romans and Greeks
+			// (by the number of the leader's picture)
 			char land = this.parent.Array_3938_NationalityIDToLeaderID[this.parent.GameData.Players[playerID].NationalityID] switch
 			{
 				3 => 'Z',
@@ -1365,6 +1366,7 @@ namespace OpenCiv1
 				2 => 'I',
 				5 or 6 => 'C',
 				9 => 'A',
+				10 or 13 when !this.Var_67ee_PlayerHasInvention => 'G',
 				_ => ' '
 			};
 
