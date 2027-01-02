@@ -293,6 +293,9 @@ namespace OpenCiv1
 				this.parent.GameData.Year = 1;
 			}
 
+			if (this.parent.GameData.GameSettingFlags.AutoSave && this.parent.GameData.HumanPlayerID != -1)
+				this.parent.LoadAndSave.SaveLastTurn();
+
 			if ((this.parent.GameData.TurnCount % 50) == 0 && this.parent.GameData.HumanPlayerID != -1)
 			{
 				if (this.parent.GameData.GameSettingFlags.AutoSave)

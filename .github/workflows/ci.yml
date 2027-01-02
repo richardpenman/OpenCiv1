@@ -100,7 +100,7 @@ jobs:
           python3 -m playwright install --with-deps chromium
       - name: Compare the browser with the desktop
         timeout-minutes: 60
-        run: python3 tests/GameSuite/suite.py compare "$RUNNER_TEMP/compare" --site "$RUNNER_TEMP/site" --only title,new-game,found-city,save-load,retire,screens
+        run: python3 tests/GameSuite/suite.py compare "$RUNNER_TEMP/compare" --site "$RUNNER_TEMP/site" --only title,new-game,found-city,save-load,last-turn,retire,screens
       - name: Comparison report
         # only when something failed, and kept a day: each report is about 300 MB of Actions storage
         if: failure()

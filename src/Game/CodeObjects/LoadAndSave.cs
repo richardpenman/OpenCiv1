@@ -9,6 +9,12 @@ namespace OpenCiv1
 
 		private int gameIndex = 0;
 
+		// The last turn of the game that was played last, saved quietly each turn: the line after the original's ten files
+		private const int LastTurnIndex = 10;
+		private const string LastTurnFileName = "LASTTURN.SVE";
+
+		private static string GetFileName(int index) => (index == LastTurnIndex) ? LastTurnFileName : $"CIVIL{index}.SVE";
+
 		public LoadAndSave(OpenCiv1Game parent)
 		{
 			this.parent = parent;
@@ -52,6 +58,15 @@ namespace OpenCiv1
 				}
 			}
 
+			string lastTurn = ReadGameInfoFromFile(LastTurnFileName, out bool hasLastTurn);
+
+			if (hasLastTurn)
+			{
+				// the nation and the year: with the title and the name it could be too long for the screen
+				loadGameList.Append($" Last turn: {lastTurn.Substring(lastTurn.LastIndexOf(", ") + 2)}");
+				availableGameIndexesBitmap |= 0x1 << LastTurnIndex;
+			}
+
 			// Instruction address 0x0000:0x0087, size: 5
 			this.gameIndex = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(loadGameList.ToString(), 48, 65, false, false, true);
 
@@ -60,7 +75,7 @@ namespace OpenCiv1
 				this.gameIndex = -1;
 			}
 
-			if (this.gameIndex != -1 && !LoadGame($"CIVIL{gameIndex}.SVE", this.gameIndex))
+			if (this.gameIndex != -1 && !LoadGame(GetFileName(this.gameIndex), this.gameIndex))
 			{
 				this.gameIndex = -1;
 			}
@@ -193,6 +208,16 @@ namespace OpenCiv1
 			this.parent.GameData.SpaceshipFlags &= this.parent.GameData.IsBigGame ? ~0x1 : 0x7ffe;
 
 			return result;
+		}
+
+		/// <summary>
+		/// Saves the game quietly at the start of a turn (with AutoSave on), so that closing the game or the browser's page
+		/// loses no more than that turn. The original saves only every 50 turns
+		/// </summary>
+		public void SaveLastTurn()
+		{
+			if (!this.parent.BotsOnly)
+				SaveGameData(LastTurnFileName);
 		}
 
 		/// <summary>

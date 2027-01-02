@@ -703,6 +703,7 @@ for (const { path, data } of await storedFiles()) {
 	fs.FS_createDataFile(folder, path.substring(folder.length + 1), data, true, true, true);
 }
 navigator.storage?.persist?.();
+let storageRefused = false;
 setProgress(0.95);
 
 runtime.setModuleImports('main.js', {
@@ -712,7 +713,13 @@ runtime.setModuleImports('main.js', {
 	nextFrame: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
 	storeFile: (path, view) => {
 		const data = view.slice();
-		storage.transaction('files', 'readwrite').objectStore('files').put({ path, data });
+		const change = storage.transaction('files', 'readwrite');
+		change.objectStore('files').put({ path, data });
+		// (told once: full, or a private window that keeps nothing)
+		change.onabort = () => {
+			if (!storageRefused) window.alert(`This browser did not keep your saved game (${change.error?.message ?? 'storage refused'}). It will be lost when the page is closed.`);
+			storageRefused = true;
+		};
 	},
 	pollInput: () => {
 		const text = input.join('\n');

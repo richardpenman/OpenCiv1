@@ -1184,6 +1184,30 @@ def test_save_load(game):
 	save_and_load(game, 'Tester', 'Savetown')
 
 
+def test_last_turn(game):
+	"""Without Save Game: after restarting the game the last turn is in the load menu, and it loads."""
+	game.open()
+	game.start()
+	found_city(game, 'Savetown')
+	end_turn(game)
+	end_turn(game)
+	game.dismiss_notes()
+	year = game.state().get('year')
+	game.restart()
+	game.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+	game.settle()
+	game.choose('Load a Saved Game')
+	game.wait_menu('Select Load File')
+	game.settle()
+	game.snap('load menu')
+	game.choose('Last turn')
+	game.wait('the loaded game', lambda s: any(c['name'] == 'Savetown' for c in s.get('cities', [])) and not s.get('menu'), 60)
+	game.settle()
+	game.snap('loaded', animated=True)
+	if game.state().get('year') != year:
+		raise Failure(f'loaded year {game.state().get("year")}, last turn {year}')
+
+
 def save_in_slot(game, slot):
 	"""Saves the game with Game, Save Game in a slot (from 0)."""
 	game.dismiss_notes()
@@ -2470,6 +2494,7 @@ TESTS = {
 	'goto-unexplored': test_goto_unexplored,
 	'unit-badges': test_unit_badges,
 	'save-load': test_save_load,
+	'last-turn': test_last_turn,
 	'load-while-playing': test_load_while_playing,
 	'preferences': test_preferences,
 	'classic-graphics': test_classic_graphics,
