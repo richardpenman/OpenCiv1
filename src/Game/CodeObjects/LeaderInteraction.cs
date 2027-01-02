@@ -1357,34 +1357,42 @@ namespace OpenCiv1
 		/// </summary>
 		private string GetAttendantsFileName(int playerID)
 		{
-			// Zulus, Egyptians and Babylonians, Indians, Chinese and Mongols, Aztecs, and until Invention Romans and Greeks
-			// (by the number of the leader's picture)
-			char land = this.parent.Array_3938_NationalityIDToLeaderID[this.parent.GameData.Players[playerID].NationalityID] switch
+			GovernmentTypeEnum government = this.parent.GameData.Players[playerID].GovernmentType;
+			bool isCommunist = government == GovernmentTypeEnum.Communist;
+			int leader = this.parent.Array_3938_NationalityIDToLeaderID[this.parent.GameData.Players[playerID].NationalityID];
+
+			// as the rooms: new after Invention, but a king's are old ones also later on, and a communist's are new
+			bool isKing = (int)government / 2 == 1;
+			bool hasNewPeople = isCommunist || (this.Var_67ee_PlayerHasInvention && !isKing);
+
+			// by the number of the leader's picture
+			char land = leader switch
 			{
-				3 => 'Z',
-				1 or 7 => 'E',
-				2 => 'I',
-				5 or 6 => 'C',
-				9 => 'A',
-				10 or 13 when !this.Var_67ee_PlayerHasInvention => 'G',
-				_ => ' '
+				0 => 'B', // English
+				1 => 'E', // Egyptians
+				2 => 'I', // Indians
+				3 => 'Z', // Zulus
+				4 => 'U', // Americans
+				5 => 'M', // Mongols
+				6 => 'C', // Chinese
+				7 => hasNewPeople ? 'E' : 'S', // Babylonians
+				8 => 'R', // Russians
+				9 => 'A', // Aztecs
+				10 => hasNewPeople ? 'L' : 'G', // Romans
+				11 => 'F', // French
+				12 => 'D', // Germans
+				_ => hasNewPeople ? 'H' : 'G' // Greeks
 			};
+			string people = $"PEOPLE{land}{(hasNewPeople ? 'M' : 'A')}.PIC";
 
-			if (land != ' ')
-			{
-				GovernmentTypeEnum government = this.parent.GameData.Players[playerID].GovernmentType;
+			// the government's pictures show a European court after Invention and a communist's staff: those stay where they fit
+			bool isEuropean = leader is 0 or 4 or 8 or >= 10;
+			bool fitsGovernment = isEuropean && (isCommunist || (isKing && this.Var_67ee_PlayerHasInvention));
 
-				// as the rooms: new after Invention, but a king's are old ones also later on, and a communist's are new
-				bool hasNewPeople = government == GovernmentTypeEnum.Communist || (this.Var_67ee_PlayerHasInvention && (int)government / 2 != 1);
-				string people = $"PEOPLE{land}{(hasNewPeople ? 'M' : 'A')}.PIC";
+			if (!fitsGovernment && CustomAssets.HasReplacement(people) && CustomAssets.HasReplacement("GOVT0A.PIC"))
+				return people;
 
-				if (CustomAssets.HasReplacement(people) && CustomAssets.HasReplacement("GOVT0A.PIC"))
-					return people;
-			}
-
-			bool isCommunist = this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Communist;
-
-			return $"GOVT{(isCommunist ? 3 : (int)this.parent.GameData.Players[playerID].GovernmentType / 2)}" +
+			return $"GOVT{(isCommunist ? 3 : (int)government / 2)}" +
 				$"{((this.Var_67ee_PlayerHasInvention && !isCommunist) ? 'M' : 'A')}.PIC";
 		}
 
