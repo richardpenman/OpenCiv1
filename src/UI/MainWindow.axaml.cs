@@ -87,7 +87,44 @@ namespace OpenCiv1.UI
 			// Initialize game thread where we have all the fun ;)
 			this.gameThread = new Thread(new ThreadStart(GameThread));
 			this.gameThread.Name = "OpenCiv1 game thread";
+
+			// (without a choice, such as with no pictures of our own, the game starts at once)
+			if (CustomAssets.CanChooseGraphics || CustomAssets.CanAddOriginals)
+				ShowStartScreen();
+			else
+				this.gameThread.Start();
+		}
+
+		/// <summary>
+		/// The start screen: HD Graphics or Classic Graphics, each starting the game so; Enter takes the one chosen last
+		/// </summary>
+		private void ShowStartScreen()
+		{
+			Button last = (CustomAssets.CanChooseGraphics && CustomAssets.ClassicGraphics) ? this.classicGraphics : this.hdGraphics;
+
+			last.Classes.Add("chosen");
+			this.startScreen.IsVisible = true;
+			this.Opened += (_, _) => last.Focus();
+		}
+
+		private void HDGraphics_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => StartWith(false);
+
+		private async void ClassicGraphics_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+		{
+			// (without the original's files the player's copy is asked for; none given: this screen again)
+			if (CustomAssets.CanChooseGraphics || await new OriginalsDialog().ShowDialog<bool>(this))
+				StartWith(true);
+		}
+
+		private void StartWith(bool classic)
+		{
+			if (!this.startScreen.IsVisible)
+				return;
+
+			this.startScreen.IsVisible = false;
+			this.game.UseGraphics(classic);
 			this.gameThread.Start();
+			this.Focus();
 		}
 
 		private void Timer_Tick(object? sender, EventArgs e)
@@ -132,52 +169,16 @@ namespace OpenCiv1.UI
 			if (!this.closing)
 			{
 				RedrawScreens(false);
-
-				// (twice a second: it looks for files)
-				if (++this.ticks % 25 == 0)
-					UpdateOriginalsButton();
 			}
-		}
-
-		private int ticks = 0;
-		private bool originalsDialogOpen = false;
-
-		/// <summary>
-		/// The button on the title screen: adds the original game's files, or changes between its pictures and the new ones
-		/// </summary>
-		private void UpdateOriginalsButton()
-		{
-			bool canChoose = CustomAssets.CanChooseGraphics;
-
-			this.originalsButton.Content = (canChoose && CustomAssets.ClassicGraphics) ? "New graphics" : "Original graphics";
-			this.originalsButton.IsVisible = this.game.Var_6b32_SelectedGameType == -1 && (canChoose || CustomAssets.CanAddOriginals);
-		}
-
-		private async void OriginalsButton_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-		{
-			if (this.originalsDialogOpen)
-				return;
-
-			if (CustomAssets.CanChooseGraphics)
-			{
-				this.game.ShowTitleWith(!CustomAssets.ClassicGraphics);
-			}
-			else
-			{
-				this.originalsDialogOpen = true;
-
-				if (await new OriginalsDialog().ShowDialog<bool>(this))
-					this.game.ShowTitleWith(true);
-
-				this.originalsDialogOpen = false;
-			}
-
-			UpdateOriginalsButton();
 		}
 
 		#region Keyboard and Mouse events
 		private void MainWindow_KeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
 		{
+			// (the start screen's buttons have the keys)
+			if (this.startScreen.IsVisible)
+				return;
+
 			if (e.Key == Key.F12)
 			{
 				SaveScreenshot();

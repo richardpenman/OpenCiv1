@@ -70,6 +70,6 @@ jobs:
           gh release create latest artifacts/* --title "OpenCiv1 (latest, $SHORT)" --latest --notes "Built from $SHA after the tests passed.
 
           Downloads for Windows, Linux and macOS (Intel and Apple silicon), each one executable.
-          The game runs as it is, with its own pictures (CustomAssets/). To play with the original graphics, press
-          Original graphics on the title screen: it finds your copy of the original DOS Civilization (version 475.05),
+          The game runs as it is, with its own pictures (CustomAssets/). For the original graphics, choose
+          Classic Graphics on the start screen: it finds your copy of the original DOS Civilization (version 475.05),
           or asks for its folder or a zip of it."

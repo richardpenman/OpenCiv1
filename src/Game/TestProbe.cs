@@ -1013,11 +1013,8 @@ namespace OpenCiv1
 					return "ok";
 
 				case "originals":
-					// originals PATH: at the title, the player's copy of the original game is taken from this folder or zip
-					int originals = OriginalFiles.Import(argument);
-					game.ShowTitleWith(true);
-
-					return $"{originals} files";
+					// originals PATH: the player's copy of the original game is taken from this folder or zip, for the next start
+					return $"{OriginalFiles.Import(argument)} files";
 
 				case "nocities":
 					// nocities PLAYER: PLAYER's cities are gone (with nounits, a player who has lost) (a test tool)

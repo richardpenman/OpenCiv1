@@ -340,24 +340,16 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// The title screen is to be drawn again, with the other pictures (see ShowTitleWith)
+		/// The choice of the start screen, before the game starts: the original game's pictures, or the new ones
 		/// </summary>
-		public volatile bool TitleChanged = false;
-
-		/// <summary>
-		/// Changes to the original game's pictures or to the new ones while the title screen shows (called from the window's thread)
-		/// </summary>
-		public void ShowTitleWith(bool classicGraphics)
+		public void UseGraphics(bool classic)
 		{
-			CustomAssets.ClassicGraphics = classicGraphics;
-			this.globalPreferences.ClassicGraphics = classicGraphics;
-			this.globalPreferences.SerializeToJSON(this, MainPath);
-			this.TitleChanged = true;
+			CustomAssets.ClassicGraphics = classic;
 
-			// out of the title's menu, which then sees the change
-			lock (KeyboardAndMouseLock)
+			if (this.globalPreferences.ClassicGraphics != classic)
 			{
-				this.Keys.Enqueue(0x1b);
+				this.globalPreferences.ClassicGraphics = classic;
+				this.globalPreferences.SerializeToJSON(this, MainPath);
 			}
 		}
 

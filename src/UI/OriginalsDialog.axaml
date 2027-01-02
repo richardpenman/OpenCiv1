@@ -1,17 +1,17 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="OpenCiv1.UI.OriginalsDialog"
-        Title="Original graphics" Width="480" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
+        Title="Classic Graphics" Width="480" SizeToContent="Height" CanResize="False" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner">
 	<StackPanel Margin="20" Spacing="12">
-		<TextBlock FontSize="17" FontWeight="Bold" Text="Play with the original graphics"/>
-		<TextBlock TextWrapping="Wrap" Text="If you own the original DOS game (1991), OpenCiv1 can show its pictures and texts. It copies the files it needs; your own are left as they are."/>
+		<TextBlock FontSize="17" FontWeight="Bold" Text="Classic Graphics"/>
+		<TextBlock TextWrapping="Wrap" Text="Classic graphics need the files of the original DOS game (1991). OpenCiv1 copies them from your copy of the game, which is left as it is."/>
 		<TextBlock Name="message" TextWrapping="Wrap" Text="Looking for the game on this computer..."/>
 		<Button Name="useFound" IsVisible="False" Content="Use this copy" Click="UseFound_Click"/>
 		<StackPanel Orientation="Horizontal" Spacing="8">
 			<Button Name="chooseFolder" Content="Choose a folder..." Click="ChooseFolder_Click"/>
 			<Button Name="chooseZip" Content="Choose a zip..." Click="ChooseZip_Click"/>
-			<Button Content="Cancel" IsCancel="True" Click="Cancel_Click"/>
+			<Button Content="Back" IsCancel="True" Click="Cancel_Click"/>
 		</StackPanel>
 	</StackPanel>
 </Window>

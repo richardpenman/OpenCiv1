@@ -164,19 +164,6 @@ namespace OpenCiv1
 				this.parent.Var_6b32_SelectedGameType = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(
 					" Start a New Game\n Load a Saved Game\n EARTH\n Customize World\n View Hall of Fame\n", 100, CustomAssets.HasReplacement("LOGO.PIC") ? 72 : 140, true, false, true);
 
-				if (this.parent.TitleChanged && this.parent.Var_6b32_SelectedGameType == -1)
-				{
-					this.parent.TitleChanged = false;
-					this.parent.MainIntro.ShowTitle();
-
-					if (this.parent.Var_6e92_MouseIconHandle > 0)
-						this.parent.Graphics.FreeResource(this.parent.Var_6e92_MouseIconHandle, "Mouse icon");
-
-					this.parent.Var_6e92_MouseIconHandle = this.parent.Graphics.LoadIcon("TORCH.PIC");
-					this.parent.CommonTools.SetMousePositionAndIcon(0, 0, this.parent.Var_6e92_MouseIconHandle);
-					continue;
-				}
-
 				int timerValue = 0;
 				do
 				{

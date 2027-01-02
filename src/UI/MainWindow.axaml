@@ -12,20 +12,52 @@
 					<Image Name="mainImage" Width="320" Height="200" Margin="0" RenderOptions.BitmapInterpolationMode="None"/>
 				</Border>
 			</Viewbox>
-			<!-- on the title screen only, as in the browser version -->
-			<Button Name="originalsButton" IsVisible="False" Focusable="False" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8"
-					Padding="11,6" FontSize="14" FontWeight="Bold" Foreground="#FFE9B0" Background="#E614100A" BorderBrush="#E8C66A" BorderThickness="2"
-					Content="Original graphics" Click="OriginalsButton_Click">
-				<Button.Styles>
-					<Style Selector="Button:pointerover /template/ ContentPresenter">
-						<Setter Property="Background" Value="#E8C66A"/>
-						<Setter Property="Foreground" Value="#1C1C1C"/>
-					</Style>
-					<Style Selector="Button:pressed /template/ ContentPresenter">
-						<Setter Property="Background" Value="#D0A840"/>
-						<Setter Property="Foreground" Value="#1C1C1C"/>
-					</Style>
-				</Button.Styles>
-			</Button>
+			<!-- the start screen, as OpenCiv2's: on a plain ground, before the game -->
+			<Viewbox Name="startScreen" IsVisible="False" Stretch="Uniform" StretchDirection="Both">
+				<Border Width="644" Height="404" Background="#3B3224">
+					<Border Width="440" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#BFBFBF" BorderThickness="3" BoxShadow="0 0 0 1 #434343"
+							BorderBrush="#DFDFDF" Padding="14,8,14,14">
+						<Border.Styles>
+							<Style Selector="Button">
+								<Setter Property="HorizontalAlignment" Value="Stretch"/>
+								<Setter Property="HorizontalContentAlignment" Value="Center"/>
+								<Setter Property="CornerRadius" Value="0"/>
+								<Setter Property="Background" Value="#CFCFCF"/>
+								<Setter Property="Foreground" Value="#101010"/>
+								<Setter Property="BorderBrush" Value="#7B7B7B"/>
+								<Setter Property="BorderThickness" Value="2"/>
+							</Style>
+							<Style Selector="Button:pointerover /template/ ContentPresenter">
+								<Setter Property="Background" Value="#E4E4E4"/>
+								<Setter Property="Foreground" Value="#101010"/>
+								<Setter Property="BorderBrush" Value="#434343"/>
+							</Style>
+							<Style Selector="Button.chosen">
+								<Setter Property="BorderBrush" Value="#101010"/>
+							</Style>
+							<Style Selector="TextBlock.note">
+								<Setter Property="FontSize" Value="13"/>
+								<Setter Property="Foreground" Value="#484848"/>
+								<Setter Property="HorizontalAlignment" Value="Center"/>
+							</Style>
+						</Border.Styles>
+						<StackPanel Spacing="10">
+							<TextBlock Text="OpenCiv1" FontSize="28" FontWeight="Bold" Foreground="#303030" HorizontalAlignment="Center"/>
+							<Button Name="hdGraphics" Click="HDGraphics_Click">
+								<StackPanel>
+									<TextBlock Text="HD Graphics" FontSize="20" HorizontalAlignment="Center"/>
+									<TextBlock Classes="note" Text="new art, no original files needed"/>
+								</StackPanel>
+							</Button>
+							<Button Name="classicGraphics" Click="ClassicGraphics_Click">
+								<StackPanel>
+									<TextBlock Text="Classic Graphics" FontSize="20" HorizontalAlignment="Center"/>
+									<TextBlock Classes="note" Text="the original's pictures, from your copy of Civilization"/>
+								</StackPanel>
+							</Button>
+						</StackPanel>
+					</Border>
+				</Border>
+			</Viewbox>
 		</Grid>
 </Window>

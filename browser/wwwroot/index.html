@@ -14,18 +14,24 @@
 	#tilt { position: absolute; right: 6px; bottom: 6px; z-index: 2; font: 11px sans-serif; color: #ccc; background: rgba(0, 0, 0, 0.55);
 		border: 1px solid #555; border-radius: 4px; padding: 3px 7px; opacity: 0.45; cursor: pointer; }
 	#tilt:hover { opacity: 1; }
-	/* the original game's own files: a button on the title screen, and its panel */
-	/* (in the lower right corner of the picture, wherever that is in the window) */
-	#originals { position: absolute; right: calc((100vw - var(--width)) / 2 + 2vmin); bottom: calc((100vh - var(--width) / var(--shape)) / 2 + 2vmin); z-index: 2;
-		font: bold clamp(13px, 2.4vmin, 22px) sans-serif; color: #ffe9b0; background: rgba(20, 16, 10, 0.9); border: 2px solid #e8c66a;
-		border-radius: 6px; padding: 0.5em 0.9em; cursor: pointer; }
-	#originals:hover, #originals:focus-visible { color: #1c1c1c; background: #e8c66a; }
-	#originals-panel { max-width: 430px; color: #ddd; background: #1c1c1c; border: 1px solid #666; border-radius: 8px; padding: 18px 22px; line-height: 1.45; }
-	#originals-panel::backdrop { background: rgba(0, 0, 0, 0.6); }
-	#originals-panel h2 { margin: 0 0 8px; font-size: 17px; }
-	#originals-panel button { font: 14px sans-serif; color: #eee; background: #3a3a3a; border: 1px solid #777; border-radius: 4px; padding: 6px 11px; margin: 4px 4px 4px 0; cursor: pointer; }
-	#originals-panel button:hover { background: #4a4a4a; }
-	#originals-message { min-height: 1.45em; color: #e8c66a; }
+	/* the start screen, as OpenCiv2's: a dialog on a plain ground, until the graphics are chosen */
+	#start { position: fixed; inset: 0; z-index: 3; overflow: auto; display: flex; padding: 1rem; box-sizing: border-box; background: #3b3224;
+		font: 17px/1.45 "Times New Roman", "Liberation Serif", serif; color: #101010; }
+	#start[hidden], #start [hidden] { display: none; }
+	#start section { margin: auto; width: 100%; max-width: 30rem; box-sizing: border-box; background: #bfbfbf; border: 3px solid; border-color: #dfdfdf #7b7b7b #7b7b7b #dfdfdf;
+		box-shadow: 0 0 0 1px #434343; padding: 0.5rem 0.9rem 0.9rem; text-align: center; }
+	#start h1 { margin: 0 0 0.5rem; font-size: 1.8rem; line-height: 1.2; color: #f4f4f4; text-shadow: 1px 1px 0 #000, 2px 2px 1px #555; }
+	#start p { margin: 0 0 0.7rem; }
+	#start button { font: inherit; color: #000; background: #c8c8c8; border: 2px solid; border-color: #f5f5f5 #434343 #434343 #f5f5f5; padding: 0.35rem 1.1rem; margin: 0.2rem; cursor: pointer; }
+	#start button:hover { background: #d8d8d8; }
+	#start button:active { border-color: #434343 #f5f5f5 #f5f5f5 #434343; }
+	#start button:focus-visible { outline: 2px dotted #000; outline-offset: -6px; }
+	#start .mode { display: block; width: 100%; margin: 0 0 0.6rem; font-size: 1.35rem; }
+	#start .mode span { display: block; font-size: 0.9rem; color: #484848; }
+	#start .chosen { box-shadow: 0 0 0 2px #000; }      /* (the last choice: Enter takes it) */
+	#start .plain, #start .plain:hover { background: none; border: 0; padding: 0; font-size: 0.9rem; color: #00007a; text-decoration: underline; }
+	#start-drop { border: 2px dashed #5a5a5a; padding: 0.9rem; margin: 0 0 0.7rem; }
+	#start-message { min-height: 1.45em; color: #7a0000; }
 	#status { position: absolute; left: 0; right: 0; top: 45%; text-align: center; pointer-events: none; }
 	/* the loading bar: .NET's files, then the pictures, then the start */
 	#loading { position: absolute; left: 50%; top: calc(45% + 28px); width: min(60vw, 420px); height: 10px; transform: translateX(-50%);
@@ -36,16 +42,23 @@
 <body>
 <canvas id="screen" width="1280" height="800" tabindex="0"></canvas>
 <button id="tilt" title="Switch between the map seen from straight above and tilted away, as from a hill"></button>
-<button id="originals" hidden>Original graphics</button>
-<dialog id="originals-panel">
-<h2>Play with the original graphics</h2>
-<p>If you own the original DOS game (1991), choose its folder or a zip of it, or drop one on this page. The game then shows the original pictures and texts.</p>
+<div id="start" hidden>
+<section id="start-modes">
+<h1>OpenCiv1</h1>
+<button class="mode" id="start-hd">HD Graphics<span>new art, no original files needed</span></button>
+<button class="mode" id="start-classic">Classic Graphics<span>the original's pictures, from your copy of Civilization</span></button>
+<button class="plain" id="start-remove" hidden>Remove the original's files from this browser</button>
+</section>
+<section id="start-add" hidden>
+<h1>Classic Graphics</h1>
+<p>Classic graphics need the files of the original DOS game (1991). Choose your copy of it:</p>
+<div id="start-drop"><button id="start-folder-button">A folder</button><button id="start-files-button">A zip or files</button><br>or drop it here</div>
+<p id="start-message" role="status"></p>
 <p>The files stay in this browser. They are not uploaded.</p>
-<button id="originals-folder-button">Choose a folder</button><button id="originals-files-button">Choose a zip or files</button>
-<input type="file" id="originals-folder" webkitdirectory hidden><input type="file" id="originals-files" multiple hidden>
-<p id="originals-message" role="status"></p>
-<button id="originals-remove" hidden>Remove the original files</button><button id="originals-close">Close</button>
-</dialog>
+<button id="start-back">Back</button>
+<input type="file" id="start-folder" webkitdirectory hidden><input type="file" id="start-files" multiple hidden>
+</section>
+</div>
 <div id="status">Loading OpenCiv1</div>
 <div id="loading"><div></div></div>
 <script src="isolation.js"></script>

@@ -559,19 +559,15 @@ class DesktopGame(Game):
 		self.launch()
 
 	def give_originals(self, files):
-		"""Takes the files from a zip, as the window's "Original graphics" button does on the title screen."""
-		if self.replace_originals:
-			self.replace_originals = False     # (the comparison with the browser sets it, where these files would not show)
-			self.restart()
-			self.wait('the title menu', lambda s: 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+		"""Takes the files from a zip, as the window's start screen does, and starts the game with them."""
+		self.replace_originals = False     # (the comparison with the browser sets it, where these files would not show)
 		path = os.path.join(self.out, f'{self.name}-originals.zip')
 		with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
 			for name, data in files.items():
 				z.writestr(f'CIV/{name.lower()}', data)
 		self.command(f'originals {path}')
 		os.remove(path)
-		self.wait('the title with the other pictures', lambda s: s.get('classicGraphics') and 'Start a New Game' in s.get('menu', ''), 30)
-		self.settle()
+		self.restart()
 
 	def close(self):
 		self.stop()
@@ -611,14 +607,13 @@ class BrowserGame(Game):
 
 	def restart(self):
 		time.sleep(3)                  # the host hands new files to the page's storage about once a second
-		self.page.reload()
-		self.page.evaluate('window.openciv1State = null')
+		self.page.goto(f'{self.url}?test&seed={TEST_SEED}')      # (the same page again; without the start screen of give_originals)
 		self.wait('the game to start', lambda s: s.get('running'), LOAD_LIMIT)
 		self.page.locator('#screen').click(position={'x': 2, 'y': 2})
 
 	def give_originals(self, files):
-		"""Chooses a zip with files in the page's panel, as a player who owns the original game does; the page starts again.
-		A zip without the game's pictures is refused first, and the files can be removed, and dropped on the page."""
+		"""The page's start screen: Classic Graphics asks for the original game's files. A zip without the game's pictures is
+		refused; HD Graphics starts without them; a good zip starts the game, and so does one dropped on the page."""
 		def pack(content):
 			packed = io.BytesIO()
 			with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -627,38 +622,44 @@ class BrowserGame(Game):
 			return packed.getvalue()
 
 		def choose(name, content):
-			self.page.evaluate('window.beforeReload = true')
-			self.page.locator('#originals').click()
-			self.page.locator('#originals-files').set_input_files({'name': f'{name}.zip', 'mimeType': 'application/zip', 'buffer': pack(content)})
+			self.page.locator('#start-files').set_input_files({'name': f'{name}.zip', 'mimeType': 'application/zip', 'buffer': pack(content)})
 
 		def drop(name, content):
-			self.page.evaluate('window.beforeReload = true')
 			self.page.evaluate('''([name, data]) => {
 				const transfer = new DataTransfer();
 				transfer.items.add(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], name));
 				window.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, cancelable: true }));
 			}''', [f'{name}.zip', base64.b64encode(pack(content)).decode()])
 
-		def started():
-			self.page.wait_for_function('!window.beforeReload', timeout=30000)
-			self.wait('the page to start again', lambda s: s.get('running') and 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+		def start_screen():
+			time.sleep(3)                  # (see restart)
+			self.page.goto(f'{self.url}?test&start=1&seed={TEST_SEED}')
+			self.page.locator('#start-hd').wait_for(timeout=30000)
 
+		def started(classic):
+			self.page.locator('#start').wait_for(state='hidden', timeout=30000)
+			self.wait('the title menu', lambda s: s.get('running') and 'Start a New Game' in s.get('menu', ''), LOAD_LIMIT)
+			if self.state().get('classicGraphics') != classic:
+				raise Failure(f'classic graphics are {"off" if classic else "on"} after the start screen')
+
+		start_screen()
+		self.picture_of_page('start screen')
+		self.page.locator('#start-classic').click()
 		choose('others', {'READ.ME': b'no pictures', 'KING.TXT': b'text'})
-		self.page.locator('#originals-message', has_text='not found').wait_for(timeout=10000)
+		self.page.locator('#start-message', has_text='not found').wait_for(timeout=10000)
 		self.picture_of_page('original files refused')
-		self.page.locator('#originals-close').click()
+		self.page.locator('#start-back').click()
+		self.page.locator('#start-classic').click()
 		choose('originals', files)
-		started()
-		if not self.state().get('classicGraphics'):
-			raise Failure('the chosen files are not used')
-		self.page.locator('#originals').click()
-		self.page.evaluate('window.beforeReload = true')
-		self.page.locator('#originals-remove').click()
-		started()
-		if self.state().get('classicGraphics'):
-			raise Failure('the removed files are still used')
+		started(True)
+		start_screen()
+		self.page.locator('#start-hd').click()
+		started(False)
+		start_screen()
+		self.page.locator('#start-remove').click()
+		self.page.locator('#start-remove').wait_for(state='hidden', timeout=10000)
 		drop('originals', files)
-		started()
+		started(True)
 		self.page.locator('#screen').click(position={'x': 2, 'y': 2})
 
 	def picture_of_page(self, name):

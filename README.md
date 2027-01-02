@@ -12,12 +12,12 @@ In this fork:
 
 The original game's files are optional: they are not needed to build the game or to play it, and none are in this repository. Without them the game uses the replacement pictures and texts; it needs at least the replacement map, unit and terrain pictures, and any other picture that is missing is shown as a black box. With the original files, the game plays as close to the original as possible.
 
-To play with the original graphics, you need your own copy of the original game:
+The start screen offers HD Graphics (the new pictures) and Classic Graphics (the original ones). For Classic Graphics you need your own copy of the original game; the first time, OpenCiv1 asks for it:
 
-- downloads: press "Original graphics" on the title screen. OpenCiv1 looks for the game in the usual places, or you choose its folder or a zip of it. It keeps a copy of the files it needs, in `Games/OpenCiv1/Original` in your home folder;
-- browser version: press "Original graphics" on the title screen and choose the game's folder or a zip of it, or drop one on the page. The files stay in your browser and are not uploaded.
+- downloads: it looks for the game in the usual places, or you choose its folder or a zip of it. It keeps a copy of the files it needs, in `Games/OpenCiv1/Original` in your home folder;
+- browser version: choose the game's folder or a zip of it, or drop one on the page. The files stay in your browser and are not uploaded.
 
-Game, Preferences, Classic Graphics then changes between the original and the new pictures at any time.
+Game, Preferences, Classic Graphics also changes between the two during a game.
 
 # Important Project Participation Rules
 
