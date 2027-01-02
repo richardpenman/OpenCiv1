@@ -6,16 +6,20 @@
 <title>OpenCiv1</title>
 <style>
 	html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 14px sans-serif; overflow: hidden; }
-	#screen { position: absolute; inset: 0; margin: auto; max-width: 100vw; max-height: 100vh; aspect-ratio: 8 / 5; width: 100vw; height: auto;
+	/* as large as fits in the window in its own shape (--shape: width by height; main.js sets the wide view's) */
+	:root { --shape: 1.6; --width: min(100vw, 100vh * var(--shape)); }
+	#screen { position: absolute; inset: 0; margin: auto; width: var(--width); height: calc(var(--width) / var(--shape));
 		image-rendering: auto; cursor: default; outline: none; touch-action: none; }
 	/* the switch between the map seen from above and tilted: small, in the bottom right corner, clearer on hover */
 	#tilt { position: absolute; right: 6px; bottom: 6px; z-index: 2; font: 11px sans-serif; color: #ccc; background: rgba(0, 0, 0, 0.55);
 		border: 1px solid #555; border-radius: 4px; padding: 3px 7px; opacity: 0.45; cursor: pointer; }
 	#tilt:hover { opacity: 1; }
 	/* the original game's own files: a button on the title screen, and its panel */
-	#originals { position: absolute; right: 6px; bottom: 6px; z-index: 2; font: 12px sans-serif; color: #ccc; background: rgba(0, 0, 0, 0.6);
-		border: 1px solid #555; border-radius: 4px; padding: 4px 9px; opacity: 0.75; cursor: pointer; }
-	#originals:hover, #originals:focus-visible { opacity: 1; }
+	/* (in the lower right corner of the picture, wherever that is in the window) */
+	#originals { position: absolute; right: calc((100vw - var(--width)) / 2 + 2vmin); bottom: calc((100vh - var(--width) / var(--shape)) / 2 + 2vmin); z-index: 2;
+		font: bold clamp(13px, 2.4vmin, 22px) sans-serif; color: #ffe9b0; background: rgba(20, 16, 10, 0.9); border: 2px solid #e8c66a;
+		border-radius: 6px; padding: 0.5em 0.9em; cursor: pointer; }
+	#originals:hover, #originals:focus-visible { color: #1c1c1c; background: #e8c66a; }
 	#originals-panel { max-width: 430px; color: #ddd; background: #1c1c1c; border: 1px solid #666; border-radius: 8px; padding: 18px 22px; line-height: 1.45; }
 	#originals-panel::backdrop { background: rgba(0, 0, 0, 0.6); }
 	#originals-panel h2 { margin: 0 0 8px; font-size: 17px; }

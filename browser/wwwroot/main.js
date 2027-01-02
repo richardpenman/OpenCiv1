@@ -9,7 +9,7 @@ let input = [];
 
 // the wide map view (a 16:9 screen with two more columns of the map) only with ?wide=1: the original's view is the game's
 const wide = new URLSearchParams(location.search).get('wide') === '1';
-canvas.style.aspectRatio = wide ? '352 / 200' : '8 / 5';
+document.documentElement.style.setProperty('--shape', wide ? 1.76 : 1.6);
 
 function setStatus(text) {
 	statusText.textContent = text;

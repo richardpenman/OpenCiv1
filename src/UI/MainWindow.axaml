@@ -14,16 +14,16 @@
 			</Viewbox>
 			<!-- on the title screen only, as in the browser version -->
 			<Button Name="originalsButton" IsVisible="False" Focusable="False" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8"
-					Padding="9,4" FontSize="12" Foreground="#DDDDDD" Background="#B0000000" BorderBrush="#777777" BorderThickness="1"
+					Padding="11,6" FontSize="14" FontWeight="Bold" Foreground="#FFE9B0" Background="#E614100A" BorderBrush="#E8C66A" BorderThickness="2"
 					Content="Original graphics" Click="OriginalsButton_Click">
 				<Button.Styles>
 					<Style Selector="Button:pointerover /template/ ContentPresenter">
-						<Setter Property="Background" Value="#E0303030"/>
-						<Setter Property="Foreground" Value="White"/>
+						<Setter Property="Background" Value="#E8C66A"/>
+						<Setter Property="Foreground" Value="#1C1C1C"/>
 					</Style>
 					<Style Selector="Button:pressed /template/ ContentPresenter">
-						<Setter Property="Background" Value="#E0505050"/>
-						<Setter Property="Foreground" Value="White"/>
+						<Setter Property="Background" Value="#D0A840"/>
+						<Setter Property="Foreground" Value="#1C1C1C"/>
 					</Style>
 				</Button.Styles>
 			</Button>
