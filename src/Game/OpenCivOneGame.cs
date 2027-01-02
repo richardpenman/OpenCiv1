@@ -142,7 +142,8 @@ namespace OpenCiv1
 				gameResourcePath = $"{userProfilePath}{separator}Dos{separator}Civ1{separator}";
 			}
 #else
-			gameResourcePath = $"{Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)}{separator}";
+			// (not the assembly's location: that is empty in the downloads, which are a single program file)
+			gameResourcePath = $"{AppContext.BaseDirectory.TrimEnd(separator)}{separator}";
 #endif
 
 			// The game data folder can be overridden, for example to try a reduced set of game files
