@@ -23,13 +23,13 @@ namespace OpenCiv1.Graphics
 			Color.FromRgb(0x3e, 0x3e, 0x46), Color.FromRgb(0x18, 0x18, 0x1c), // Germans, charcoal
 			Color.FromRgb(0xbb, 0xaa, 0x00),                                  // Egyptians, the dark shade of their yellow
 			Color.FromRgb(0xff, 0x8a, 0x00), Color.FromRgb(0xff, 0xea, 0xda), // Indians, orange; the paper
-			Color.FromRgb(0x7a, 0x00, 0x14), Color.FromRgb(0x44, 0x00, 0x0a), // Russians, maroon
+			Color.FromRgb(0x5e, 0x22, 0x9a), Color.FromRgb(0x36, 0x10, 0x5e), // Russians, purple
 			Color.FromRgb(0x96, 0x59, 0x2b), Color.FromRgb(0x5a, 0x30, 0x10), // Zulus, brown
 			Color.FromRgb(0x0e, 0x8c, 0x96), Color.FromRgb(0x06, 0x52, 0x5a), // Aztecs, teal
 			Color.FromRgb(0x0e, 0x7a, 0x3c), Color.FromRgb(0x06, 0x4a, 0x22), // Chinese, jade
 			Color.FromRgb(0xff, 0xb0, 0xc4), Color.FromRgb(0xc8, 0x70, 0x8a), // English, pink
 			// brighter shades of the dark colours, for texts and lines
-			Color.FromRgb(0x9c, 0x9c, 0xac), Color.FromRgb(0xd8, 0x48, 0x68), // Germans, Russians
+			Color.FromRgb(0x9c, 0x9c, 0xac), Color.FromRgb(0xac, 0x60, 0xe0), // Germans, Russians
 			Color.FromRgb(0xc8, 0x8c, 0x58), Color.FromRgb(0x2c, 0xb8, 0xc4), // Zulus, Aztecs
 			Color.FromRgb(0x30, 0xb8, 0x68),                                  // Chinese
 			Color.FromRgb(0xb8, 0x5a, 0x00),                                  // Indians, the dark shade of their orange
@@ -52,8 +52,8 @@ namespace OpenCiv1.Graphics
 		public static readonly byte[] BigGameText = { 12, 15, 10, First + 15, 14, 11, 13, First + 3, First + 16, First + 17, 9, First + 18, First + 19, First + 13, 7 };
 
 		/// <summary>The players' colours in a big game for the small squares on maps: brighter shades of the dark colours that hardly
-		/// show on land (the Russians' maroon does, and a brighter one is too near the barbarians' red)</summary>
-		public static readonly byte[] BigGameMap = { 12, 15, 10, First + 15, 14, 11, 13, First + 3, First + 5, First + 7, 9, First + 18, First + 19, First + 13, 7 };
+		/// show on land</summary>
+		public static readonly byte[] BigGameMap = { 12, 15, 10, First + 15, 14, 11, 13, First + 3, First + 16, First + 7, 9, First + 18, First + 19, First + 13, 7 };
 
 		/// <summary>
 		/// The palette has the colours of a big game
