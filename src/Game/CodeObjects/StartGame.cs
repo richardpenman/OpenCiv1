@@ -162,7 +162,7 @@ namespace OpenCiv1
 			{
 				// Instruction address 0x11a8:0x04b0, size: 5
 				this.parent.Var_6b32_SelectedGameType = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(
-					" Start a New Game\n Load a Saved Game\n EARTH\n Customize World\n View Hall of Fame\n", 100, CustomAssets.HasReplacement("LOGO.PIC") ? 72 : 140, true, false, true);
+					" Start a New Game\n Load a Saved Game\n EARTH\n Customize World\n View Hall of Fame\n", 100, 140, true, false, true);
 
 				int timerValue = 0;
 				do
