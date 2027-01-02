@@ -1127,7 +1127,18 @@ namespace OpenCiv1
 				}
 
 				// Instruction address 0x0000:0x19ee, size: 5
-				greetingText.Append($"of the {this.parent.GameData.Players[playerID].Nation}...\n");
+				string nationText = $"of the {this.parent.GameData.Players[playerID].Nation}...";
+				string text = greetingText.ToString();
+				string lastLine = text.Substring(text.LastIndexOf('\n') + 1);
+
+				// A long title, name and nation together ran over the right side of the panel: there the nation goes to the next line
+				if (this.parent.Graphics.GetDrawStringSize(this.parent.Var_aa_Screen0_Rectangle.FontID, lastLine + nationText).Width > 250)
+				{
+					greetingText.Length--;
+					greetingText.Append('\n');
+				}
+
+				greetingText.Append($"{nationText}\n");
 
 				if (this.parent.GameData.Players[playerID].ActiveUnits[(int)UnitTypeEnum.Nuclear] != 0)
 				{
